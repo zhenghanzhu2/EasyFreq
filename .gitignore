@@ -1,0 +1,41 @@
+# Xcode
+.DS_Store
+build/
+DerivedData/
+.ios-build/
+*.xcuserstate
+xcuserdata/
+*.xcworkspace/xcuserdata/
+*.xcodeproj/xcuserdata/
+
+# Large audio assets are supplied in the full source ZIP release.
+*.wav
+*.wave
+*.mp3
+*.m4a
+*.flac
+*.aac
+*.aif
+*.aiff
+*.alac
+*.au
+*.caf
+*.m4b
+*.m4r
+*.mp4
+*.ogg
+*.oga
+*.opus
+*.wma
+*.wv
+*.ape
+*.dff
+*.dsf
+
+# Local archives and verification output
+*.zip
+*.ipa
+*.app
+*.dSYM/
+evidence/
+verification/
