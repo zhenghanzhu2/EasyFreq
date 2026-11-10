@@ -113,6 +113,7 @@ struct RootView: View {
                         miniPlayer
                         tabBar
                     }
+                    .offset(y: 16)
                 }
                 .transition(.opacity)
             }
@@ -239,33 +240,49 @@ struct RootView: View {
     }
 
     private var featuredCard: some View {
-        Button {
-            player.selectTrack(.deepRelaxation)
+        let recommendation = player.dailyRecommendation
+        return Button {
+            player.selectTrack(recommendation.track)
             showingPlayer = true
         } label: {
             ZStack(alignment: .bottomTrailing) {
                 LinearGradient(colors: [Palette.yellow, Color(red: 1.0, green: 0.62, blue: 0.04)], startPoint: .topLeading, endPoint: .bottomTrailing)
                 Circle().fill(Palette.orange).frame(width: 150).offset(x: 38, y: 48)
                 Circle().fill(.white.opacity(0.2)).frame(width: 70).offset(x: -6, y: -80)
-                VStack(alignment: .leading, spacing: 9) {
-                    Label("今日推荐", systemImage: "sparkles")
-                        .font(.system(size: 12, weight: .bold, design: .rounded))
-                    Text("猫的光合作用")
+                VStack(alignment: .leading, spacing: 8) {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Label("今日推荐", systemImage: "sparkles")
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .fixedSize()
+                        Text(recommendation.reason)
+                            .font(.system(size: 12, weight: .medium, design: .rounded))
+                            .foregroundStyle(Color(red: 0.12, green: 0.10, blue: 0.12).opacity(0.68))
+                            .lineLimit(2)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
+                    Text(recommendation.track.title)
                         .font(.system(size: 25, weight: .bold, design: .rounded))
-                    Text("原创氛围 · 深度放松")
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 2)
+                    Text(recommendation.track.subtitle)
                         .font(.system(size: 14, weight: .medium, design: .rounded))
+                        .lineLimit(2)
+                        .fixedSize(horizontal: false, vertical: true)
                     Label("开始聆听", systemImage: "play.fill")
                         .font(.system(size: 13, weight: .bold, design: .rounded))
-                        .padding(.top, 5)
+                        .padding(.top, 2)
                 }
                 .foregroundStyle(Color(red: 0.12, green: 0.10, blue: 0.12))
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(22)
             }
-            .frame(height: 190)
+            .frame(maxWidth: .infinity, minHeight: 205)
             .clipShape(RoundedRectangle(cornerRadius: 26))
         }
         .buttonStyle(.plain)
+        .accessibilityLabel("今日推荐，\(recommendation.track.title)。\(recommendation.reason)")
     }
 
     private var originalCard: some View {
@@ -858,75 +875,120 @@ struct RootView: View {
     }
 
     private var miniPlayer: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             Button {
                 showingPlayer = true
             } label: {
-                HStack(spacing: 12) {
-                    TrackArtwork(track: player.currentTrack, size: 46)
+                HStack(spacing: 11) {
+                    TrackArtwork(track: player.currentTrack, size: 44)
                     VStack(alignment: .leading, spacing: 3) {
                         Text(player.currentTrack.title)
                             .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .lineLimit(1)
                         Text(player.isPlaying ? "正在播放 · 轻轻陪伴" : player.currentTrack.scene)
                             .font(.system(size: 11, design: .rounded))
                             .foregroundStyle(Palette.muted)
                             .lineLimit(1)
                     }
                 }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
-            Spacer(minLength: 0)
+            .accessibilityLabel("打开播放器，\(player.currentTrack.title)")
             Button {
                 player.playPause()
             } label: {
                 Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                    .font(.system(size: 15, weight: .semibold))
-                    .foregroundStyle(Palette.text)
-                    .frame(width: 42, height: 42)
-                    .background(.regularMaterial, in: Circle())
-                    .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 0.7))
+                    .font(.system(size: 20, weight: .semibold))
+                    .frame(width: 38, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
+            Button(action: player.nextTrack) {
+                Image(systemName: "forward.fill")
+                    .font(.system(size: 18, weight: .semibold))
+                    .foregroundStyle(player.canSkipTrack ? Palette.text : Palette.muted.opacity(0.35))
+                    .frame(width: 38, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .disabled(!player.canSkipTrack)
+            .accessibilityLabel("下一首")
         }
         .foregroundStyle(Palette.text)
-        .padding(.horizontal, 14)
-        .padding(.vertical, 10)
-        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: 24, style: .continuous).stroke(.white.opacity(0.22), lineWidth: 0.7))
-        .shadow(color: .black.opacity(0.10), radius: 18, y: 7)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 8)
+        .padding(.horizontal, 12)
+        .frame(height: 58)
+        .background(glassBackground(cornerRadius: 28))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 5)
     }
 
     private var tabBar: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 4) {
             tab(icon: "house.fill", title: "今天", index: 0)
             tab(icon: "square.grid.2x2.fill", title: "探索", index: 1)
             tab(icon: "person.fill", title: "我的", index: 2)
         }
-        .padding(7)
-        .background(.regularMaterial, in: Capsule())
-        .overlay(Capsule().stroke(.white.opacity(0.22), lineWidth: 0.7))
-        .shadow(color: .black.opacity(0.10), radius: 18, y: 7)
-        .padding(.horizontal, 14)
-        .padding(.bottom, 5)
+        .padding(6)
+        .frame(height: 64)
+        .background(glassBackground(cornerRadius: 32))
+        .padding(.horizontal, 16)
+        .padding(.bottom, 4)
     }
 
     private func tab(icon: String, title: String, index: Int) -> some View {
         Button {
             selectedTab = index
         } label: {
-            VStack(spacing: 4) {
-                Image(systemName: icon).font(.system(size: 17, weight: .semibold))
+            VStack(spacing: 3) {
+                Image(systemName: icon).font(.system(size: 18, weight: .semibold))
                 Text(title).font(.system(size: 10, weight: .semibold, design: .rounded))
             }
-            .foregroundStyle(selectedTab == index ? Palette.text : Palette.muted)
+            .foregroundStyle(selectedTab == index ? Palette.text : Palette.muted.opacity(0.85))
             .frame(maxWidth: .infinity)
-            .padding(.vertical, 9)
-            .background(selectedTab == index ? Palette.surfaceLight : .clear, in: Capsule())
+            .frame(height: 50)
+            .background {
+                if selectedTab == index {
+                    Capsule()
+                        .fill(activeColorScheme == .dark ? Color.white.opacity(0.12) : Color.white.opacity(0.58))
+                        .overlay(Capsule().stroke(.white.opacity(activeColorScheme == .dark ? 0.12 : 0.72), lineWidth: 0.7))
+                        .shadow(color: .black.opacity(activeColorScheme == .dark ? 0.10 : 0.04), radius: 5, y: 2)
+                }
+            }
+            .contentShape(Capsule())
         }
         .buttonStyle(.plain)
+    }
+
+    private func glassBackground(cornerRadius: CGFloat) -> some View {
+        let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
+        let highlight = activeColorScheme == .dark ? 0.30 : 0.92
+        return ZStack {
+            shape.fill(.regularMaterial)
+            shape.fill(
+                LinearGradient(
+                    colors: activeColorScheme == .dark
+                        ? [.white.opacity(0.12), .white.opacity(0.035), .black.opacity(0.10)]
+                        : [.white.opacity(0.88), .white.opacity(0.70), .white.opacity(0.82)],
+                    startPoint: .topLeading,
+                    endPoint: .bottomTrailing
+                )
+            )
+            shape.stroke(
+                LinearGradient(
+                    colors: [.white.opacity(highlight), .white.opacity(0.16), Palette.muted.opacity(0.24)],
+                    startPoint: .top,
+                    endPoint: .bottom
+                ),
+                lineWidth: 0.8
+            )
+            shape.stroke(.white.opacity(activeColorScheme == .dark ? 0.07 : 0.52), lineWidth: 0.6)
+                .padding(1.2)
+        }
+        .shadow(color: .black.opacity(activeColorScheme == .dark ? 0.28 : 0.10), radius: 20, y: 9)
+        .shadow(color: .white.opacity(activeColorScheme == .dark ? 0 : 0.60), radius: 1, y: -0.5)
     }
 
     private func playAlongsideArticle(_ track: SoundTrack) {

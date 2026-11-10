@@ -39,7 +39,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published var volume: Double = 0.72
     @Published var playbackMode: PlaybackMode = .repeatOne
     @Published private(set) var currentTrack = SoundTrack.deepRelaxation
-    @Published private(set) var playbackQueue: [SoundTrack] = SoundTrack.all
+    @Published private(set) var playbackQueue: [SoundTrack] = SoundTrack.all.filter {
+        $0.category == SoundTrack.deepRelaxation.category
+    }
     @Published private(set) var playbackIssue: String?
     @Published private(set) var listeningHistory: [ListeningRecord] = []
     @Published private(set) var checkInRecords: [CheckInRecord] = []
@@ -66,7 +68,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func selectTrack(_ track: SoundTrack, in queue: [SoundTrack]? = nil) {
-        var newQueue = queue ?? SoundTrack.all
+        // Every entry point stays inside the selected track's category.
+        let candidates = queue ?? SoundTrack.all
+        var newQueue = candidates.filter { $0.category == track.category }
         if newQueue.isEmpty { newQueue = [track] }
         if !newQueue.contains(track) { newQueue.append(track) }
         playbackQueue = newQueue
@@ -394,5 +398,87 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             self.elapsed = player.duration
             self.finishListeningSegment()
         }
+    }
+}
+
+struct DailyRecommendation {
+    let track: SoundTrack
+    let reason: String
+}
+
+extension CalmPlayer {
+    var dailyRecommendation: DailyRecommendation {
+        dailyRecommendation(for: Date())
+    }
+
+    func dailyRecommendation(for date: Date) -> DailyRecommendation {
+        let calendar = Calendar.current
+        let hour = calendar.component(.hour, from: date)
+        let preferredCategory: String
+        switch hour {
+        case 5..<11, 14..<18: preferredCategory = "02 专注"
+        case 11..<14, 18..<22: preferredCategory = "03 深度放松"
+        default: preferredCategory = "01 睡眠"
+        }
+
+        let timeCandidates = SoundTrack.all.filter { $0.category == preferredCategory }
+        let candidates = timeCandidates.isEmpty ? SoundTrack.all : timeCandidates
+        guard !candidates.isEmpty else {
+            return DailyRecommendation(track: currentTrack, reason: "按当前时段为你挑选")
+        }
+
+        let recentRecords = listeningHistory.filter { record in
+            let days = calendar.dateComponents([.day], from: record.date, to: date).day ?? -1
+            return (0...30).contains(days)
+        }
+        let playCounts = recentRecords.reduce(into: [String: Int]()) { result, record in
+            result[record.trackID, default: 0] += 1
+        }
+        let lastHeard = recentRecords.reduce(into: [String: Date]()) { result, record in
+            result[record.trackID] = max(result[record.trackID] ?? .distantPast, record.date)
+        }
+        let heardToday = Set(recentRecords.filter {
+            calendar.isDate($0.date, inSameDayAs: date)
+        }.map(\.trackID))
+        let freshCandidates = candidates.filter { !heardToday.contains($0.id) }
+        let eligibleCandidates = freshCandidates.isEmpty ? candidates : freshCandidates
+
+        func score(for track: SoundTrack) -> Int {
+            var value = min(playCounts[track.id] ?? 0, 12) * 24
+            if favoriteIDs.contains(track.id) { value += 500 }
+            if playCounts[track.id] == nil { value += 80 }
+            if let lastDate = lastHeard[track.id],
+               let days = calendar.dateComponents([.day], from: lastDate, to: date).day,
+               days < 4 {
+                value -= max(4 - days, 0) * 30
+            }
+            return value + dailyTiebreak(trackID: track.id, on: date, calendar: calendar)
+        }
+
+        let selected = eligibleCandidates.sorted { lhs, rhs in
+            let leftScore = score(for: lhs)
+            let rightScore = score(for: rhs)
+            return leftScore == rightScore ? lhs.id < rhs.id : leftScore > rightScore
+        }.first ?? currentTrack
+
+        let reason: String
+        if favoriteIDs.contains(selected.id) {
+            reason = "根据你的收藏与当前时段"
+        } else if !recentRecords.isEmpty || !favoriteIDs.isEmpty {
+            reason = "根据近期聆听与当前时段"
+        } else {
+            reason = "按当前时段每日换新"
+        }
+        return DailyRecommendation(track: selected, reason: reason)
+    }
+
+    private func dailyTiebreak(trackID: String, on date: Date, calendar: Calendar) -> Int {
+        let day = calendar.dateComponents([.year, .month, .day], from: date)
+        let key = "\(day.year ?? 0)-\(day.month ?? 0)-\(day.day ?? 0):\(trackID)"
+        var hash: UInt64 = 14695981039346656037
+        for byte in key.utf8 {
+            hash = (hash ^ UInt64(byte)) &* 1099511628211
+        }
+        return Int(hash % 23)
     }
 }

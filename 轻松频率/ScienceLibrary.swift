@@ -122,19 +122,19 @@ struct ScienceLibraryView: View {
                 VStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 9) {
                         Label("轻松频率 · 声音研究所", systemImage: "waveform")
-                            .font(.system(size: 12, weight: .bold, design: .rounded))
-                            .foregroundStyle(Palette.sky)
+                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .foregroundStyle(.white.opacity(0.94))
                         Text("声音，如何带你\n进入状态？")
                             .font(.system(size: 29, weight: .bold, design: .rounded))
                             .foregroundStyle(.white)
                             .lineSpacing(3)
                         Text("从节律、频率、睡眠和注意力，了解每一段声景背后的设计。")
                             .font(.system(size: 13, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.74))
+                            .foregroundStyle(.white.opacity(0.88))
                             .lineSpacing(3)
                         Text("\(articles.count) 篇文章 · 正文与配图可离线阅读")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
-                            .foregroundStyle(.white.opacity(0.72))
+                            .foregroundStyle(.white.opacity(0.86))
                             .padding(.top, 3)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
