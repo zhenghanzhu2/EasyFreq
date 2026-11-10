@@ -123,9 +123,23 @@ struct GreetingLabel: View {
     var body: some View {
         Text(text)
             .font(.bodyFont(13, weight: .medium))
-            .tracking(2)
+            .tracking(1.6)
             .foregroundStyle(Palette.sage)
     }
+}
+
+// 老板版大标题：font-size: clamp(29px, 8vw, 35px); line-height: 1.38
+struct BossDisplayTitle: ViewModifier {
+    func body(content: Content) -> some View {
+        let size = min(35, max(29, UIScreen.main.bounds.width * 0.08))
+        content
+            .font(.display(size))
+            .lineSpacing(size * 0.38)
+    }
+}
+
+extension View {
+    func bossDisplayTitle() -> some View { modifier(BossDisplayTitle()) }
 }
 
 struct PageHeaderBar: View {

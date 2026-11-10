@@ -330,9 +330,8 @@ struct HomeView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     GreetingLabel(text: copy.greeting)
                     Text(copy.title)
-                        .font(.display(30))
+                        .bossDisplayTitle()
                         .foregroundStyle(Palette.text)
-                        .lineSpacing(6)
                 }
                 .padding(.top, 26)
 

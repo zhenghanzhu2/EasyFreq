@@ -51,8 +51,7 @@ struct ScenesFlowView: View {
                         VStack(alignment: .leading, spacing: 8) {
                             GreetingLabel(text: "不是选一首歌")
                             Text("选择一个地方，\n把自己放进去。")
-                                .font(.display(30))
-                                .lineSpacing(8)
+                                .bossDisplayTitle()
                                 .foregroundStyle(Palette.text)
                         }
                         .padding(.top, 26)
@@ -99,7 +98,7 @@ struct ScenesFlowView: View {
                                     }
                                 }
                             }
-                            .padding(.top, 28)
+                            .padding(.top, 24)
 
                             // 专辑板块（原有分类，放在最下面）
                             VStack(alignment: .leading, spacing: 0) {
