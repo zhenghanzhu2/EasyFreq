@@ -273,8 +273,8 @@ struct FilterChip: View {
             Text(title)
                 .font(.bodyFont(13))
                 .foregroundStyle(active ? Palette.background : Palette.text.opacity(0.72))
-                .frame(minWidth: 58, minHeight: 44)
-                .padding(.horizontal, 16)
+                .frame(minWidth: 52, minHeight: 44)
+                .padding(.horizontal, 12)
                 .background(active ? Palette.sage : Color.clear, in: Capsule())
                 .overlay(Capsule().stroke(active ? Palette.sage : Palette.border, lineWidth: 1))
         }

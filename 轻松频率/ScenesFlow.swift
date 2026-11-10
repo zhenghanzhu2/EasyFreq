@@ -54,6 +54,7 @@ struct ScenesFlowView: View {
                                 .bossDisplayTitle()
                                 .foregroundStyle(Palette.text)
                         }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 26)
 
                         if searching {
@@ -86,6 +87,7 @@ struct ScenesFlowView: View {
                                 }
                                 Spacer(minLength: 0)
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 24)
 
                             // 老板版场景卡（点一下直接开始，不需要选歌）
@@ -96,8 +98,10 @@ struct ScenesFlowView: View {
                                             onPlay(first, scene.tracks)
                                         }
                                     }
+                                    .frame(maxWidth: .infinity)
                                 }
                             }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 24)
 
                             // 专辑板块（原有分类，放在最下面）
@@ -140,8 +144,10 @@ struct ScenesFlowView: View {
                                         SceneCardView(category: category) {
                                             withAnimation(.easeInOut(duration: 0.22)) { activeCategory = category }
                                         }
+                                        .frame(maxWidth: .infinity)
                                     }
                                 }
+                                .frame(maxWidth: .infinity, alignment: .leading)
                                 .padding(.top, 24)
                             }
                             .overlay(alignment: .top) {
@@ -151,6 +157,7 @@ struct ScenesFlowView: View {
                         }
                     }
                     .padding(.horizontal, 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.bottom, 24)
                 }
                 .transition(.opacity)
@@ -177,7 +184,7 @@ private struct BossSceneCard: View {
                         scene: scene,
                         active: player.isPlaying && player.currentTrack.category == scene.categoryID
                     )
-                    .frame(height: 208)
+                    .frame(maxWidth: .infinity, minHeight: 208, maxHeight: 208)
                     .clipShape(RoundedRectangle(cornerRadius: 24))
 
                     HStack(spacing: 5) {
@@ -252,7 +259,6 @@ private struct BossSceneCard: View {
                 .padding(.top, 6)
                 .padding(.bottom, 2)
         }
-        .padding(.horizontal, 3)
     }
 }
 
@@ -281,7 +287,7 @@ private struct SceneCardView: View {
             Button(action: onOpen) {
                 ZStack(alignment: .topLeading) {
                     SceneArtView(track: artTrack)
-                        .frame(height: 208)
+                        .frame(maxWidth: .infinity, minHeight: 208, maxHeight: 208)
                         .clipShape(RoundedRectangle(cornerRadius: 24))
 
                     HStack(spacing: 5) {
@@ -356,7 +362,6 @@ private struct SceneCardView: View {
                 .padding(.top, 6)
                 .padding(.bottom, 2)
         }
-        .padding(.horizontal, 3)
     }
 }
 
@@ -451,6 +456,7 @@ struct CollectionPageView: View {
                     .padding(.top, 18)
                     .padding(.bottom, 24)
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 22)
         }
         .background(Palette.background)
