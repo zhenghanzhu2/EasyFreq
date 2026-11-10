@@ -21,6 +21,7 @@
 		A10000000000000000000007 /* cat.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* cat.m4a */; };
 		A10000000000000000000008 /* rain.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* rain.m4a */; };
 		A10000000000000000000009 /* AppData.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* AppData.swift */; };
+		A10000000000000000000000 /* BossArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000000 /* BossArt.swift */; };
 		A100000000000001C2 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C2 /* DesignSystem.swift */; };
 		A100000000000001C3 /* ScenesFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C3 /* ScenesFlow.swift */; };
 		A100000000000001C4 /* RhythmView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C4 /* RhythmView.swift */; };
@@ -51,6 +52,7 @@
 		B10000000000000000000009 /* cat.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = cat.m4a; sourceTree = "<group>"; };
 		B1000000000000000000000A /* rain.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = rain.m4a; sourceTree = "<group>"; };
 		B1000000000000000000000B /* AppData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppData.swift; sourceTree = "<group>"; };
+		B10000000000000000000000 /* BossArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BossArt.swift; sourceTree = "<group>"; };
 		B100000000000002C2 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
 		B100000000000002C3 /* ScenesFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenesFlow.swift; sourceTree = "<group>"; };
 		B100000000000002C4 /* RhythmView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RhythmView.swift; sourceTree = "<group>"; };
@@ -100,6 +102,7 @@
 				B10000000000000000000016 /* AudioLibrary.swift */,
 				B10000000000000000000017 /* AudioFormatSelfTest.swift */,
 				B1000000000000000000000B /* AppData.swift */,
+				B10000000000000000000000 /* BossArt.swift */,
 				B100000000000002C2 /* DesignSystem.swift */,
 				B100000000000002C3 /* ScenesFlow.swift */,
 				B100000000000002C4 /* RhythmView.swift */,
@@ -211,6 +214,7 @@
 				A10000000000000000000014 /* AudioLibrary.swift in Sources */,
 				A10000000000000000000015 /* AudioFormatSelfTest.swift in Sources */,
 				A10000000000000000000009 /* AppData.swift in Sources */,
+				A10000000000000000000000 /* BossArt.swift in Sources */,
 				A100000000000001C2 /* DesignSystem.swift in Sources */,
 				A100000000000001C3 /* ScenesFlow.swift in Sources */,
 				A100000000000001C4 /* RhythmView.swift in Sources */,

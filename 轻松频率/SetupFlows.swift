@@ -38,7 +38,7 @@ struct SleepSetupView: View {
 
                 // 推荐横幅
                 ZStack(alignment: .bottomLeading) {
-                    SceneArtView(track: recommendedTrack)
+                    BossSceneArt(scene: .rain, active: true)
                         .frame(height: 184)
                     LinearGradient(
                         colors: [.clear, Palette.background.opacity(0.72)],

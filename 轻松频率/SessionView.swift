@@ -94,7 +94,7 @@ struct SessionView: View {
 
                 // 视觉区
                 ZStack {
-                    AmbientSceneView(track: player.currentTrack, isPlaying: player.isPlaying, tint: tint)
+                    BossSceneArt(scene: player.currentTrack.bossScene, active: player.isPlaying)
                         .frame(height: 316)
                         .clipped()
                     LinearGradient(

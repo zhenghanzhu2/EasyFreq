@@ -311,8 +311,7 @@ struct HomeView: View {
     }
 
     private var sceneName: String {
-        ExploreCategory.library(tracks: SoundTrack.all)
-            .first { $0.id == mood.category }?.title ?? sceneTrack.scene
+        mood.bossScene.name
     }
 
     var body: some View {

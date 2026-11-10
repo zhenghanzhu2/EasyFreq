@@ -1,50 +1,28 @@
 import SwiftUI
 
-// MARK: - 场景（探索）：板块卡片 → 板块曲库
+// MARK: - 场景（探索）：老板版场景（免选择）+ 底部专辑板块（完整曲库）
 
 struct ScenesFlowView: View {
     @EnvironmentObject private var player: CalmPlayer
     let onPlay: (SoundTrack, [SoundTrack]) -> Void
 
     @State private var searchQuery = ""
-    @State private var filter: SceneFilter = .all
+    @State private var filter: BossSceneFilter = .all
     @State private var activeCategory: ExploreCategory?
-
-    private enum SceneFilter: String, CaseIterable, Identifiable {
-        case all, sleep, focus, relax, nature
-        var id: String { rawValue }
-        var title: String {
-            switch self {
-            case .all: "全部"
-            case .sleep: "睡眠"
-            case .focus: "专注"
-            case .relax: "放松"
-            case .nature: "自然"
-            }
-        }
-        var categoryID: String? {
-            switch self {
-            case .all: nil
-            case .sleep: "01 睡眠"
-            case .focus: "02 专注"
-            case .relax: "03 深度放松"
-            case .nature: "04 雨声"
-            }
-        }
-    }
 
     private var categories: [ExploreCategory] {
         ExploreCategory.library(tracks: SoundTrack.all)
     }
 
-    private var filteredCategories: [ExploreCategory] {
-        guard let id = filter.categoryID else { return categories }
-        return categories.filter { $0.id == id }
+    private var filteredScenes: [BossScene] {
+        BossScene.allCases.filter { filter == .all || $0.tags.contains(filter) }
     }
 
     private var filteredTracks: [SoundTrack] {
         SoundTrack.all.filter { $0.searchText.localizedCaseInsensitiveContains(searchQuery) }
     }
+
+    private var searching: Bool { !searchQuery.isEmpty }
 
     var body: some View {
         ZStack {
@@ -79,52 +57,8 @@ struct ScenesFlowView: View {
                         }
                         .padding(.top, 26)
 
-                        // 搜索（保留功能）
-                        HStack(spacing: 10) {
-                            Image(systemName: "magnifyingglass")
-                                .foregroundStyle(Palette.muted)
-                            TextField("搜索声音", text: $searchQuery)
-                                .font(.bodyFont(15))
-                                .tint(Palette.sage)
-                                .foregroundStyle(Palette.text)
-                            if !searchQuery.isEmpty {
-                                Button { searchQuery = "" } label: {
-                                    Image(systemName: "xmark.circle.fill")
-                                        .foregroundStyle(Palette.muted)
-                                        .frame(width: 32, height: 32)
-                                }
-                                .accessibilityLabel("清空搜索")
-                            }
-                        }
-                        .padding(.horizontal, 16)
-                        .padding(.vertical, 10)
-                        .background(Palette.surface.opacity(0.28), in: RoundedRectangle(cornerRadius: 18))
-                        .padding(.top, 24)
-
-                        if searchQuery.isEmpty {
-                            // 筛选（横向滚动，防止超宽）
-                            ScrollView(.horizontal, showsIndicators: false) {
-                                HStack(spacing: 8) {
-                                    ForEach(SceneFilter.allCases) { item in
-                                        FilterChip(title: item.title, active: filter == item) {
-                                            withAnimation(.easeOut(duration: 0.18)) { filter = item }
-                                        }
-                                    }
-                                }
-                            }
-                            .padding(.top, 24)
-                            .padding(.bottom, 28)
-
-                            // 板块卡片列表（老板版场景卡）
-                            VStack(spacing: 32) {
-                                ForEach(filteredCategories) { category in
-                                    SceneCardView(category: category) {
-                                        withAnimation(.easeInOut(duration: 0.22)) { activeCategory = category }
-                                    }
-                                }
-                            }
-                        } else {
-                            // 搜索结果
+                        if searching {
+                            // 搜索结果（保留功能）
                             Text(filteredTracks.isEmpty ? "没有匹配的声音" : "搜索结果")
                                 .font(.display(20))
                                 .foregroundStyle(Palette.text)
@@ -143,6 +77,78 @@ struct ScenesFlowView: View {
                                 }
                                 .padding(.top, 18)
                             }
+                        } else {
+                            // 筛选（老板版：全部 / 情绪 / 睡眠 / 专注）
+                            HStack(spacing: 8) {
+                                ForEach(BossSceneFilter.allCases) { item in
+                                    FilterChip(title: item.title, active: filter == item) {
+                                        withAnimation(.easeOut(duration: 0.18)) { filter = item }
+                                    }
+                                }
+                                Spacer(minLength: 0)
+                            }
+                            .padding(.top, 24)
+
+                            // 老板版场景卡（点一下直接开始，不需要选歌）
+                            VStack(spacing: 32) {
+                                ForEach(filteredScenes) { scene in
+                                    BossSceneCard(scene: scene) {
+                                        if let first = scene.tracks.first {
+                                            onPlay(first, scene.tracks)
+                                        }
+                                    }
+                                }
+                            }
+                            .padding(.top, 28)
+
+                            // 专辑板块（原有分类，放在最下面）
+                            VStack(alignment: .leading, spacing: 0) {
+                                VStack(alignment: .leading, spacing: 3) {
+                                    Text("按板块整理")
+                                        .font(.bodyFont(11))
+                                        .tracking(1)
+                                        .foregroundStyle(Palette.text.opacity(0.54))
+                                    Text("专辑")
+                                        .font(.display(20))
+                                        .foregroundStyle(Palette.text)
+                                }
+                                .padding(.top, 22)
+
+                                // 搜索（移入专辑板块）
+                                HStack(spacing: 10) {
+                                    Image(systemName: "magnifyingglass")
+                                        .foregroundStyle(Palette.muted)
+                                    TextField("搜索声音", text: $searchQuery)
+                                        .font(.bodyFont(15))
+                                        .tint(Palette.sage)
+                                        .foregroundStyle(Palette.text)
+                                    if !searchQuery.isEmpty {
+                                        Button { searchQuery = "" } label: {
+                                            Image(systemName: "xmark.circle.fill")
+                                                .foregroundStyle(Palette.muted)
+                                                .frame(width: 32, height: 32)
+                                        }
+                                        .accessibilityLabel("清空搜索")
+                                    }
+                                }
+                                .padding(.horizontal, 16)
+                                .padding(.vertical, 10)
+                                .background(Palette.surface.opacity(0.28), in: RoundedRectangle(cornerRadius: 18))
+                                .padding(.top, 18)
+
+                                VStack(spacing: 32) {
+                                    ForEach(categories) { category in
+                                        SceneCardView(category: category) {
+                                            withAnimation(.easeInOut(duration: 0.22)) { activeCategory = category }
+                                        }
+                                    }
+                                }
+                                .padding(.top, 24)
+                            }
+                            .overlay(alignment: .top) {
+                                Rectangle().fill(Palette.border).frame(height: 1)
+                            }
+                            .padding(.top, 34)
                         }
                     }
                     .padding(.horizontal, 22)
@@ -154,7 +160,104 @@ struct ScenesFlowView: View {
     }
 }
 
-// MARK: - 场景卡片
+// MARK: - 老板版场景卡
+
+private struct BossSceneCard: View {
+    @EnvironmentObject private var player: CalmPlayer
+    let scene: BossScene
+    let onEnter: () -> Void
+
+    private var artTrack: SoundTrack { scene.tracks.first ?? SoundTrack.rain }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            // 艺术区
+            Button(action: onEnter) {
+                ZStack(alignment: .topLeading) {
+                    BossSceneArt(
+                        scene: scene,
+                        active: player.isPlaying && player.currentTrack.category == scene.categoryID
+                    )
+                    .frame(height: 208)
+                    .clipShape(RoundedRectangle(cornerRadius: 24))
+
+                    HStack(spacing: 5) {
+                        Image(systemName: "clock")
+                            .font(.system(size: 11))
+                        Text(scene.duration)
+                            .font(.bodyFont(11))
+                    }
+                    .foregroundStyle(Palette.text)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .background(Palette.background.opacity(0.66), in: Capsule())
+                    .overlay(Capsule().stroke(Palette.text.opacity(0.22), lineWidth: 1))
+                    .padding(14)
+
+                    HStack(spacing: 5) {
+                        Image(systemName: "play.fill")
+                            .font(.system(size: 11))
+                        Text("进入场景")
+                            .font(.bodyFont(11))
+                    }
+                    .foregroundStyle(Palette.sage)
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 8)
+                    .background(Palette.background.opacity(0.66), in: Capsule())
+                    .overlay(Capsule().stroke(Palette.text.opacity(0.22), lineWidth: 1))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
+                    .padding(14)
+                }
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("进入\(scene.name)")
+
+            // 文案区（老板版）
+            HStack(alignment: .top) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(scene.english)
+                        .font(.bodyFont(10))
+                        .tracking(3)
+                        .foregroundStyle(Palette.sage)
+                    Text(scene.name)
+                        .font(.display(24))
+                        .tracking(1)
+                        .foregroundStyle(Palette.text)
+                }
+                Spacer()
+                Button {
+                    player.toggleFavorite(artTrack)
+                } label: {
+                    Image(systemName: player.isFavorite(artTrack) ? "heart.fill" : "heart")
+                        .font(.system(size: 19))
+                        .foregroundStyle(player.isFavorite(artTrack) ? Palette.peach : Palette.text)
+                        .frame(width: 44, height: 44)
+                        .background(Palette.surface.opacity(0.24), in: Circle())
+                        .overlay(Circle().stroke(Palette.border, lineWidth: 1))
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(player.isFavorite(artTrack) ? "取消收藏" : "收藏")
+            }
+            .padding(.top, 14)
+
+            Text(scene.description)
+                .font(.bodyFont(13))
+                .lineSpacing(7)
+                .foregroundStyle(Palette.text.opacity(0.78))
+                .padding(.top, 8)
+
+            Text(scene.layers)
+                .font(.bodyFont(11))
+                .tracking(1)
+                .foregroundStyle(Palette.text.opacity(0.52))
+                .padding(.top, 6)
+                .padding(.bottom, 2)
+        }
+        .padding(.horizontal, 3)
+    }
+}
+
+// MARK: - 专辑板块卡片（原有分类）
 
 private struct SceneCardView: View {
     @EnvironmentObject private var player: CalmPlayer
