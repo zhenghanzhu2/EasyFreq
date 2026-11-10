@@ -74,9 +74,11 @@ extension Font {
 struct BrandView: View {
     var body: some View {
         HStack(spacing: 10) {
-            BrandMark()
-                .stroke(Palette.sage, style: StrokeStyle(lineWidth: 1.7, lineCap: .round, lineJoin: .round))
-                .frame(width: 30, height: 24)
+            Image("BrandLogo")
+                .resizable()
+                .aspectRatio(1, contentMode: .fit)
+                .frame(width: 32, height: 32)
+                .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             Text("轻松频率")
                 .font(.bodyFont(17, weight: .semibold))
                 .tracking(2)
