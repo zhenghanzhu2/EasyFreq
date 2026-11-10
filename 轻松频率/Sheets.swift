@@ -1,0 +1,518 @@
+import SwiftUI
+
+// MARK: - 声音库列表（最近播放 / 收藏夹 / 完整记录）
+
+enum LibraryPage: Identifiable {
+    case recent
+    case favorites
+    case history
+
+    var id: Int {
+        switch self {
+        case .recent: 0
+        case .favorites: 1
+        case .history: 2
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .recent: "最近播放"
+        case .favorites: "收藏夹"
+        case .history: "完整记录"
+        }
+    }
+}
+
+struct LibraryListView: View {
+    @EnvironmentObject private var player: CalmPlayer
+    @Environment(\.dismiss) private var dismiss
+    let page: LibraryPage
+    let onSelect: (SoundTrack) -> Void
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(spacing: 14) {
+                    if page == .history {
+                        historyContent
+                    } else {
+                        trackContent
+                    }
+                }
+                .padding(20)
+            }
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle(page.title)
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var trackContent: some View {
+        let tracks = page == .recent ? player.recentTracks : player.favoriteTracks
+        if tracks.isEmpty {
+            placeholderState(
+                icon: page == .recent ? "clock" : "heart",
+                title: page == .recent ? "还没有最近播放" : "还没有收藏",
+                message: page == .recent ? "播放过的声音会出现在这里。" : "在播放界面点一下爱心，把喜欢的声音留在这里。"
+            )
+        } else {
+            ForEach(tracks) { track in
+                Button {
+                    onSelect(track)
+                } label: {
+                    HStack(spacing: 14) {
+                        TrackArtwork(track: track, size: 62)
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(track.title)
+                                .font(.display(17))
+                                .foregroundStyle(Palette.text)
+                            Text(track.scene)
+                                .font(.bodyFont(12))
+                                .foregroundStyle(Palette.text.opacity(0.6))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Image(systemName: "play.circle.fill")
+                            .font(.system(size: 27))
+                            .foregroundStyle(Palette.sage)
+                    }
+                    .padding(14)
+                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
+                }
+                .buttonStyle(.plain)
+            }
+        }
+    }
+
+    @ViewBuilder
+    private var historyContent: some View {
+        if player.listeningHistory.isEmpty && player.checkInRecords.isEmpty {
+            placeholderState(icon: "clock", title: "还没有活动记录", message: "你的聆听和签到记录会保存在这里。")
+        } else {
+            if !player.listeningHistory.isEmpty {
+                Text("聆听")
+                    .font(.display(20))
+                    .foregroundStyle(Palette.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                ForEach(player.listeningHistory) { record in
+                    let track = player.track(for: record.trackID)
+                    HStack(spacing: 12) {
+                        TrackArtwork(track: track, size: 50)
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(track.title)
+                                .font(.bodyFont(15, weight: .medium))
+                                .foregroundStyle(Palette.text)
+                            Text("\(record.date.formatted(date: .abbreviated, time: .shortened)) · \(String(format: "%.1f", record.seconds / 60)) 分钟")
+                                .font(.bodyFont(11))
+                                .foregroundStyle(Palette.text.opacity(0.6))
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .padding(12)
+                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 17))
+                }
+            }
+            if !player.checkInRecords.isEmpty {
+                Text("签到")
+                    .font(.display(20))
+                    .foregroundStyle(Palette.text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.top, 10)
+                ForEach(player.checkInRecords) { record in
+                    HStack {
+                        VStack(alignment: .leading, spacing: 5) {
+                            Text(record.kind.title)
+                                .font(.bodyFont(16, weight: .medium))
+                                .foregroundStyle(Palette.text)
+                            Text(record.date.formatted(date: .abbreviated, time: .shortened))
+                                .font(.bodyFont(11))
+                                .foregroundStyle(Palette.text.opacity(0.6))
+                            Text(record.summary)
+                                .font(.bodyFont(12))
+                                .foregroundStyle(Palette.text.opacity(0.6))
+                                .padding(.top, 3)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        Text("\(record.score)")
+                            .font(.display(26))
+                            .foregroundStyle(Palette.peach)
+                    }
+                    .padding(16)
+                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 18))
+                }
+            }
+        }
+    }
+}
+
+// MARK: - 设置
+
+struct SettingsView: View {
+    @EnvironmentObject private var player: CalmPlayer
+    @Environment(\.dismiss) private var dismiss
+    @AppStorage("quietflow.appearance") private var appTheme: AppTheme = .dark
+
+    var body: some View {
+        NavigationStack {
+            ScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 18) {
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("播放设置").font(.display(20))
+                        HStack {
+                            Image(systemName: "speaker.wave.2.fill")
+                                .foregroundStyle(Palette.sage)
+                            Slider(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), in: 0...1)
+                                .tint(Palette.sage)
+                        }
+                        Picker("播放模式", selection: Binding(get: { player.playbackMode }, set: { player.setPlaybackMode($0) })) {
+                            ForEach(PlaybackMode.allCases) { mode in
+                                Label(mode.title, systemImage: mode.icon).tag(mode)
+                            }
+                        }
+                        .pickerStyle(.menu)
+                        .tint(Palette.sage)
+                    }
+                    .foregroundStyle(Palette.text)
+                    .padding(18)
+                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
+
+                    VStack(alignment: .leading, spacing: 14) {
+                        Text("界面主题").font(.display(20))
+                        HStack(spacing: 10) {
+                            ForEach(AppTheme.allCases) { theme in
+                                Button {
+                                    appTheme = theme
+                                } label: {
+                                    VStack(spacing: 9) {
+                                        ThemePreview(theme: theme, isSelected: appTheme == theme)
+                                        HStack(spacing: 4) {
+                                            Image(systemName: theme.icon)
+                                            Text(theme.title)
+                                        }
+                                        .font(.bodyFont(11, weight: appTheme == theme ? .semibold : .regular))
+                                        .foregroundStyle(appTheme == theme ? Palette.sage : Palette.text.opacity(0.6))
+                                    }
+                                    .frame(maxWidth: .infinity)
+                                }
+                                .buttonStyle(.plain)
+                                .accessibilityLabel(theme.title)
+                            }
+                        }
+                    }
+                    .foregroundStyle(Palette.text)
+                    .padding(18)
+                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
+
+                    SettingsSection(title: "更多设置") {
+                        NavigationLink { LocalExperienceView() } label: {
+                            SettingsRow(icon: "iphone.gen3", title: "使用方式", subtitle: "本地体验 · 无需登录或订阅", showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 63)
+                        NavigationLink { ReminderSettingsView() } label: {
+                            SettingsRow(icon: "bell", title: "聆听提醒", subtitle: "设置每日安静时刻", color: Palette.peach, showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 63)
+                        NavigationLink { OfflineContentView() } label: {
+                            SettingsRow(icon: "arrow.down.circle", title: "离线内容", subtitle: "声景与文章 · 已随应用安装", color: Palette.green, showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 63)
+                        NavigationLink { AccessibilitySettingsView() } label: {
+                            SettingsRow(icon: "accessibility", title: "辅助功能", subtitle: "文字大小、动态与触感反馈", color: Palette.purple, showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 63)
+                        NavigationLink { SupportView() } label: {
+                            SettingsRow(icon: "questionmark.circle", title: "支持", subtitle: "使用帮助与联系方式", showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                        Divider().padding(.leading, 63)
+                        NavigationLink { MyDataView() } label: {
+                            SettingsRow(icon: "internaldrive", title: "我的数据", subtitle: "导出或删除本地记录", color: Palette.peach, showsChevron: true)
+                        }
+                        .buttonStyle(.plain)
+                    }
+
+                    VStack(alignment: .leading, spacing: 12) {
+                        Text("关于 轻松频率").font(.display(20))
+                        Text("以原创音乐为核心的本地放松播放器。收藏、聆听与签到数据仅保存在这台设备上，无需账号。文章正文和配图已随应用收录；主动打开官网或联系支持时需要网络。")
+                            .font(.bodyFont(14))
+                            .foregroundStyle(Palette.text.opacity(0.6))
+                            .lineSpacing(4)
+                        Text("自查结果只用于记录当下感受，不构成医学诊断。")
+                            .font(.bodyFont(12))
+                            .foregroundStyle(Palette.text.opacity(0.6))
+                    }
+                    .foregroundStyle(Palette.text)
+                    .padding(18)
+                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
+
+                    Text("轻松频率 0.4 · iPhone 本地体验")
+                        .font(.bodyFont(12))
+                        .foregroundStyle(Palette.text.opacity(0.5))
+                        .frame(maxWidth: .infinity)
+                        .padding(.vertical, 4)
+                }
+                .padding(20)
+            }
+            .background(Palette.background.ignoresSafeArea())
+            .navigationTitle("设置")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarTrailing) {
+                    Button("完成") { dismiss() }
+                }
+            }
+        }
+    }
+}
+
+private struct ThemePreview: View {
+    let theme: AppTheme
+    let isSelected: Bool
+
+    private let lightBackground = Color(red: 0.996, green: 0.992, blue: 0.973)
+    private let darkBackground = Color(red: 0.047, green: 0.192, blue: 0.039)
+    private let lightInk = Color(red: 0.078, green: 0.153, blue: 0.051)
+    private let darkInk = Color(red: 1.0, green: 0.992, blue: 0.965)
+
+    var body: some View {
+        ZStack {
+            if theme == .system {
+                HStack(spacing: 0) {
+                    lightBackground
+                    darkBackground
+                }
+            } else {
+                theme == .light ? lightBackground : darkBackground
+            }
+
+            VStack(spacing: 6) {
+                previewTitle
+                RoundedRectangle(cornerRadius: 4)
+                    .fill(Palette.sage.opacity(theme == .light ? 0.75 : 0.9))
+                    .frame(width: 52, height: 14)
+                HStack(spacing: 3) {
+                    ForEach(0..<4, id: \.self) { _ in
+                        Capsule()
+                            .fill(Palette.sage.opacity(0.5))
+                            .frame(width: 8, height: 2)
+                    }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        .frame(height: 72)
+        .clipShape(RoundedRectangle(cornerRadius: 12))
+        .overlay(
+            RoundedRectangle(cornerRadius: 12)
+                .stroke(isSelected ? Palette.sage : Palette.border, lineWidth: isSelected ? 2 : 1)
+        )
+    }
+
+    @ViewBuilder
+    private var previewTitle: some View {
+        if theme == .system {
+            Text("轻")
+                .font(.system(size: 13, weight: .semibold, design: .serif))
+                .foregroundStyle(LinearGradient(colors: [lightInk, darkInk], startPoint: .leading, endPoint: .trailing))
+        } else {
+            Text("轻")
+                .font(.system(size: 13, weight: .semibold, design: .serif))
+                .foregroundStyle(theme == .light ? lightInk : darkInk)
+        }
+    }
+}
+
+// MARK: - 状态签到
+
+struct CheckInContainerView: View {
+    @EnvironmentObject private var player: CalmPlayer
+    @Environment(\.dismiss) private var dismiss
+    @State private var kind: CheckInKind?
+    @State private var step = 0
+    @State private var answers: [Int] = []
+    @State private var completedRecord: CheckInRecord?
+    @State private var isAnswering = false
+
+    var body: some View {
+        NavigationStack {
+            ZStack {
+                Palette.background.ignoresSafeArea()
+                if let completedRecord {
+                    resultView(record: completedRecord)
+                } else if let kind {
+                    questionView(kind: kind)
+                } else {
+                    chooserView
+                }
+            }
+            .navigationTitle(completedRecord == nil ? "状态签到" : "签到完成")
+            .navigationBarTitleDisplayMode(.inline)
+            .toolbar {
+                ToolbarItem(placement: .topBarLeading) {
+                    Button("关闭") { dismiss() }
+                }
+            }
+        }
+        .presentationDetents([.large])
+        .presentationBackground(Palette.background)
+    }
+
+    private var chooserView: some View {
+        ScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 20) {
+                Text("你希望完成哪一次自查？")
+                    .font(.display(25))
+                    .foregroundStyle(Palette.text)
+                Text("选择最贴近此刻需要的一项，答案只保存在本机。")
+                    .font(.bodyFont(13))
+                    .foregroundStyle(Palette.text.opacity(0.6))
+                ForEach(CheckInKind.allCases) { item in
+                    Button {
+                        kind = item
+                        step = 0
+                        answers = []
+                    } label: {
+                        VStack(alignment: .leading, spacing: 12) {
+                            HStack {
+                                Image(systemName: item == .anxiety ? "wind" : "figure.mind.and.body")
+                                    .font(.system(size: 32))
+                                Spacer()
+                                Text("\(item.questions.count) 个问题")
+                                    .font(.bodyFont(12, weight: .medium))
+                            }
+                            Text(item.title)
+                                .font(.display(24))
+                            Text(item.subtitle)
+                                .font(.bodyFont(14))
+                                .lineSpacing(4)
+                            Text("开始自查")
+                                .font(.bodyFont(14, weight: .semibold))
+                                .padding(.horizontal, 18)
+                                .padding(.vertical, 10)
+                                .background(Palette.background.opacity(0.88), in: Capsule())
+                        }
+                        .foregroundStyle(Palette.background)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(20)
+                        .background(Palette.sage, in: RoundedRectangle(cornerRadius: 24))
+                    }
+                    .buttonStyle(.plain)
+                }
+                Text("这是一项日常状态记录，不是医学量表或诊断。")
+                    .font(.bodyFont(12))
+                    .foregroundStyle(Palette.text.opacity(0.6))
+            }
+            .padding(20)
+        }
+    }
+
+    private func questionView(kind: CheckInKind) -> some View {
+        VStack(alignment: .leading, spacing: 24) {
+            VStack(alignment: .leading, spacing: 10) {
+                Text("\(kind.title) · 第 \(step + 1)/\(kind.questions.count) 题")
+                    .font(.bodyFont(13, weight: .medium))
+                    .foregroundStyle(Palette.sage)
+                ProgressView(value: Double(step), total: Double(kind.questions.count))
+                    .tint(Palette.sage)
+            }
+            Text("最近两周，这句话与你的感受有多相符？")
+                .font(.bodyFont(13))
+                .foregroundStyle(Palette.text.opacity(0.6))
+            Text(kind.questions[step])
+                .font(.display(27))
+                .foregroundStyle(Palette.text)
+                .lineSpacing(6)
+                .padding(.bottom, 8)
+            VStack(spacing: 12) {
+                ForEach(Array(CheckInOptions.titles.enumerated()), id: \.offset) { index, title in
+                    Button {
+                        answer(index)
+                    } label: {
+                        HStack {
+                            Text(title)
+                                .font(.bodyFont(16, weight: .medium))
+                            Spacer()
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 12))
+                        }
+                        .foregroundStyle(Palette.text)
+                        .padding(18)
+                        .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 17))
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(isAnswering)
+                }
+            }
+            Spacer()
+            if step > 0 {
+                Button("上一题") {
+                    answers.removeLast()
+                    step -= 1
+                }
+                .font(.bodyFont(14, weight: .medium))
+                .foregroundStyle(Palette.text.opacity(0.6))
+                .disabled(isAnswering)
+            }
+        }
+        .padding(20)
+    }
+
+    private func answer(_ value: Int) {
+        guard let kind, !isAnswering else { return }
+        isAnswering = true
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
+            answers.append(value)
+            if answers.count == kind.questions.count {
+                completedRecord = player.saveCheckIn(kind: kind, answers: answers)
+            } else {
+                step += 1
+            }
+            isAnswering = false
+        }
+    }
+
+    private func resultView(record: CheckInRecord) -> some View {
+        VStack(spacing: 24) {
+            Spacer()
+            Image(systemName: "checkmark.circle.fill")
+                .font(.system(size: 66))
+                .foregroundStyle(Palette.sage)
+            Text("这一次感受，已被认真记录")
+                .font(.display(24))
+                .foregroundStyle(Palette.text)
+                .multilineTextAlignment(.center)
+            Text("\(record.score) / \(record.maximumScore)")
+                .font(.display(48))
+                .foregroundStyle(Palette.peach)
+            Text(record.summary)
+                .font(.bodyFont(16))
+                .foregroundStyle(Palette.text)
+                .multilineTextAlignment(.center)
+                .lineSpacing(5)
+                .padding(.horizontal, 10)
+            Text("分数只用于和自己的身体感受做对照，不用于诊断。如果不适持续或影响生活，请考虑寻求专业支持。")
+                .font(.bodyFont(12))
+                .foregroundStyle(Palette.text.opacity(0.6))
+                .multilineTextAlignment(.center)
+                .lineSpacing(3)
+            Spacer()
+            Button("完成") { dismiss() }
+                .font(.bodyFont(16, weight: .semibold))
+                .foregroundStyle(Palette.background)
+                .frame(maxWidth: .infinity)
+                .padding(.vertical, 16)
+                .background(Palette.sage, in: Capsule())
+        }
+        .padding(24)
+    }
+}
