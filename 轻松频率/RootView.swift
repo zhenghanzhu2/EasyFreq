@@ -505,8 +505,21 @@ struct HomeView: View {
 
 // MARK: - 养成系松松（在首页溜达的小狗）
 
-private enum PetActivity {
-    case walking, sitting, waving
+private enum PetActivity: String, CaseIterable {
+    case walking, running, sitting, waving, lying, rolling
+    case stretching, begging, wink, tilt, napping
+
+    /// 静态姿势（不移动），走动/奔跑单独处理
+    static let idlePoses: [PetActivity] = [.sitting, .waving, .lying, .rolling, .stretching, .begging, .wink, .tilt, .napping]
+
+    var durationRange: ClosedRange<Double> {
+        switch self {
+        case .waving: 2.0...2.4
+        case .rolling: 2.4...3.2
+        case .lying, .napping: 5...9
+        default: 3...6.5
+        }
+    }
 }
 
 struct RoamingPetView: View {
@@ -521,13 +534,21 @@ struct RoamingPetView: View {
     private let petSize: CGFloat = 74
     private var laneWidth: CGFloat { UIScreen.main.bounds.width - 44 - petSize - 16 }
 
-    private let walkTimer = Timer.publish(every: 0.14, on: .main, in: .common).autoconnect()
+    private let walkTimer = Timer.publish(every: 0.13, on: .main, in: .common).autoconnect()
 
     private var currentImage: String {
         switch activity {
         case .walking: return "PetWalk\(walkFrame + 1)"
+        case .running: return "PetRunning"
         case .sitting: return "PetHero"
         case .waving: return "PetWave"
+        case .lying: return "PetLying"
+        case .rolling: return "PetRolling"
+        case .stretching: return "PetStretching"
+        case .begging: return "PetBegging"
+        case .wink: return "PetWink"
+        case .tilt: return "PetTilt"
+        case .napping: return "PetCurled"
         }
     }
 
@@ -535,7 +556,7 @@ struct RoamingPetView: View {
         Image(currentImage)
             .resizable()
             .scaledToFit()
-            .frame(height: petSize)
+            .frame(height: activity == .lying || activity == .napping ? petSize * 0.72 : petSize)
             .scaleEffect(x: facingRight ? -1 : 1, y: 1)
             .offset(x: x, y: bob)
             .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
@@ -545,40 +566,45 @@ struct RoamingPetView: View {
             .accessibilityHint("点一下和松松互动")
             .onAppear { Task { await behave() } }
             .onReceive(walkTimer) { _ in
-                guard activity == .walking else {
+                switch activity {
+                case .walking:
+                    walkFrame = (walkFrame + 1) % 3
+                    bob = walkFrame == 1 ? -3 : 0
+                case .running:
+                    bob = bob == 0 ? -5 : 0
+                default:
                     bob = 0
-                    return
                 }
-                walkFrame = (walkFrame + 1) % 3
-                bob = walkFrame == 1 ? -3 : 0
             }
     }
 
-    /// 行为循环：溜达 → 坐下歇会儿 → 偶尔挥手
+    /// 行为循环：溜达/小跑 → 随机姿势（坐下、挥手、趴下、打滚、伸懒腰、拜拜、眨眼、歪头、打盹）
     private func behave() async {
-        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        try? await Task.sleep(nanoseconds: 1_200_000_000)
         while !Task.isCancelled {
             let roll = Double.random(in: 0...1)
-            if roll < 0.55 {
-                activity = .walking
-                let newTarget = CGFloat.random(in: -(laneWidth / 2)...(laneWidth / 2))
-                facingRight = newTarget > x
-                let distance = abs(newTarget - x)
-                let duration = max(distance / 55, 0.3)
-                withAnimation(.linear(duration: duration)) { x = newTarget }
-                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-                activity = .sitting
-                try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 3...7) * 1_000_000_000))
-            } else if roll < 0.8 {
-                activity = .waving
-                try? await Task.sleep(nanoseconds: 2_200_000_000)
-                activity = .sitting
-                try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 2...5) * 1_000_000_000))
+            if roll < 0.42 {
+                await stroll(running: false)
+            } else if roll < 0.58 {
+                await stroll(running: true)
             } else {
-                activity = .sitting
-                try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 3...6) * 1_000_000_000))
+                activity = PetActivity.idlePoses.randomElement() ?? .sitting
+                try? await Task.sleep(nanoseconds: UInt64(Double.random(in: activity.durationRange) * 1_000_000_000))
             }
         }
+    }
+
+    private func stroll(running: Bool) async {
+        activity = running ? .running : .walking
+        let newTarget = CGFloat.random(in: -(laneWidth / 2)...(laneWidth / 2))
+        facingRight = newTarget > x
+        let distance = abs(newTarget - x)
+        let speed: CGFloat = running ? 130 : 55
+        let duration = max(distance / speed, 0.25)
+        withAnimation(.linear(duration: duration)) { x = newTarget }
+        try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+        activity = .sitting
+        try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 1.5...4) * 1_000_000_000))
     }
 }
 
