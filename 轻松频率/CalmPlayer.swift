@@ -293,6 +293,12 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     var elapsedLabel: String { Self.timeLabel(elapsed) }
     var trackDuration: TimeInterval { audio?.duration ?? 0 }
     var trackDurationLabel: String { Self.timeLabel(trackDuration.rounded()) }
+    /// 距离自动停止的剩余秒数（只按真实时间倒计时，与歌曲进度/拖动进度条无关）
+    var stopCountdown: TimeInterval? {
+        if let stopAt { return max(0, stopAt.timeIntervalSinceNow) }
+        if selectedMinutes > 0 { return remainingStopInterval ?? TimeInterval(selectedMinutes * 60) }
+        return nil
+    }
 
     static func timeLabel(_ value: TimeInterval) -> String {
         let seconds = max(Int(value), 0)

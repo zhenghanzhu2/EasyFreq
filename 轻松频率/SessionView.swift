@@ -24,11 +24,10 @@ struct SessionView: View {
         }
     }
 
-    /// 显示时间：设了定时显示倒计时，否则显示已播
+    /// 显示时间：设了定时显示倒计时（按真实时间走，不随进度条变化），否则显示已播
     private var displayTime: String {
-        if player.selectedMinutes > 0 {
-            let remaining = max(0, Double(player.selectedMinutes * 60) - player.elapsed)
-            return CalmPlayer.timeLabel(remaining)
+        if let countdown = player.stopCountdown {
+            return CalmPlayer.timeLabel(countdown)
         }
         return player.elapsedLabel
     }
