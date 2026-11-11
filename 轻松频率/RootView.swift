@@ -525,7 +525,7 @@ private enum PetActivity: String, CaseIterable {
 struct RoamingPetView: View {
     let onTap: () -> Void
 
-    @State private var activity: PetActivity = .sitting
+    @State private var activity: PetActivity = PetActivity.idlePoses.randomElement() ?? .sitting
     @State private var x: CGFloat = 0
     @State private var facingRight = true
     @State private var walkFrame = 0
@@ -636,7 +636,7 @@ struct RoamingPetView: View {
         let duration = max(distance / speed, 0.25)
         withAnimation(.linear(duration: duration)) { x = newTarget }
         try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-        await morph(to: .sitting)
+        await morph(to: PetActivity.idlePoses.randomElement() ?? .sitting)
         try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 1.5...4) * 1_000_000_000))
     }
 }
