@@ -24,10 +24,13 @@ struct SessionView: View {
         }
     }
 
-    /// 显示时间：跟随歌曲播放进度（已播 / 总时长）
+    /// 显示时间：设了定时显示倒计时，否则显示已播
     private var displayTime: String {
-        guard player.trackDuration > 1 else { return player.elapsedLabel }
-        return "\(player.elapsedLabel) / \(player.trackDurationLabel)"
+        if player.selectedMinutes > 0 {
+            let remaining = max(0, Double(player.selectedMinutes * 60) - player.elapsed)
+            return CalmPlayer.timeLabel(remaining)
+        }
+        return player.elapsedLabel
     }
 
     var body: some View {
@@ -51,11 +54,14 @@ struct SessionView: View {
             .allowsHitTesting(false)
 
             VStack(spacing: 0) {
-                // 头部
+                // 头部：左右两组等宽，保证标题绝对居中且两边留出边距
                 HStack {
-                    IconCircleButton(icon: "chevron.down", action: onClose)
-                        .accessibilityLabel("收起播放界面")
-                    Spacer()
+                    HStack {
+                        IconCircleButton(icon: "chevron.down", action: onClose)
+                            .accessibilityLabel("收起播放界面")
+                        Spacer(minLength: 0)
+                    }
+                    .frame(width: 96)
                     Text(player.currentTrack.scene)
                         .font(.bodyFont(14, weight: .medium))
                         .tracking(1)
@@ -89,7 +95,9 @@ struct SessionView: View {
                         }
                         .accessibilityLabel("分享当前声音")
                     }
+                    .frame(width: 96, alignment: .trailing)
                 }
+                .padding(.horizontal, 20)
                 .frame(minHeight: 48)
                 .padding(.top, 12)
 
@@ -119,7 +127,7 @@ struct SessionView: View {
                         .tracking(2)
                         .foregroundStyle(Palette.sage)
                     Text(displayTime)
-                        .font(.display(34))
+                        .font(.display(48))
                         .tracking(1)
                         .monospacedDigit()
                         .foregroundStyle(Palette.text)
