@@ -36,8 +36,7 @@ struct RhythmView: View {
                 VStack(alignment: .leading, spacing: 8) {
                     GreetingLabel(text: "不比较，也不打分")
                     Text("看见自己的节奏，\n不必成为 KPI。")
-                        .font(.display(30))
-                        .lineSpacing(8)
+                        .bossDisplayTitle()
                         .foregroundStyle(Palette.text)
                 }
                 .padding(.top, 26)
