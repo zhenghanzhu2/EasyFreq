@@ -424,25 +424,43 @@ final class VoiceInputListener: ObservableObject {
         heard = ""
 
         let session = AVAudioSession.sharedInstance()
-        try? session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .duckOthers])
-        try? session.setActive(true)
+        // 真机上 setCategory 偶发失败会被 try? 吞掉，导致后续读到空格式；这里显式捕获
+        do {
+            try session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .duckOthers])
+            try session.setActive(true, options: .notifyOthersOnDeactivation)
+        } catch {
+            print("[松松语音] 音频会话切换失败：\(error.localizedDescription)")
+        }
 
         let request = SFSpeechAudioBufferRecognitionRequest()
         request.shouldReportPartialResults = true
         self.request = request
 
         let input = engine.inputNode
-        let format = input.outputFormat(forBus: 0)
-        guard format.sampleRate > 0, format.channelCount > 0 else {
-            problem = "这台设备没有可用的麦克风，打字告诉松松吧"
-            stopEngine()
-            return
+        var format = input.outputFormat(forBus: 0)
+        // iOS 已知问题：inputNode.outputFormat 偶尔返回 sampleRate 为 0 的占位格式，
+        // 用会话实际采样率构造单声道格式兜底
+        if format.sampleRate <= 0 || format.channelCount == 0 {
+            guard let fallback = AVAudioFormat(
+                commonFormat: .pcmFormatFloat32,
+                sampleRate: session.sampleRate,
+                channels: 1,
+                interleaved: false
+            ) else {
+                problem = "这台设备没有可用的麦克风，打字告诉松松吧"
+                stopEngine()
+                return
+            }
+            format = fallback
         }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             self?.request?.append(buffer)
         }
         engine.prepare()
-        guard (try? engine.start()) != nil else {
+        do {
+            try engine.start()
+        } catch {
+            print("[松松语音] 录音引擎启动失败：\(error.localizedDescription)")
             problem = "麦克风启动失败，打字告诉松松吧"
             stopEngine()
             return

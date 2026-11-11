@@ -70,10 +70,10 @@ struct RootView: View {
                     }
                     .offset(y: 16)
 
-                    // 养成系松松：站在迷你播放条上散步（仅首页），不遮挡上方卡片和右侧按钮
+                    // 养成系松松：站在播放栏顶边上散步（仅首页），不遮挡右侧按钮
                     if selectedTab == 0 {
                         RoamingPetView(onTap: { showingPet = true })
-                            .padding(.bottom, 38)
+                            .padding(.bottom, 104)
                             .transition(.opacity)
                             .allowsHitTesting(true)
                     }
