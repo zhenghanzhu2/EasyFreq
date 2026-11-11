@@ -323,7 +323,8 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
+        ZStack(alignment: .bottom) {
+            ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 // 品牌栏
                 HStack {
@@ -490,8 +491,92 @@ struct HomeView: View {
                     .padding(.bottom, 24)
             }
             .padding(.horizontal, 22)
+            }
+
+            // 养成系松松：在首页底部溜达，点它进入互动
+            RoamingPetView(onTap: onOpenPet)
+                .padding(.bottom, 10)
         }
         .background(Palette.background)
+    }
+}
+
+// MARK: - 养成系松松（在首页溜达的小狗）
+
+private enum PetActivity {
+    case walking, sitting, waving
+}
+
+struct RoamingPetView: View {
+    let onTap: () -> Void
+
+    @State private var activity: PetActivity = .sitting
+    @State private var x: CGFloat = 0
+    @State private var facingRight = true
+    @State private var walkFrame = 0
+    @State private var bob: CGFloat = 0
+
+    private let petSize: CGFloat = 74
+    private var laneWidth: CGFloat { UIScreen.main.bounds.width - 44 - petSize - 16 }
+
+    private let walkTimer = Timer.publish(every: 0.14, on: .main, in: .common).autoconnect()
+
+    private var currentImage: String {
+        switch activity {
+        case .walking: return "PetWalk\(walkFrame + 1)"
+        case .sitting: return "PetHero"
+        case .waving: return "PetWave"
+        }
+    }
+
+    var body: some View {
+        Image(currentImage)
+            .resizable()
+            .scaledToFit()
+            .frame(height: petSize)
+            .scaleEffect(x: facingRight ? -1 : 1, y: 1)
+            .offset(x: x, y: bob)
+            .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: onTap)
+            .accessibilityLabel("松松")
+            .accessibilityHint("点一下和松松互动")
+            .onAppear { Task { await behave() } }
+            .onReceive(walkTimer) { _ in
+                guard activity == .walking else {
+                    bob = 0
+                    return
+                }
+                walkFrame = (walkFrame + 1) % 3
+                bob = walkFrame == 1 ? -3 : 0
+            }
+    }
+
+    /// 行为循环：溜达 → 坐下歇会儿 → 偶尔挥手
+    private func behave() async {
+        try? await Task.sleep(nanoseconds: 1_500_000_000)
+        while !Task.isCancelled {
+            let roll = Double.random(in: 0...1)
+            if roll < 0.55 {
+                activity = .walking
+                let newTarget = CGFloat.random(in: -(laneWidth / 2)...(laneWidth / 2))
+                facingRight = newTarget > x
+                let distance = abs(newTarget - x)
+                let duration = max(distance / 55, 0.3)
+                withAnimation(.linear(duration: duration)) { x = newTarget }
+                try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
+                activity = .sitting
+                try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 3...7) * 1_000_000_000))
+            } else if roll < 0.8 {
+                activity = .waving
+                try? await Task.sleep(nanoseconds: 2_200_000_000)
+                activity = .sitting
+                try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 2...5) * 1_000_000_000))
+            } else {
+                activity = .sitting
+                try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 3...6) * 1_000_000_000))
+            }
+        }
     }
 }
 
