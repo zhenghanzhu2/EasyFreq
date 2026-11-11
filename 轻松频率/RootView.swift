@@ -109,7 +109,7 @@ struct RootView: View {
                 .environmentObject(player)
                 .preferredColorScheme(activeColorScheme)
         }
-        .sheet(isPresented: $showingPet) {
+        .fullScreenCover(isPresented: $showingPet) {
             SongSongView()
                 .environmentObject(player)
                 .preferredColorScheme(activeColorScheme)
