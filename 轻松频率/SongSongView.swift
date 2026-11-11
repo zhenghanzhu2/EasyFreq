@@ -92,6 +92,7 @@ struct SongSongView: View {
             Palette.background.ignoresSafeArea()
 
             VStack(spacing: 0) {
+
                 // 顶栏
                 HStack {
                     Text("松松")
@@ -176,12 +177,13 @@ struct SongSongView: View {
                 // 输入区：语音 + 文字
                 HStack(spacing: 10) {
                     Button {
-                        listener.toggle()
                         if listener.recording {
-                            status = "松松竖着耳朵在听……再点一下结束"
-                        } else if !listener.heard.isEmpty {
-                            input = listener.heard
-                            submit(input)
+                            listener.stop()
+                            if !listener.heard.isEmpty {
+                                submit(listener.heard)
+                            }
+                        } else {
+                            listener.start()
                         }
                     } label: {
                         Image(systemName: listener.recording ? "stop.fill" : "mic.fill")
@@ -193,6 +195,21 @@ struct SongSongView: View {
                     }
                     .buttonStyle(.plain)
                     .disabled(busy)
+                    .onChange(of: listener.recording) { _, recording in
+                        if recording {
+                            status = "松松竖着耳朵在听……再点一下结束"
+                        }
+                    }
+                    .onChange(of: listener.heard) { _, heard in
+                        if listener.recording, !heard.isEmpty {
+                            input = heard
+                        }
+                    }
+                    .onChange(of: listener.problem) { _, problem in
+                        if let problem {
+                            status = problem
+                        }
+                    }
 
                     TextField("今天过得怎么样？", text: $input)
                         .font(.bodyFont(14))
@@ -354,11 +371,18 @@ struct SongSongView: View {
 final class VoiceInputListener: ObservableObject {
     @Published var recording = false
     @Published var heard = ""
+    /// 语音不可用时的提示（识别器缺失 / 麦克风被拒 / 启动失败）
+    @Published var problem: String?
 
     private let recognizer = SFSpeechRecognizer(locale: Locale(identifier: "zh-CN"))
     private var request: SFSpeechAudioBufferRecognitionRequest?
     private var task: SFSpeechRecognitionTask?
     private let engine = AVAudioEngine()
+
+    /// 识别器是否可用（模拟器或旧设备上可能不可用）
+    var canListen: Bool {
+        recognizer?.isAvailable == true
+    }
 
     func toggle() {
         if recording {
@@ -369,11 +393,46 @@ final class VoiceInputListener: ObservableObject {
     }
 
     func start() {
-        guard let recognizer, recognizer.isAvailable else { return }
+        guard let recognizer, recognizer.isAvailable else {
+            problem = "这台设备暂时不支持语音识别，打字告诉松松吧"
+            return
+        }
+        SFSpeechRecognizer.requestAuthorization { [weak self] auth in
+            DispatchQueue.main.async {
+                guard auth == .authorized else {
+                    self?.problem = "语音识别权限没开，去设置里允许一下，或者打字告诉松松"
+                    return
+                }
+                self?.requestMicrophoneAndBegin()
+            }
+        }
+    }
+
+    private func requestMicrophoneAndBegin() {
+        let session = AVAudioSession.sharedInstance()
+        switch session.recordPermission {
+        case .undetermined:
+            session.requestRecordPermission { [weak self] granted in
+                DispatchQueue.main.async {
+                    if granted {
+                        self?.begin()
+                    } else {
+                        self?.problem = "麦克风权限没开，松松听不到你说话，打字也可以"
+                    }
+                }
+            }
+        case .granted:
+            begin()
+        case .denied:
+            problem = "麦克风权限没开，松松听不到你说话，打字也可以"
+        @unknown default:
+            problem = "这台设备暂时不支持语音识别，打字告诉松松吧"
+        }
+    }
+
+    private func begin() {
         stopEngine()
         heard = ""
-
-        SFSpeechRecognizer.requestAuthorization { _ in }
 
         let session = AVAudioSession.sharedInstance()
         try? session.setCategory(.playAndRecord, mode: .default, options: [.mixWithOthers, .duckOthers])
@@ -385,15 +444,31 @@ final class VoiceInputListener: ObservableObject {
 
         let input = engine.inputNode
         let format = input.outputFormat(forBus: 0)
+        guard format.sampleRate > 0, format.channelCount > 0 else {
+            problem = "这台设备没有可用的麦克风，打字告诉松松吧"
+            stopEngine()
+            return
+        }
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
             self?.request?.append(buffer)
         }
         engine.prepare()
-        guard (try? engine.start()) != nil else { return }
+        guard (try? engine.start()) != nil else {
+            problem = "麦克风启动失败，打字告诉松松吧"
+            stopEngine()
+            return
+        }
 
-        task = recognizer.recognitionTask(with: request) { [weak self] result, _ in
+        task = recognizer?.recognitionTask(with: request) { [weak self] result, error in
             if let text = result?.bestTranscription.formattedString {
                 DispatchQueue.main.async { self?.heard = text }
+            }
+            if error != nil, result?.isFinal != true {
+                DispatchQueue.main.async {
+                    if self?.heard.isEmpty == true {
+                        self?.problem = "没听清，再试一次或者打字告诉松松"
+                    }
+                }
             }
         }
         recording = true
