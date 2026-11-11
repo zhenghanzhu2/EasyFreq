@@ -14,6 +14,7 @@ struct RootView: View {
     @State private var showingSettings = false
     @State private var showingScience = false
     @State private var showingCheckIn = false
+    @State private var showingPet = false
     @State private var setupScreen: SetupScreen?
 
     private var activeColorScheme: ColorScheme {
@@ -54,6 +55,7 @@ struct RootView: View {
                                 notice: $homeNotice,
                                 onOpenPlayer: { showingPlayer = true },
                                 onGoScenes: { selectedTab = 1 },
+                                onOpenPet: { showingPet = true },
                                 onSetup: { setupScreen = $0 }
                             )
                         }
@@ -96,6 +98,11 @@ struct RootView: View {
         }
         .fullScreenCover(isPresented: $showingCheckIn) {
             CheckInContainerView()
+                .environmentObject(player)
+                .preferredColorScheme(activeColorScheme)
+        }
+        .sheet(isPresented: $showingPet) {
+            SongSongView()
                 .environmentObject(player)
                 .preferredColorScheme(activeColorScheme)
         }
@@ -300,6 +307,7 @@ struct HomeView: View {
     @Binding var notice: String
     let onOpenPlayer: () -> Void
     let onGoScenes: () -> Void
+    let onOpenPet: () -> Void
     let onSetup: (SetupScreen) -> Void
 
     private var copy: MoodCopy { moodCopy[mood] ?? moodCopy[.relax]! }
@@ -321,7 +329,23 @@ struct HomeView: View {
                 HStack {
                     BrandView()
                     Spacer()
-                    CompanionStatus()
+                    Button(action: onOpenPet) {
+                        HStack(spacing: 6) {
+                            Image("PetWave")
+                                .resizable()
+                                .scaledToFit()
+                                .frame(width: 30, height: 30)
+                                .shadow(color: Palette.sage.opacity(0.3), radius: 6, y: 2)
+                            Text("松松在这里")
+                                .font(.bodyFont(12))
+                                .tracking(1)
+                        }
+                        .foregroundStyle(Palette.text.opacity(0.72))
+                        .padding(.trailing, 2)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("和松松聊聊，让它为你推荐")
                 }
                 .frame(minHeight: 48)
                 .padding(.top, 22)
