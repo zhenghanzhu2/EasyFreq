@@ -24,13 +24,10 @@ struct SessionView: View {
         }
     }
 
-    /// 显示时间：设了定时显示倒计时，否则显示已播
+    /// 显示时间：跟随歌曲播放进度（已播 / 总时长）
     private var displayTime: String {
-        if player.selectedMinutes > 0 {
-            let remaining = max(0, Double(player.selectedMinutes * 60) - player.elapsed)
-            return CalmPlayer.timeLabel(remaining)
-        }
-        return player.elapsedLabel
+        guard player.trackDuration > 1 else { return player.elapsedLabel }
+        return "\(player.elapsedLabel) / \(player.trackDurationLabel)"
     }
 
     var body: some View {
@@ -122,7 +119,7 @@ struct SessionView: View {
                         .tracking(2)
                         .foregroundStyle(Palette.sage)
                     Text(displayTime)
-                        .font(.display(48))
+                        .font(.display(34))
                         .tracking(1)
                         .monospacedDigit()
                         .foregroundStyle(Palette.text)

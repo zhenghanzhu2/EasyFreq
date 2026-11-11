@@ -64,7 +64,41 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         super.init()
         restoreLocalData()
         configureAudioSession()
+        observeAudioInterruptions()
         loadAudio(for: currentTrack)
+    }
+
+    /// 真机常见场景：锁屏/来电/Siri 后系统会挂起音频会话，直接 play() 会无声。
+    /// 监听中断：开始时自动暂停并保留剩余时间，结束后恢复会话。
+    private func observeAudioInterruptions() {
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.interruptionNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let self,
+                  let info = notification.userInfo,
+                  let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
+                  let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            switch type {
+            case .began:
+                if self.isPlaying {
+                    if let stopAt {
+                        remainingStopInterval = max(stopAt.timeIntervalSinceNow, 0)
+                    }
+                    audio?.pause()
+                    ticker?.invalidate()
+                    ticker = nil
+                    stopAt = nil
+                    isPlaying = false
+                    finishListeningSegment()
+                }
+            case .ended:
+                try? AVAudioSession.sharedInstance().setActive(true)
+            default:
+                break
+            }
+        }
     }
 
     func selectTrack(_ track: SoundTrack, in queue: [SoundTrack]? = nil) {
@@ -161,6 +195,8 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         } else {
             if audio.currentTime >= audio.duration { audio.currentTime = 0 }
             audio.volume = Float(volume)
+            // 真机：锁屏/中断后会话可能已失效，播放前重新激活，否则 play() 无声
+            try? AVAudioSession.sharedInstance().setActive(true)
             guard audio.play() else {
                 playbackIssue = "系统未能开始播放「\(currentTrack.title)」，请稍后重试。"
                 return
