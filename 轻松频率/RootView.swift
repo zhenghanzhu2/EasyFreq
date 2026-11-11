@@ -531,6 +531,13 @@ struct RoamingPetView: View {
     @State private var walkFrame = 0
     @State private var bob: CGFloat = 0
 
+    // 换姿势的连贯过渡：下蹲预备 → 换图 → 弹回
+    @State private var squash: CGFloat = 1
+    @State private var dip: CGFloat = 0
+    @State private var lean: Double = 0
+    // 待机呼吸浮动
+    @State private var breathe: CGFloat = 1
+
     private let petSize: CGFloat = 74
     private var laneWidth: CGFloat { UIScreen.main.bounds.width - 44 - petSize - 16 }
 
@@ -557,14 +564,22 @@ struct RoamingPetView: View {
             .resizable()
             .scaledToFit()
             .frame(height: activity == .lying || activity == .napping ? petSize * 0.72 : petSize)
-            .scaleEffect(x: facingRight ? -1 : 1, y: 1)
-            .offset(x: x, y: bob)
+            .animation(.spring(response: 0.4, dampingFraction: 0.7), value: activity)
+            .scaleEffect(breathe)
+            .scaleEffect(x: (facingRight ? -1 : 1) * (1 + (1 - squash) * 0.9), y: squash)
+            .rotationEffect(.degrees(lean))
+            .offset(x: x, y: bob + dip)
             .shadow(color: .black.opacity(0.28), radius: 8, y: 4)
             .contentShape(Rectangle())
             .onTapGesture(perform: onTap)
             .accessibilityLabel("松松")
             .accessibilityHint("点一下和松松互动")
-            .onAppear { Task { await behave() } }
+            .onAppear {
+                withAnimation(.easeInOut(duration: 2.6).repeatForever(autoreverses: true)) {
+                    breathe = 1.02
+                }
+                Task { await behave() }
+            }
             .onReceive(walkTimer) { _ in
                 switch activity {
                 case .walking:
@@ -578,6 +593,24 @@ struct RoamingPetView: View {
             }
     }
 
+    /// 连贯换姿势：下蹲蓄力 → 最低点换图 → 弹回（像真动物调整身体的动作）
+    private func morph(to newActivity: PetActivity) async {
+        guard newActivity != activity else { return }
+        withAnimation(.easeIn(duration: 0.15)) {
+            squash = 0.85
+            dip = 5
+            lean = -4
+        }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        activity = newActivity
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.58)) {
+            squash = 1
+            dip = 0
+            lean = 0
+        }
+        try? await Task.sleep(nanoseconds: 420_000_000)
+    }
+
     /// 行为循环：溜达/小跑 → 随机姿势（坐下、挥手、趴下、打滚、伸懒腰、拜拜、眨眼、歪头、打盹）
     private func behave() async {
         try? await Task.sleep(nanoseconds: 1_200_000_000)
@@ -588,14 +621,14 @@ struct RoamingPetView: View {
             } else if roll < 0.58 {
                 await stroll(running: true)
             } else {
-                activity = PetActivity.idlePoses.randomElement() ?? .sitting
+                await morph(to: PetActivity.idlePoses.randomElement() ?? .sitting)
                 try? await Task.sleep(nanoseconds: UInt64(Double.random(in: activity.durationRange) * 1_000_000_000))
             }
         }
     }
 
     private func stroll(running: Bool) async {
-        activity = running ? .running : .walking
+        await morph(to: running ? .running : .walking)
         let newTarget = CGFloat.random(in: -(laneWidth / 2)...(laneWidth / 2))
         facingRight = newTarget > x
         let distance = abs(newTarget - x)
@@ -603,7 +636,7 @@ struct RoamingPetView: View {
         let duration = max(distance / speed, 0.25)
         withAnimation(.linear(duration: duration)) { x = newTarget }
         try? await Task.sleep(nanoseconds: UInt64(duration * 1_000_000_000))
-        activity = .sitting
+        await morph(to: .sitting)
         try? await Task.sleep(nanoseconds: UInt64(Double.random(in: 1.5...4) * 1_000_000_000))
     }
 }
