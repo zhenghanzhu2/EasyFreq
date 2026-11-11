@@ -70,14 +70,8 @@ struct RootView: View {
                     }
                     .offset(y: 16)
 
-                    // 养成系松松：站在播放栏顶边上散步（仅首页），不遮挡右侧按钮
-                    if selectedTab == 0 {
-                        RoamingPetView(onTap: { showingPet = true })
-                            .padding(.bottom, 104)
-                            .transition(.opacity)
-                            .allowsHitTesting(true)
+                        // 新首页中心已有松松（圆环内），不再叠加散步松松，避免遮挡
                     }
-                }
                 .transition(.opacity)
             }
         }
@@ -190,13 +184,13 @@ struct RootView: View {
         .padding(.bottom, 5)
     }
 
-    // MARK: 底部导航（老板版：此刻 / 场景 / 节奏）
+    // MARK: 底部导航（老板版：此刻 / 场景 / 我的）
 
     private var bottomNav: some View {
         HStack(spacing: 4) {
             tabItem(icon: "house.fill", label: "此刻", index: 0)
             tabItem(icon: "safari.fill", label: "场景", index: 1)
-            tabItem(icon: "waveform", label: "节奏", index: 2)
+            tabItem(icon: "person.fill", label: "我的", index: 2)
         }
         .padding(6)
         .frame(height: 72)
@@ -311,12 +305,17 @@ private let moodCopy: [Mood: MoodCopy] = [
 
 struct HomeView: View {
     @EnvironmentObject private var player: CalmPlayer
+    @StateObject private var weather = WeatherService()
     @Binding var mood: Mood
     @Binding var notice: String
     let onOpenPlayer: () -> Void
     let onGoScenes: () -> Void
     let onOpenPet: () -> Void
     let onSetup: (SetupScreen) -> Void
+
+    /// 番茄钟时长（分钟，3–60，圆环划动调节）
+    @State private var minutes = 10
+    @State private var showWeatherDetail = false
 
     private var copy: MoodCopy { moodCopy[mood] ?? moodCopy[.relax]! }
 
@@ -333,30 +332,14 @@ struct HomeView: View {
     var body: some View {
         ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
-                // 品牌栏
+                // 品牌栏 + 天气
                 HStack {
                     BrandView()
                     Spacer()
-                    Button(action: onOpenPet) {
-                        HStack(spacing: 6) {
-                            Image("PetWave")
-                                .resizable()
-                                .scaledToFit()
-                                .frame(width: 30, height: 30)
-                                .shadow(color: Palette.sage.opacity(0.3), radius: 6, y: 2)
-                            Text("松松在这里")
-                                .font(.bodyFont(12))
-                                .tracking(1)
-                        }
-                        .foregroundStyle(Palette.text.opacity(0.72))
-                        .padding(.trailing, 2)
-                        .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("和松松聊聊，让它为你推荐")
+                    weatherPill
                 }
-                .frame(minHeight: 48)
-                .padding(.top, 22)
+                .frame(minHeight: 42)
+                .padding(.top, 16)
 
                 // 问候与标题
                 VStack(alignment: .leading, spacing: 8) {
@@ -365,88 +348,71 @@ struct HomeView: View {
                         .bossDisplayTitle()
                         .foregroundStyle(Palette.text)
                 }
-                .padding(.top, 26)
+                .padding(.top, 14)
 
-                // 心情选择
-                HStack(spacing: 6) {
-                    ForEach(Mood.allCases) { item in
-                        Button {
-                            withAnimation(.easeOut(duration: 0.18)) {
-                                mood = item
-                                notice = ""
+                // 心情胶囊
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Mood.allCases) { item in
+                            Button {
+                                withAnimation(.easeOut(duration: 0.18)) {
+                                    mood = item
+                                    notice = ""
+                                }
+                            } label: {
+                                HStack(spacing: 5) {
+                                    Image(systemName: item.icon)
+                                        .font(.system(size: 13))
+                                    Text(item.label)
+                                        .font(.bodyFont(12, weight: mood == item ? .medium : .regular))
+                                        .lineLimit(1)
+                                }
+                                .foregroundStyle(mood == item ? Palette.background : Palette.text.opacity(0.7))
+                                .padding(.horizontal, 14)
+                                .padding(.vertical, 9)
+                                .background(mood == item ? Palette.sage : Palette.surface.opacity(0.32), in: Capsule())
+                                .overlay(Capsule().stroke(mood == item ? Color.clear : Palette.border, lineWidth: 1))
                             }
-                        } label: {
-                            VStack(spacing: 4) {
-                                Image(systemName: item.icon)
-                                    .font(.system(size: 17))
-                                Text(item.label)
-                                    .font(.bodyFont(11))
-                                    .lineLimit(1)
-                                    .minimumScaleFactor(0.8)
-                            }
-                            .foregroundStyle(mood == item ? Palette.background : Palette.text.opacity(0.68))
-                            .frame(maxWidth: .infinity)
-                            .frame(minHeight: 58)
-                            .background(mood == item ? Palette.sage : Color.clear, in: RoundedRectangle(cornerRadius: 15))
+                            .buttonStyle(.plain)
                         }
-                        .buttonStyle(.plain)
                     }
+                    .padding(.vertical, 2)
                 }
-                .padding(5)
-                .background(Palette.surface.opacity(0.28), in: RoundedRectangle(cornerRadius: 20))
-                .overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.border, lineWidth: 1))
-                .padding(.top, 24)
+                .padding(.top, 12)
 
-                // 此刻声场 + 频率球
-                VStack(spacing: 0) {
-                    HStack {
-                        VStack(alignment: .leading, spacing: 1) {
-                            Text("此刻声场")
-                                .font(.bodyFont(11))
-                                .tracking(2)
-                                .foregroundStyle(Palette.text.opacity(0.62))
-                            Text(sceneName)
-                                .font(.bodyFont(14, weight: .medium))
-                                .foregroundStyle(Palette.text)
-                        }
-                        Spacer()
+                // 松松 + 番茄钟圆环
+                TimerRingView(minutes: $minutes, onTapPet: onOpenPet)
+                    .frame(height: 316)
+                    .padding(.top, 12)
+
+                // 信息胶囊
+                Text("\(minutes) 分钟 · \(sceneName)")
+                    .font(.bodyFont(12, weight: .medium))
+                    .foregroundStyle(Palette.text.opacity(0.75))
+                    .padding(.horizontal, 14)
+                    .padding(.vertical, 8)
+                    .background(Palette.surface.opacity(0.4), in: Capsule())
+                    .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
+                    .frame(maxWidth: .infinity)
+                    .padding(.top, 4)
+
+                // 长按融入此刻
+                ImmersionButton {
+                    startImmersion()
+                }
+                .padding(.top, 10)
+
+                // 次要入口
+                HStack(spacing: 18) {
+                    TextLinkButton(title: "换个声音场景", action: onGoScenes)
+                    let recommendation = player.dailyRecommendation
+                    TextLinkButton(title: "今日推荐 ·《\(recommendation.track.title)》") {
+                        player.selectTrack(recommendation.track)
+                        onOpenPlayer()
                     }
-                    .padding(.top, 18)
-
-                    FrequencyOrb(
-                        playing: player.isPlaying,
-                        onToggle: {
-                            player.selectTrack(sceneTrack)
-                            player.playPause()
-                        }
-                    )
-                    .frame(height: 228)
-
-                    Text(copy.note)
-                        .font(.bodyFont(13))
-                        .lineSpacing(8)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Palette.text.opacity(0.78))
-                        .frame(maxWidth: 310)
-                        .padding(.bottom, 20)
                 }
                 .frame(maxWidth: .infinity)
-                .frame(minHeight: 318)
-                .background(
-                    RadialGradient(
-                        colors: [Palette.surface.opacity(0.55), Color.clear],
-                        center: .center,
-                        startRadius: 20,
-                        endRadius: 210
-                    )
-                )
-                .overlay(alignment: .top) {
-                    Rectangle().fill(Palette.border).frame(height: 1)
-                }
-                .overlay(alignment: .bottom) {
-                    Rectangle().fill(Palette.border).frame(height: 1)
-                }
-                .padding(.top, 18)
+                .lineLimit(1)
 
                 // 提示条（反馈/签到回执）
                 if !notice.isEmpty {
@@ -468,38 +434,291 @@ struct HomeView: View {
                     .padding(.top, 16)
                 }
 
-                // 行动区
-                VStack(spacing: 8) {
-                    PrimaryPillButton(title: copy.cta) {
-                        switch mood {
-                        case .sleep: onSetup(.sleep)
-                        case .focus: onSetup(.focus)
-                        default:
-                            player.selectTrack(sceneTrack)
-                            player.setDuration(mood == .relax ? 3 : 10)
-                            onOpenPlayer()
-                        }
-                    }
-                    TextLinkButton(title: "换个声音场景", action: onGoScenes)
-                    let recommendation = player.dailyRecommendation
-                    TextLinkButton(title: "今日推荐 ·《\(recommendation.track.title)》") {
-                        player.selectTrack(recommendation.track)
-                        onOpenPlayer()
-                    }
-                }
-                .padding(.top, 20)
-
-                Text("不必马上好起来，先让自己舒服一点。")
-                    .font(.display(12))
-                    .tracking(1)
-                    .foregroundStyle(Palette.text.opacity(0.52))
+                Text(copy.note)
+                    .font(.bodyFont(12))
+                    .lineSpacing(6)
+                    .multilineTextAlignment(.center)
+                    .foregroundStyle(Palette.text.opacity(0.55))
                     .frame(maxWidth: .infinity)
-                    .padding(.top, 12)
+                    .padding(.top, 18)
                     .padding(.bottom, 24)
             }
             .padding(.horizontal, 22)
         }
         .background(Palette.background)
+        .onAppear {
+            weather.refresh()
+        }
+        .sheet(isPresented: $showWeatherDetail) {
+            weatherDetailSheet
+        }
+    }
+
+    /// 顶栏天气胶囊
+    private var weatherPill: some View {
+        Button {
+            showWeatherDetail = true
+        } label: {
+            HStack(spacing: 4) {
+                switch weather.state {
+                case .loaded(let snapshot, _):
+                    Image(systemName: snapshot.symbol)
+                        .font(.system(size: 13))
+                    Text("\(Int(snapshot.temperature.rounded()))°")
+                        .font(.bodyFont(13, weight: .medium))
+                case .locating:
+                    ProgressView()
+                        .scaleEffect(0.6)
+                case .denied:
+                    Image(systemName: "location.slash")
+                        .font(.system(size: 13))
+                    Text("定位")
+                        .font(.bodyFont(12))
+                default:
+                    Image(systemName: "cloud.sun")
+                        .font(.system(size: 13))
+                }
+            }
+            .foregroundStyle(Palette.text.opacity(0.75))
+            .padding(.horizontal, 11)
+            .padding(.vertical, 7)
+            .background(Palette.surface.opacity(0.5), in: Capsule())
+            .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("此刻天气")
+    }
+
+    /// 天气详情（底部弹层）
+    private var weatherDetailSheet: some View {
+        VStack(spacing: 0) {
+            HStack {
+                Text("此刻环境")
+                    .font(.bodyFont(14, weight: .medium))
+                    .foregroundStyle(Palette.text)
+                Spacer()
+                Button {
+                    weather.refresh()
+                } label: {
+                    Image(systemName: "arrow.clockwise")
+                        .font(.system(size: 14))
+                        .foregroundStyle(Palette.sage)
+                }
+                .buttonStyle(.plain)
+            }
+            .padding(.horizontal, 4)
+            .padding(.bottom, 4)
+
+            ContextCardView(service: weather) { category in
+                showWeatherDetail = false
+                guard let track = SoundTrack.all.first(where: { $0.category == category }) else { return }
+                player.selectTrack(track)
+                if !player.isPlaying { player.playPause() }
+                onOpenPlayer()
+            }
+            // ContextCardView 自带卡片外壳，去掉额外背景更干净
+            Spacer()
+        }
+        .padding(18)
+        .background(Palette.background)
+        .presentationDetents([.height(330)])
+    }
+
+    /// 长按开始一段沉浸：当前心情的场景 + 圆环选好的时长
+    private func startImmersion() {
+        let generator = UIImpactFeedbackGenerator(style: .medium)
+        generator.impactOccurred()
+        switch mood {
+        case .sleep:
+            onSetup(.sleep)
+        default:
+            player.selectTrack(sceneTrack)
+            player.setDuration(minutes)
+            if !player.isPlaying { player.playPause() }
+            onOpenPlayer()
+        }
+    }
+}
+
+// MARK: - 番茄钟圆环（松松居中，划动调时长）
+
+struct TimerRingView: View {
+    @Binding var minutes: Int
+    let onTapPet: () -> Void
+
+    private let size: CGFloat = 296
+    private var center: CGFloat { size / 2 }
+    /// 选值弧半径（介于装饰环之间）
+    private let arcRadius: CGFloat = 126
+    /// 时长 → 角度：12 点方向为起点，顺时针
+    private var angleForSelection: Angle {
+        let progress = Double(minutes - 3) / 57.0
+        return .degrees(progress * 360)
+    }
+
+    @State private var petPose: PetActivity = .sitting
+    @State private var breathe: CGFloat = 1
+    @State private var bobA: CGFloat = 0
+    @State private var bobB: CGFloat = 0
+
+    private let poseTimer = Timer.publish(every: 4.6, on: .main, in: .common).autoconnect()
+
+    var body: some View {
+        ZStack {
+            // 同心装饰环
+            ForEach([146, 137, 93, 84], id: \.self) { r in
+                Circle()
+                    .stroke(Palette.border.opacity(0.7), lineWidth: 1)
+                    .frame(width: r * 2, height: r * 2)
+            }
+
+            // 选值弧：从 12 点顺时针到当前时长
+            ArcShape(endAngle: angleForSelection)
+                .stroke(Palette.sage, style: StrokeStyle(lineWidth: 3, lineCap: .round))
+                .frame(width: arcRadius * 2, height: arcRadius * 2)
+
+            // 弧末端圆点
+            Circle()
+                .fill(Palette.sage)
+                .frame(width: 10, height: 10)
+                .offset(y: -arcRadius)
+                .rotationEffect(angleForSelection)
+
+            // 12 点固定小刻点
+            Circle()
+                .fill(Palette.text.opacity(0.4))
+                .frame(width: 5, height: 5)
+                .offset(y: -146)
+
+            // 时长刻度标签
+            ForEach([(3, 210), (10, 268), (25, 330)], id: \.0) { value, deg in
+                Text("\(value)m")
+                    .font(.bodyFont(11, weight: .medium))
+                    .foregroundStyle(minutes == value ? Palette.sage : Palette.text.opacity(0.5))
+                    .offset(y: -137)
+                    .rotationEffect(.degrees(Double(deg)))
+            }
+
+            // 顶部当前值
+            Text("\(minutes)m")
+                .font(.display(16))
+                .foregroundStyle(Palette.text)
+                .offset(y: -172)
+
+            // 中心松松（呼吸 + 偶尔换姿势，点一下去互动）
+            Image(petPose.imageName)
+                .resizable()
+                .scaledToFit()
+                .frame(width: 118, height: 118)
+                .scaleEffect(breathe)
+                .shadow(color: Palette.sage.opacity(0.25), radius: 12, y: 6)
+                .onTapGesture(perform: onTapPet)
+                .accessibilityLabel("和松松聊聊，让它为你推荐")
+                .onReceive(poseTimer) { _ in
+                    withAnimation(.easeInOut(duration: 0.35)) {
+                        petPose = PetActivity.idlePoses.randomElement() ?? .sitting
+                    }
+                }
+
+            // 漂浮小装饰：雨滴（右上）与木屋（左下）
+            floatingBadge(icon: "cloud.rain.fill", angle: 52, radius: 146, bob: bobA)
+            floatingBadge(icon: "house.fill", angle: 208, radius: 146, bob: bobB)
+        }
+        .frame(width: size, height: size)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    let dx = value.location.x - center
+                    let dy = value.location.y - center
+                    var deg = atan2(dx, -dy) * 180 / .pi
+                    if deg < 0 { deg += 360 }
+                    let m = 3 + Int((deg / 360 * 57).rounded())
+                    let clamped = min(60, max(3, m))
+                    if clamped != minutes {
+                        minutes = clamped
+                        let s = UISelectionFeedbackGenerator()
+                        s.selectionChanged()
+                    }
+                }
+        )
+        .onAppear {
+            withAnimation(.easeInOut(duration: 2.2).repeatForever(autoreverses: true)) {
+                breathe = 1.045
+            }
+            withAnimation(.easeInOut(duration: 3.1).repeatForever(autoreverses: true)) {
+                bobA = 7
+            }
+            withAnimation(.easeInOut(duration: 3.7).repeatForever(autoreverses: true)) {
+                bobB = -6
+            }
+        }
+    }
+
+    private func floatingBadge(icon: String, angle: Double, radius: CGFloat, bob: CGFloat) -> some View {
+        Image(systemName: icon)
+            .font(.system(size: 15))
+            .foregroundStyle(Palette.sage)
+            .frame(width: 40, height: 40)
+            .background(
+                Circle()
+                    .fill(Palette.background.opacity(0.9))
+                    .shadow(color: Palette.sage.opacity(0.18), radius: 8, y: 3)
+            )
+            .overlay(Circle().stroke(Palette.border, lineWidth: 1))
+            .offset(y: -radius + bob)
+            .rotationEffect(.degrees(angle))
+    }
+}
+
+/// 从 12 点方向顺时针绘制的圆弧
+private struct ArcShape: Shape {
+    var endAngle: Angle
+
+    var animatableData: Double {
+        get { endAngle.degrees }
+        set { endAngle = .degrees(newValue) }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        let center = CGPoint(x: rect.midX, y: rect.midY)
+        path.addArc(
+            center: center,
+            radius: min(rect.width, rect.height) / 2,
+            startAngle: .degrees(-90),
+            endAngle: .degrees(-90) + endAngle,
+            clockwise: false
+        )
+        return path
+    }
+}
+
+// MARK: - 长按融入此刻
+
+struct ImmersionButton: View {
+    let action: () -> Void
+    @State private var pressing = false
+
+    var body: some View {
+        Text("长按融入此刻 🌿")
+            .font(.bodyFont(15, weight: .medium))
+            .foregroundStyle(pressing ? Palette.background : Palette.text)
+            .frame(maxWidth: .infinity)
+            .frame(height: 54)
+            .background(pressing ? Palette.sage : Palette.surface.opacity(0.45), in: Capsule())
+            .overlay(Capsule().stroke(pressing ? Color.clear : Palette.border, lineWidth: 1))
+            .scaleEffect(pressing ? 0.97 : 1)
+            .animation(.easeOut(duration: 0.18), value: pressing)
+            .contentShape(Capsule())
+            .gesture(
+                LongPressGesture(minimumDuration: 0.55)
+                    .onChanged { pressing = $0 }
+                    .onEnded { _ in
+                        pressing = false
+                        action()
+                    }
+            )
     }
 }
 
