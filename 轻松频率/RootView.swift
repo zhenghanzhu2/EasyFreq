@@ -73,7 +73,7 @@ struct RootView: View {
                     // 养成系松松：脚踩迷你播放条顶边走路（仅首页）
                     if selectedTab == 0 {
                         RoamingPetView(onTap: { showingPet = true })
-                            .padding(.bottom, 112)
+                            .padding(.bottom, 88)
                             .transition(.opacity)
                             .allowsHitTesting(true)
                     }

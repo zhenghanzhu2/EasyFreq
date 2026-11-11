@@ -145,6 +145,7 @@ struct SongSongView: View {
                 .frame(height: 58)
 
                 // 松松形象（随机换姿势，点击会挥手）
+                // 舞台高度可伸缩：键盘弹出时自动压缩，保证耳朵不被顶出屏幕
                 ZStack {
                     RadialGradient(
                         colors: [Palette.sage.opacity(0.18), Color.clear],
@@ -155,12 +156,13 @@ struct SongSongView: View {
                     Image(activity.imageName)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 300)
+                        .frame(maxWidth: 300, maxHeight: 300)
                         .scaleEffect(breathe * squash)
                         .offset(y: dip)
                         .shadow(color: Palette.sage.opacity(0.25), radius: 28, y: 12)
                 }
-                .frame(height: 400)
+                .frame(minHeight: 180, maxHeight: 400)
+                .layoutPriority(1)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     guard !busy else { return }
