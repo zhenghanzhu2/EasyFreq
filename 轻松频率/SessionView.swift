@@ -10,6 +10,7 @@ struct SessionView: View {
 
     @State private var showingQueue = false
     @State private var showingFeedback = false
+    @State private var showingSound = false
 
     private var tint: Color { trackColor(player.currentTrack) }
 
@@ -33,8 +34,26 @@ struct SessionView: View {
     }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
+        ZStack {
+            // 全屏动态背景（沿用原场景插画，直接铺满全屏）
+            BossSceneArt(scene: player.currentTrack.bossScene, active: player.isPlaying)
+                .ignoresSafeArea()
+
+            // 上下压暗渐变，保证文字可读
+            LinearGradient(
+                colors: [
+                    Palette.background.opacity(0.62),
+                    Palette.background.opacity(0.12),
+                    Palette.background.opacity(0.18),
+                    Palette.background.opacity(0.82)
+                ],
+                startPoint: .top,
+                endPoint: .bottom
+            )
+            .ignoresSafeArea()
+            .allowsHitTesting(false)
+
+            VStack(spacing: 0) {
                 // 头部
                 HStack {
                     IconCircleButton(icon: "chevron.down", action: onClose)
@@ -44,6 +63,7 @@ struct SessionView: View {
                         .font(.bodyFont(14, weight: .medium))
                         .tracking(1)
                         .foregroundStyle(Palette.text)
+                        .shadow(color: Palette.background.opacity(0.6), radius: 6, y: 1)
                     Spacer()
                     HStack(spacing: 8) {
                         Button {
@@ -53,8 +73,8 @@ struct SessionView: View {
                                 .font(.system(size: 17))
                                 .foregroundStyle(player.isFavorite(player.currentTrack) ? Palette.peach : Palette.text)
                                 .frame(width: 44, height: 44)
-                                .background(Palette.surface.opacity(0.24), in: Circle())
-                                .overlay(Circle().stroke(Palette.border, lineWidth: 1))
+                                .background(Palette.background.opacity(0.34), in: Circle())
+                                .overlay(Circle().stroke(Palette.text.opacity(0.18), lineWidth: 1))
                         }
                         .buttonStyle(.plain)
                         .accessibilityLabel(player.isFavorite(player.currentTrack) ? "取消收藏" : "收藏")
@@ -67,17 +87,17 @@ struct SessionView: View {
                                 .font(.system(size: 15, weight: .medium))
                                 .foregroundStyle(Palette.text)
                                 .frame(width: 44, height: 44)
-                                .background(Palette.surface.opacity(0.24), in: Circle())
-                                .overlay(Circle().stroke(Palette.border, lineWidth: 1))
+                                .background(Palette.background.opacity(0.34), in: Circle())
+                                .overlay(Circle().stroke(Palette.text.opacity(0.18), lineWidth: 1))
                         }
                         .accessibilityLabel("分享当前声音")
                     }
                 }
                 .frame(minHeight: 48)
-                .padding(.top, 22)
+                .padding(.top, 12)
 
-                // 标题区
-                VStack(alignment: .leading, spacing: 7) {
+                // 标题区（居中，压在画面上方）
+                VStack(spacing: 7) {
                     Text(englishName)
                         .font(.bodyFont(10))
                         .tracking(3)
@@ -88,161 +108,148 @@ struct SessionView: View {
                         .foregroundStyle(Palette.text)
                     Text(player.currentTrack.subtitle)
                         .font(.bodyFont(12))
-                        .foregroundStyle(Palette.text.opacity(0.66))
+                        .foregroundStyle(Palette.text.opacity(0.8))
                 }
-                .padding(.top, 22)
+                .shadow(color: Palette.background.opacity(0.65), radius: 8, y: 1)
+                .padding(.top, 26)
 
-                // 视觉区
-                ZStack {
-                    BossSceneArt(scene: player.currentTrack.bossScene, active: player.isPlaying)
-                        .frame(height: 316)
-                        .clipped()
-                    LinearGradient(
-                        colors: [Palette.background.opacity(0.08), Palette.background.opacity(0.74)],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    )
+                Spacer(minLength: 24)
 
-                    VStack(spacing: 4) {
-                        Text(player.isPlaying ? "小频正在陪你" : "准备好了就开始")
-                            .font(.bodyFont(11))
-                            .tracking(2)
-                            .foregroundStyle(Palette.sage)
-                        Text(displayTime)
-                            .font(.display(48))
-                            .tracking(1)
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.text)
-                        Text(player.selectedMinutes > 0 ? "声音会在 \(player.selectedMinutes) 分钟后轻轻退场" : "按照自己的节奏就好")
-                            .font(.bodyFont(11))
-                            .foregroundStyle(Palette.text.opacity(0.72))
-                    }
-                    .padding(.top, 42)
-                    .frame(maxHeight: .infinity, alignment: .top)
-
-                    // 控制按钮
-                    HStack(spacing: 34) {
-                        Button(action: player.previousTrack) {
-                            Image(systemName: "backward.fill")
-                                .font(.system(size: 18, weight: .medium))
-                                .foregroundStyle(player.canSkipTrack ? Palette.text : Palette.text.opacity(0.25))
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!player.canSkipTrack)
-
-                        Button {
-                            player.playPause()
-                        } label: {
-                            Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
-                                .font(.system(size: 24, weight: .semibold))
-                                .foregroundStyle(Palette.background)
-                                .frame(width: 68, height: 68)
-                                .background(Palette.sage, in: Circle())
-                                .shadow(color: Palette.sage.opacity(0.22), radius: 20)
-                                .offset(x: player.isPlaying ? 0 : 2)
-                        }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
-
-                        Button(action: player.nextTrack) {
-                            Image(systemName: "forward.fill")
-                                .font(.system(size: 18, weight: .medium))
-                                .foregroundStyle(player.canSkipTrack ? Palette.text : Palette.text.opacity(0.25))
-                                .frame(width: 44, height: 44)
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(!player.canSkipTrack)
-                    }
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 34)
-
-                    // 进度（可拖）
-                    SeekBar(
-                        value: Binding(get: { min(player.elapsed, player.trackDuration) }, set: { player.seek(to: $0) }),
-                        range: 0...max(player.trackDuration, 1)
-                    )
-                    .frame(height: 24)
-                    .frame(maxHeight: .infinity, alignment: .bottom)
-                    .padding(.bottom, 4)
-                    .padding(.horizontal, 18)
-                }
-                .clipShape(RoundedRectangle(cornerRadius: 28))
-                .padding(.top, 18)
-
-                // 快捷口令
-                VStack(alignment: .leading, spacing: 8) {
-                    Text("直接告诉小频")
+                // 计时区
+                VStack(spacing: 4) {
+                    Text(player.isPlaying ? "小频正在陪你" : "准备好了就开始")
                         .font(.bodyFont(11))
-                        .foregroundStyle(Palette.text.opacity(0.58))
-                    HStack(spacing: 8) {
-                        QuickChip(title: "整体更安静") {
-                            player.setVolume(max(0.05, player.volume - 0.15))
-                        }
-                        QuickChip(title: "整体更响一点") {
-                            player.setVolume(min(1, player.volume + 0.15))
-                        }
-                    }
+                        .tracking(2)
+                        .foregroundStyle(Palette.sage)
+                    Text(displayTime)
+                        .font(.display(48))
+                        .tracking(1)
+                        .monospacedDigit()
+                        .foregroundStyle(Palette.text)
+                    Text(player.selectedMinutes > 0 ? "声音会在 \(player.selectedMinutes) 分钟后轻轻退场" : "按照自己的节奏就好")
+                        .font(.bodyFont(11))
+                        .foregroundStyle(Palette.text.opacity(0.8))
                 }
-                .padding(.top, 22)
+                .shadow(color: Palette.background.opacity(0.65), radius: 8, y: 1)
+                .padding(.bottom, 30)
 
-                // 声场调整（展开/收起）
-                SoundSettingsCard(onOpenQueue: { showingQueue = true })
-                    .padding(.top, 18)
+                // 控制按钮
+                HStack(spacing: 34) {
+                    Button(action: player.previousTrack) {
+                        Image(systemName: "backward.fill")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(player.canSkipTrack ? Palette.text : Palette.text.opacity(0.25))
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!player.canSkipTrack)
 
-                // 陪伴时长
-                VStack(spacing: 0) {
-                    HStack {
-                        Label("陪伴时长", systemImage: "timer")
-                            .font(.bodyFont(11))
-                            .foregroundStyle(Palette.text.opacity(0.66))
-                            .labelStyle(.titleAndIcon)
-                        Spacer()
-                        HStack(spacing: 5) {
-                            ForEach([0, 8, 15, 30, 45], id: \.self) { minutes in
-                                Button {
-                                    player.setDuration(minutes)
-                                } label: {
-                                    Text(minutes == 0 ? "持续" : "\(minutes) 分钟")
-                                        .font(.bodyFont(10))
-                                        .foregroundStyle(player.selectedMinutes == minutes ? Palette.sage : Palette.text.opacity(0.58))
-                                        .frame(minHeight: 44)
-                                        .padding(.horizontal, 9)
-                                        .background(player.selectedMinutes == minutes ? Palette.sage.opacity(0.12) : Color.clear, in: RoundedRectangle(cornerRadius: 10))
-                                }
-                                .buttonStyle(.plain)
-                                .accessibilityLabel(minutes == 0 ? "持续播放" : "\(minutes) 分钟后停止")
+                    Button {
+                        player.playPause()
+                    } label: {
+                        Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
+                            .font(.system(size: 24, weight: .semibold))
+                            .foregroundStyle(Palette.background)
+                            .frame(width: 68, height: 68)
+                            .background(Palette.sage, in: Circle())
+                            .shadow(color: Palette.sage.opacity(0.22), radius: 20)
+                            .offset(x: player.isPlaying ? 0 : 2)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
+
+                    Button(action: player.nextTrack) {
+                        Image(systemName: "forward.fill")
+                            .font(.system(size: 18, weight: .medium))
+                            .foregroundStyle(player.canSkipTrack ? Palette.text : Palette.text.opacity(0.25))
+                            .frame(width: 44, height: 44)
+                    }
+                    .buttonStyle(.plain)
+                    .disabled(!player.canSkipTrack)
+                }
+                .padding(.bottom, 20)
+
+                // 进度（可拖）
+                SeekBar(
+                    value: Binding(get: { min(player.elapsed, player.trackDuration) }, set: { player.seek(to: $0) }),
+                    range: 0...max(player.trackDuration, 1)
+                )
+                .frame(height: 24)
+                .padding(.horizontal, 22)
+                .padding(.bottom, 14)
+
+                // 底部三键：声场 / 定时 / 结束
+                HStack(alignment: .center, spacing: 0) {
+                    Button {
+                        showingSound = true
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "slider.horizontal.3")
+                                .font(.system(size: 20, weight: .medium))
+                            Text("调整我的声场")
+                                .font(.bodyFont(11))
+                        }
+                        .foregroundStyle(Palette.text.opacity(0.88))
+                        .frame(maxWidth: .infinity)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("调整我的声场")
+
+                    Menu {
+                        ForEach([0, 8, 15, 30, 45], id: \.self) { minutes in
+                            Button {
+                                player.setDuration(minutes)
+                            } label: {
+                                Label(
+                                    minutes == 0 ? "持续播放" : "\(minutes) 分钟后停止",
+                                    systemImage: player.selectedMinutes == minutes ? "checkmark" : "clock"
+                                )
                             }
                         }
+                    } label: {
+                        HStack(spacing: 6) {
+                            Image(systemName: "clock")
+                                .font(.system(size: 13))
+                            Text(player.selectedMinutes > 0 ? "\(player.selectedMinutes) 分钟" : "持续")
+                                .font(.bodyFont(12, weight: .medium))
+                            Image(systemName: "chevron.up.chevron.down")
+                                .font(.system(size: 9, weight: .semibold))
+                        }
+                        .foregroundStyle(Palette.text)
+                        .frame(minWidth: 96, minHeight: 36)
+                        .padding(.horizontal, 12)
+                        .background(Palette.background.opacity(0.34), in: Capsule())
+                        .overlay(Capsule().stroke(Palette.text.opacity(0.18), lineWidth: 1))
                     }
-                }
-                .padding(.top, 16)
+                    .accessibilityLabel("定时停止")
 
-                // 结束
-                Button {
-                    showingFeedback = true
-                } label: {
-                    Text("结束这次陪伴")
-                        .font(.bodyFont(13))
-                        .foregroundStyle(Palette.text.opacity(0.76))
+                    Button {
+                        showingFeedback = true
+                    } label: {
+                        VStack(spacing: 6) {
+                            Image(systemName: "power")
+                                .font(.system(size: 20, weight: .medium))
+                            Text("结束本次聆听")
+                                .font(.bodyFont(11))
+                        }
+                        .foregroundStyle(Palette.text.opacity(0.88))
                         .frame(maxWidth: .infinity)
-                        .frame(minHeight: 48)
-                        .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("结束本次聆听")
                 }
-                .buttonStyle(.plain)
-                .padding(.top, 18)
-
-                Text("声景用于放松与陪伴，不替代医疗建议")
-                    .font(.bodyFont(10))
-                    .lineSpacing(6)
-                    .foregroundStyle(Palette.text.opacity(0.5))
-                    .frame(maxWidth: .infinity, alignment: .center)
-                    .padding(.top, 12)
-                    .padding(.bottom, 40)
+                .padding(.horizontal, 10)
+                .padding(.bottom, 18)
             }
-            .padding(.horizontal, 22)
         }
         .background(Palette.background.ignoresSafeArea())
+        .sheet(isPresented: $showingSound) {
+            SoundSettingsSheet(onOpenQueue: { showingQueue = true })
+                .environmentObject(player)
+                .preferredColorScheme(colorScheme)
+                .presentationDetents([.height(290)])
+                .presentationDragIndicator(.visible)
+        }
         .sheet(isPresented: $showingQueue) {
             PlaybackQueueView()
                 .environmentObject(player)
@@ -331,100 +338,93 @@ private struct QuickChip: View {
     }
 }
 
-// MARK: - 声场调整卡
+// MARK: - 声场调整（底部弹层）
 
-private struct SoundSettingsCard: View {
+private struct SoundSettingsSheet: View {
     @EnvironmentObject private var player: CalmPlayer
     let onOpenQueue: () -> Void
 
-    @State private var expanded = true
-
     var body: some View {
-        VStack(spacing: 0) {
-            Button {
-                withAnimation(.easeOut(duration: 0.2)) { expanded.toggle() }
-            } label: {
-                HStack(spacing: 8) {
-                    Image(systemName: "slider.horizontal.3")
-                        .font(.system(size: 15))
-                    Text("调整我的声场")
-                        .font(.bodyFont(13))
-                    Spacer()
-                    Image(systemName: "chevron.right")
-                        .font(.system(size: 12, weight: .semibold))
-                        .rotationEffect(.degrees(expanded ? 90 : 0))
-                }
+        VStack(alignment: .leading, spacing: 0) {
+            Text("调整我的声场")
+                .font(.display(20))
                 .foregroundStyle(Palette.text)
-                .frame(minHeight: 54)
-            }
-            .buttonStyle(.plain)
+                .padding(.bottom, 14)
 
-            if expanded {
-                VStack(spacing: 4) {
-                    HStack(spacing: 10) {
-                        Image(systemName: "speaker.wave.2.fill")
-                            .font(.system(size: 13))
-                            .foregroundStyle(Palette.text.opacity(0.6))
-                        QuietSlider(
-                            value: Binding(get: { player.volume }, set: { player.setVolume($0) }),
-                            range: 0...1,
-                            tint: Palette.sage,
-                            label: "整体音量",
-                            valueText: "\(Int(player.volume * 100))%",
-                            step: 0.05
-                        )
-                    }
-                    HStack(spacing: 10) {
-                        Image(systemName: player.playbackMode.icon)
-                            .font(.system(size: 13))
-                            .foregroundStyle(Palette.text.opacity(0.6))
-                            .frame(width: 20)
-                        Button {
-                            player.cyclePlaybackMode()
-                        } label: {
-                            HStack {
-                                Text("播放模式")
-                                    .font(.bodyFont(12))
-                                    .foregroundStyle(Palette.text.opacity(0.72))
-                                Spacer()
-                                Text(player.playbackMode.title)
-                                    .font(.bodyFont(12, weight: .medium))
-                                    .foregroundStyle(Palette.sage)
-                            }
-                            .frame(minHeight: 44)
-                        }
-                        .buttonStyle(.plain)
-                    }
-                    Button(action: onOpenQueue) {
-                        HStack(spacing: 10) {
-                            Image(systemName: "list.bullet")
-                                .font(.system(size: 13))
-                                .foregroundStyle(Palette.text.opacity(0.6))
-                                .frame(width: 20)
-                            Text("当前合集")
+            // 快捷口令
+            HStack(spacing: 8) {
+                QuickChip(title: "整体更安静") {
+                    player.setVolume(max(0.05, player.volume - 0.15))
+                }
+                QuickChip(title: "整体更响一点") {
+                    player.setVolume(min(1, player.volume + 0.15))
+                }
+                Spacer(minLength: 0)
+            }
+            .padding(.bottom, 10)
+
+            VStack(spacing: 4) {
+                HStack(spacing: 10) {
+                    Image(systemName: "speaker.wave.2.fill")
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.text.opacity(0.6))
+                    QuietSlider(
+                        value: Binding(get: { player.volume }, set: { player.setVolume($0) }),
+                        range: 0...1,
+                        tint: Palette.sage,
+                        label: "整体音量",
+                        valueText: "\(Int(player.volume * 100))%",
+                        step: 0.05
+                    )
+                }
+                HStack(spacing: 10) {
+                    Image(systemName: player.playbackMode.icon)
+                        .font(.system(size: 13))
+                        .foregroundStyle(Palette.text.opacity(0.6))
+                        .frame(width: 20)
+                    Button {
+                        player.cyclePlaybackMode()
+                    } label: {
+                        HStack {
+                            Text("播放模式")
                                 .font(.bodyFont(12))
                                 .foregroundStyle(Palette.text.opacity(0.72))
                             Spacer()
-                            Text("\(player.playbackQueue.count) 首")
+                            Text(player.playbackMode.title)
                                 .font(.bodyFont(12, weight: .medium))
                                 .foregroundStyle(Palette.sage)
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 11, weight: .semibold))
-                                .foregroundStyle(Palette.text.opacity(0.5))
                         }
                         .frame(minHeight: 44)
                     }
                     .buttonStyle(.plain)
                 }
-                .padding(.bottom, 12)
+                Button(action: onOpenQueue) {
+                    HStack(spacing: 10) {
+                        Image(systemName: "list.bullet")
+                            .font(.system(size: 13))
+                            .foregroundStyle(Palette.text.opacity(0.6))
+                            .frame(width: 20)
+                        Text("当前合集")
+                            .font(.bodyFont(12))
+                            .foregroundStyle(Palette.text.opacity(0.72))
+                        Spacer()
+                        Text("\(player.playbackQueue.count) 首")
+                            .font(.bodyFont(12, weight: .medium))
+                            .foregroundStyle(Palette.sage)
+                        Image(systemName: "chevron.right")
+                            .font(.system(size: 11, weight: .semibold))
+                            .foregroundStyle(Palette.text.opacity(0.5))
+                    }
+                    .frame(minHeight: 44)
+                }
+                .buttonStyle(.plain)
             }
+            Spacer(minLength: 0)
         }
-        .overlay(alignment: .top) {
-            Rectangle().fill(Palette.border).frame(height: 1)
-        }
-        .overlay(alignment: .bottom) {
-            Rectangle().fill(Palette.border).frame(height: 1)
-        }
+        .padding(.horizontal, 22)
+        .padding(.top, 8)
+        .padding(.bottom, 20)
+        .background(Palette.background.ignoresSafeArea())
     }
 }
 
