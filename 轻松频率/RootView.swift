@@ -568,7 +568,7 @@ struct RoamingPetView: View {
             .onReceive(walkTimer) { _ in
                 switch activity {
                 case .walking:
-                    walkFrame = (walkFrame + 1) % 3
+                    walkFrame = (walkFrame + 1) % 2
                     bob = walkFrame == 1 ? -3 : 0
                 case .running:
                     bob = bob == 0 ? -5 : 0

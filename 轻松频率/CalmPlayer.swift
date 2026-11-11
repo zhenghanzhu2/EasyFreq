@@ -1,10 +1,12 @@
 import AVFoundation
+import MediaPlayer
 import SwiftUI
 
 enum PlaybackMode: Int, CaseIterable, Identifiable {
     case repeatOne
     case repeatAll
     case sequential
+    case shuffle
 
     var id: Int { rawValue }
     var title: String {
@@ -12,6 +14,7 @@ enum PlaybackMode: Int, CaseIterable, Identifiable {
         case .repeatOne: "单曲循环"
         case .repeatAll: "列表循环"
         case .sequential: "顺序播放"
+        case .shuffle: "随机播放"
         }
     }
     var icon: String {
@@ -19,13 +22,15 @@ enum PlaybackMode: Int, CaseIterable, Identifiable {
         case .repeatOne: "repeat.1"
         case .repeatAll: "repeat"
         case .sequential: "arrow.right"
+        case .shuffle: "shuffle"
         }
     }
     var next: PlaybackMode {
         switch self {
         case .repeatOne: .repeatAll
         case .repeatAll: .sequential
-        case .sequential: .repeatOne
+        case .sequential: .shuffle
+        case .shuffle: .repeatOne
         }
     }
 }
@@ -65,7 +70,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         restoreLocalData()
         configureAudioSession()
         observeAudioInterruptions()
+        setupRemoteCommands()
         loadAudio(for: currentTrack)
+        updateNowPlaying()
     }
 
     /// 真机常见场景：锁屏/来电/Siri 后系统会挂起音频会话，直接 play() 会无声。
@@ -121,6 +128,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         remainingStopInterval = nil
         currentTrack = track
         loadAudio(for: track)
+        updateNowPlaying()
         if wasPlaying, audio != nil { playPause() }
     }
 
@@ -135,6 +143,14 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func skipTrack(by offset: Int) {
         guard playbackQueue.count > 1,
               let index = playbackQueue.firstIndex(of: currentTrack) else { return }
+        if playbackMode == .shuffle {
+            // 随机切一首（避免重复当前这首）
+            var candidates = playbackQueue.indices.filter { $0 != index }
+            if let pick = candidates.randomElement() {
+                selectTrack(playbackQueue[pick], in: playbackQueue)
+            }
+            return
+        }
         let nextIndex = (index + offset + playbackQueue.count) % playbackQueue.count
         selectTrack(playbackQueue[nextIndex], in: playbackQueue)
     }
@@ -215,6 +231,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 Task { @MainActor in self?.tick() }
             }
         }
+        updateNowPlaying()
     }
 
     func setVolume(_ value: Double) {
@@ -227,6 +244,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if let audio, audio.duration > 0 {
             audio.currentTime = min(max(seconds, 0), audio.duration)
         }
+        updateNowPlaying()
     }
 
     func saveCheckIn(kind: CheckInKind, answers: [Int]) -> CheckInRecord {
@@ -305,6 +323,69 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         return String(format: "%02d:%02d", seconds / 60, seconds % 60)
     }
 
+    // MARK: - 锁屏 / 灵动岛「正在播放」
+
+    /// 远程控制：锁屏、控制中心、灵动岛的播放/暂停/切歌
+    private func setupRemoteCommands() {
+        let center = MPRemoteCommandCenter.shared()
+        center.playCommand.addTarget { [weak self] _ in
+            Task { @MainActor in
+                guard let self, !self.isPlaying else { return }
+                self.playPause()
+            }
+            return .success
+        }
+        center.pauseCommand.addTarget { [weak self] _ in
+            Task { @MainActor in
+                guard let self, self.isPlaying else { return }
+                self.playPause()
+            }
+            return .success
+        }
+        center.nextTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.nextTrack() }
+            return .success
+        }
+        center.previousTrackCommand.addTarget { [weak self] _ in
+            Task { @MainActor in self?.previousTrack() }
+            return .success
+        }
+        center.changePlaybackPositionCommand.addTarget { [weak self] event in
+            guard let event = event as? MPChangePlaybackPositionCommandEvent else { return .commandFailed }
+            Task { @MainActor in self?.seek(to: event.positionTime) }
+            return .success
+        }
+    }
+
+    /// 按板块选封面图（日夜模式通用，系统控件自动适配）
+    private var nowPlayingArtwork: MPMediaItemArtwork? {
+        let name: String
+        switch currentTrack.category {
+        case "01 睡眠": name = "art-sleep"
+        case "02 专注": name = "art-focus"
+        case "04 雨声": name = "art-rain"
+        default: name = "art-cat"
+        }
+        guard let image = UIImage(named: name) else { return nil }
+        return MPMediaItemArtwork(boundsSize: image.size) { _ in image }
+    }
+
+    /// 同步「正在播放」信息到系统（锁屏 / 灵动岛 / 控制中心）
+    func updateNowPlaying() {
+        var info: [String: Any] = [
+            MPMediaItemPropertyTitle: currentTrack.title,
+            MPMediaItemPropertyArtist: currentTrack.subtitle,
+            MPMediaItemPropertyAlbumTitle: "轻松频率",
+            MPNowPlayingInfoPropertyMediaType: NSNumber(value: MPNowPlayingInfoMediaType.audio.rawValue),
+            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPMediaItemPropertyPlaybackDuration: trackDuration,
+            MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,        ]
+        if let artwork = nowPlayingArtwork {
+            info[MPMediaItemPropertyArtwork] = artwork
+        }
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
     private func configureAudioSession() {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
         try? AVAudioSession.sharedInstance().setActive(true)
@@ -351,6 +432,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         } else if let audio {
             elapsed = audio.currentTime
             updateActiveListeningRecord()
+            updateNowPlaying()
         }
     }
 
@@ -424,6 +506,10 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     nonisolated func audioPlayerDidFinishPlaying(_ player: AVAudioPlayer, successfully flag: Bool) {
         Task { @MainActor in
             guard self.playbackMode != .repeatOne else { return }
+            if self.playbackMode == .shuffle && self.canSkipTrack {
+                self.nextTrack()
+                return
+            }
             let currentIndex = self.playbackQueue.firstIndex(of: self.currentTrack)
             let hasNext = currentIndex.map { $0 < self.playbackQueue.count - 1 } ?? false
             let shouldAdvance = self.canSkipTrack && currentIndex != nil &&
