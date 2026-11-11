@@ -69,6 +69,14 @@ struct RootView: View {
                         bottomNav
                     }
                     .offset(y: 16)
+
+                    // 养成系松松：脚踩迷你播放条顶边走路（仅首页）
+                    if selectedTab == 0 {
+                        RoamingPetView(onTap: { showingPet = true })
+                            .padding(.bottom, 112)
+                            .transition(.opacity)
+                            .allowsHitTesting(true)
+                    }
                 }
                 .transition(.opacity)
             }
@@ -323,8 +331,7 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .bottom) {
-            ScrollView(showsIndicators: false) {
+        ScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 0) {
                 // 品牌栏
                 HStack {
@@ -491,11 +498,6 @@ struct HomeView: View {
                     .padding(.bottom, 24)
             }
             .padding(.horizontal, 22)
-            }
-
-            // 养成系松松：在首页底部溜达，点它进入互动
-            RoamingPetView(onTap: onOpenPet)
-                .padding(.bottom, 10)
         }
         .background(Palette.background)
     }
