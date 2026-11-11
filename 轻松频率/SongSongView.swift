@@ -11,47 +11,47 @@ enum PetEmotion: String {
 private struct PetRule {
     let keywords: [String]
     let emotion: PetEmotion
-    let image: String      // 松松表情图
-    let status: String     // 界面提示语
-    let category: String?  // 推歌板块；nil 表示用按时段的今日推荐
+    let pose: PetActivity    // 松松回应时的姿势
+    let status: String       // 界面提示语
+    let category: String?    // 推歌板块；nil 表示用按时段的今日推荐
 }
 
 private enum PetRules {
     static let all: [PetRule] = [
         PetRule(
             keywords: ["累", "疲惫", "辛苦", "好累", "压力大", "焦虑", "烦", "紧绷", "喘不过气", "加班", "紧绷绷"],
-            emotion: .tired, image: "PetRelax",
+            emotion: .tired, pose: .lying,
             status: "松松蹭了蹭你，放一首慢慢放松的",
             category: "03 深度放松"
         ),
         PetRule(
             keywords: ["睡不着", "失眠", "睡觉", "晚安", "困", "入睡", "熬夜", "晚睡", "睡眠"],
-            emotion: .sleepy, image: "PetSleepy",
+            emotion: .sleepy, pose: .napping,
             status: "松松打了个哈欠，陪你慢慢入睡",
             category: "01 睡眠"
         ),
         PetRule(
             keywords: ["专注", "工作", "学习", "静不下", "分心", "效率", "看书", "写作业", "开会", "静不下来"],
-            emotion: .distracted, image: "PetFocus",
+            emotion: .distracted, pose: .sitting,
             status: "松松认真地看着你，守一段专注时间",
             category: "02 专注"
         ),
         PetRule(
             keywords: ["陪", "孤独", "难过", "想哭", "emo", "孤单", "心情差", "丧", "委屈", "寂寞"],
-            emotion: .lonely, image: "PetWave",
+            emotion: .lonely, pose: .begging,
             status: "松松跑过来陪着你，放一点雨声",
             category: "04 雨声"
         ),
         PetRule(
             keywords: ["开心", "不错", "心情好", "棒", "太好了", "哈哈", "舒服", "挺好"],
-            emotion: .happy, image: "PetJoy",
+            emotion: .happy, pose: .rolling,
             status: "松松开心得转了个圈，送你一首今天合适的",
             category: nil
         ),
     ]
 
     static let fallback = PetRule(
-        keywords: [], emotion: .happy, image: "PetThink",
+        keywords: [], emotion: .happy, pose: .tilt,
         status: "松松歪着头想了想，为你挑了一首刚刚好的",
         category: nil
     )
@@ -66,11 +66,38 @@ private enum PetRules {
 
 // MARK: - 松松互动页
 
-private struct PetPose {
-    var scale: CGFloat = 1
-    var rotation: Double = 0
-    var offset: CGSize = .zero
-    static let identity = PetPose()
+/// 松松的全部姿势（首页溜达和互动页共用）
+enum PetActivity: String, CaseIterable {
+    case walking, running, sitting, waving, lying, rolling
+    case stretching, begging, wink, tilt, napping
+
+    /// 静态姿势（不移动），走动/奔跑单独处理
+    static let idlePoses: [PetActivity] = [.sitting, .waving, .lying, .rolling, .stretching, .begging, .wink, .tilt, .napping]
+
+    var durationRange: ClosedRange<Double> {
+        switch self {
+        case .waving: 2.0...2.4
+        case .rolling: 2.4...3.2
+        case .lying, .napping: 5...9
+        default: 3...6.5
+        }
+    }
+
+    var imageName: String {
+        switch self {
+        case .walking: return "PetWalk1"
+        case .running: return "PetRunning"
+        case .sitting: return "PetHero"
+        case .waving: return "PetWave"
+        case .lying: return "PetLying"
+        case .rolling: return "PetRolling"
+        case .stretching: return "PetStretching"
+        case .begging: return "PetBegging"
+        case .wink: return "PetWink"
+        case .tilt: return "PetTilt"
+        case .napping: return "PetCurled"
+        }
+    }
 }
 
 struct SongSongView: View {
@@ -78,11 +105,13 @@ struct SongSongView: View {
     @Environment(\.dismiss) private var dismiss
 
     @State private var input = ""
-    @State private var petImage = "PetHero"
-    @State private var pose = PetPose.identity
+    @State private var activity: PetActivity = .sitting
+    @State private var squash: CGFloat = 1
+    @State private var dip: CGFloat = 0
     @State private var status = "打字或按住说话，告诉松松你今天怎么样"
     @State private var busy = false
     @State private var breathe: CGFloat = 1
+    @State private var idleTask: Task<Void, Never>?
     @StateObject private var listener = VoiceInputListener()
 
     private let chips = ["好累", "睡不着", "静不下来", "有点emo", "今天还不错"]
@@ -115,26 +144,23 @@ struct SongSongView: View {
                 .padding(.horizontal, 22)
                 .frame(height: 58)
 
-                Spacer()
-
-                // 松松形象（点击会挥手）
+                // 松松形象（随机换姿势，点击会挥手）
                 ZStack {
                     RadialGradient(
-                        colors: [Palette.sage.opacity(0.16), Color.clear],
+                        colors: [Palette.sage.opacity(0.18), Color.clear],
                         center: .center,
-                        startRadius: 30,
-                        endRadius: 190
+                        startRadius: 40,
+                        endRadius: 230
                     )
-                    Image(petImage)
+                    Image(activity.imageName)
                         .resizable()
                         .scaledToFit()
-                        .frame(width: 248)
-                        .scaleEffect(pose.scale * breathe)
-                        .rotationEffect(.degrees(pose.rotation))
-                        .offset(pose.offset)
+                        .frame(width: 300)
+                        .scaleEffect(breathe * squash)
+                        .offset(y: dip)
                         .shadow(color: Palette.sage.opacity(0.25), radius: 28, y: 12)
                 }
-                .frame(height: 310)
+                .frame(height: 400)
                 .contentShape(Rectangle())
                 .onTapGesture {
                     guard !busy else { return }
@@ -242,8 +268,12 @@ struct SongSongView: View {
             withAnimation(.easeInOut(duration: 3.2).repeatForever(autoreverses: true)) {
                 breathe = 1.04
             }
+            idleTask = Task { await idleLoop() }
         }
-        .onDisappear { listener.stop() }
+        .onDisappear {
+            idleTask?.cancel()
+            listener.stop()
+        }
     }
 
     // MARK: 提交：匹配情绪 → 动作回应 → 推歌
@@ -259,15 +289,8 @@ struct SongSongView: View {
 
     private func respond(to rule: PetRule) async {
         busy = true
-        petImage = rule.image
         status = rule.status
-
-        switch rule.emotion {
-        case .tired, .lonely: await nuzzle()
-        case .sleepy: await doze()
-        case .distracted: await leanIn()
-        case .happy: await rule.category == nil && rule.image == "PetThink" ? tilt() : spin()
-        }
+        await morph(to: rule.pose)
 
         // 推歌：板块内随机（没匹配到就按时段推荐）
         let track: SoundTrack
@@ -283,86 +306,50 @@ struct SongSongView: View {
         player.selectTrack(track)
         if !player.isPlaying { player.playPause() }
         try? await Task.sleep(nanoseconds: 800_000_000)
+        await morph(to: PetActivity.idlePoses.randomElement() ?? .sitting)
         busy = false
         dismiss()
     }
 
     // MARK: 动作（纯代码动画）
 
+    /// 连贯换姿势：下蹲蓄力 → 换图 → 弹回（像真动物调整身体的动作）
+    private func morph(to newActivity: PetActivity) async {
+        guard newActivity != activity else { return }
+        withAnimation(.easeIn(duration: 0.15)) {
+            squash = 0.85
+            dip = 5
+        }
+        try? await Task.sleep(nanoseconds: 150_000_000)
+        activity = newActivity
+        withAnimation(.spring(response: 0.42, dampingFraction: 0.58)) {
+            squash = 1
+            dip = 0
+        }
+        try? await Task.sleep(nanoseconds: 420_000_000)
+    }
+
+    /// 待机循环：随机换姿势，busy（回应中/录音中）时暂停
+    private func idleLoop() async {
+        while !Task.isCancelled {
+            if busy {
+                try? await Task.sleep(nanoseconds: 500_000_000)
+                continue
+            }
+            await morph(to: PetActivity.idlePoses.randomElement() ?? .sitting)
+            try? await Task.sleep(nanoseconds: UInt64(Double.random(in: activity.durationRange) * 1_000_000_000))
+        }
+    }
+
     /// 挥手打招呼（点一下松松）
     private func waveHello() async {
-        petImage = "PetWave"
+        busy = true
+        await morph(to: .waving)
         status = "松松朝你挥了挥爪子"
-        for _ in 0..<2 {
-            withAnimation(.easeInOut(duration: 0.22)) {
-                pose = PetPose(scale: 1.06, rotation: -7, offset: CGSize(width: 0, height: -8))
-            }
-            try? await Task.sleep(nanoseconds: 220_000_000)
-            withAnimation(.easeInOut(duration: 0.22)) { pose = .identity }
-            try? await Task.sleep(nanoseconds: 220_000_000)
-        }
+        try? await Task.sleep(nanoseconds: 1_600_000_000)
         status = "打字或按住说话，告诉松松你今天怎么样"
-    }
-
-    /// 蹭一蹭
-    private func nuzzle() async {
-        for _ in 0..<2 {
-            withAnimation(.easeInOut(duration: 0.3)) {
-                pose = PetPose(scale: 1.08, rotation: -8, offset: CGSize(width: -16, height: 8))
-            }
-            try? await Task.sleep(nanoseconds: 300_000_000)
-            withAnimation(.easeInOut(duration: 0.3)) {
-                pose = PetPose(scale: 1.06, rotation: 5, offset: CGSize(width: 12, height: 6))
-            }
-            try? await Task.sleep(nanoseconds: 300_000_000)
-        }
-        withAnimation(.spring(response: 0.4)) { pose = .identity }
-        try? await Task.sleep(nanoseconds: 250_000_000)
-    }
-
-    /// 打瞌睡：慢慢前后摇
-    private func doze() async {
-        withAnimation(.easeInOut(duration: 0.9)) {
-            pose = PetPose(scale: 0.96, rotation: 5, offset: CGSize(width: 0, height: 6))
-        }
-        try? await Task.sleep(nanoseconds: 900_000_000)
-        withAnimation(.easeInOut(duration: 0.9)) { pose = .identity }
-        try? await Task.sleep(nanoseconds: 900_000_000)
-    }
-
-    /// 专注凝视：靠近你
-    private func leanIn() async {
-        withAnimation(.spring(response: 0.5, dampingFraction: 0.8)) {
-            pose = PetPose(scale: 1.12, rotation: 0, offset: CGSize(width: 0, height: 10))
-        }
-        try? await Task.sleep(nanoseconds: 900_000_000)
-        withAnimation(.easeInOut(duration: 0.4)) { pose = .identity }
-    }
-
-    /// 开心转圈
-    private func spin() async {
-        withAnimation(.spring(response: 0.7, dampingFraction: 0.7)) {
-            pose = PetPose(scale: 1.05, rotation: 360, offset: CGSize(width: 0, height: -14))
-        }
-        try? await Task.sleep(nanoseconds: 700_000_000)
-        withAnimation(.easeInOut(duration: 0.3)) { pose = .identity }
-        try? await Task.sleep(nanoseconds: 300_000_000)
-    }
-
-    /// 歪头思考
-    private func tilt() async {
-        for _ in 0..<2 {
-            withAnimation(.easeInOut(duration: 0.32)) {
-                pose = PetPose(scale: 1.03, rotation: 11, offset: .zero)
-            }
-            try? await Task.sleep(nanoseconds: 320_000_000)
-            withAnimation(.easeInOut(duration: 0.32)) {
-                pose = PetPose(scale: 1.03, rotation: -8, offset: .zero)
-            }
-            try? await Task.sleep(nanoseconds: 320_000_000)
-        }
-        withAnimation(.spring(response: 0.35)) { pose = .identity }
-        try? await Task.sleep(nanoseconds: 250_000_000)
+        await morph(to: PetActivity.idlePoses.randomElement() ?? .sitting)
+        busy = false
     }
 }
 

@@ -504,23 +504,7 @@ struct HomeView: View {
 }
 
 // MARK: - 养成系松松（在首页溜达的小狗）
-
-private enum PetActivity: String, CaseIterable {
-    case walking, running, sitting, waving, lying, rolling
-    case stretching, begging, wink, tilt, napping
-
-    /// 静态姿势（不移动），走动/奔跑单独处理
-    static let idlePoses: [PetActivity] = [.sitting, .waving, .lying, .rolling, .stretching, .begging, .wink, .tilt, .napping]
-
-    var durationRange: ClosedRange<Double> {
-        switch self {
-        case .waving: 2.0...2.4
-        case .rolling: 2.4...3.2
-        case .lying, .napping: 5...9
-        default: 3...6.5
-        }
-    }
-}
+// PetActivity 定义在 SongSongView.swift，两个页面共用
 
 struct RoamingPetView: View {
     let onTap: () -> Void
