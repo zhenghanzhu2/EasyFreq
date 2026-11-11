@@ -9,6 +9,7 @@ struct ScenesFlowView: View {
     @State private var searchQuery = ""
     @State private var filter: BossSceneFilter = .all
     @State private var activeCategory: ExploreCategory?
+    @State private var showingLibrary = false
 
     private var categories: [ExploreCategory] {
         ExploreCategory.library(tracks: SoundTrack.all)
@@ -57,6 +58,28 @@ struct ScenesFlowView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.top, 26)
 
+                        // 搜索
+                        HStack(spacing: 10) {
+                            Image(systemName: "magnifyingglass")
+                                .foregroundStyle(Palette.muted)
+                            TextField("搜索声音", text: $searchQuery)
+                                .font(.bodyFont(15))
+                                .tint(Palette.sage)
+                                .foregroundStyle(Palette.text)
+                            if !searchQuery.isEmpty {
+                                Button { searchQuery = "" } label: {
+                                    Image(systemName: "xmark.circle.fill")
+                                        .foregroundStyle(Palette.muted)
+                                        .frame(width: 32, height: 32)
+                                }
+                                .accessibilityLabel("清空搜索")
+                            }
+                        }
+                        .padding(.horizontal, 16)
+                        .padding(.vertical, 10)
+                        .background(Palette.surface.opacity(0.28), in: RoundedRectangle(cornerRadius: 18))
+                        .padding(.top, 20)
+
                         if searching {
                             // 搜索结果（保留功能）
                             Text(filteredTracks.isEmpty ? "没有匹配的声音" : "搜索结果")
@@ -104,51 +127,37 @@ struct ScenesFlowView: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .padding(.top, 24)
 
-                            // 专辑板块（原有分类，放在最下面）
+                            // 专辑入口（一栏，点进去再分类）
                             VStack(alignment: .leading, spacing: 0) {
-                                VStack(alignment: .leading, spacing: 3) {
-                                    Text("按板块整理")
-                                        .font(.bodyFont(11))
-                                        .tracking(1)
-                                        .foregroundStyle(Palette.text.opacity(0.54))
-                                    Text("专辑")
-                                        .font(.display(20))
-                                        .foregroundStyle(Palette.text)
-                                }
-                                .padding(.top, 22)
-
-                                // 搜索（移入专辑板块）
-                                HStack(spacing: 10) {
-                                    Image(systemName: "magnifyingglass")
-                                        .foregroundStyle(Palette.muted)
-                                    TextField("搜索声音", text: $searchQuery)
-                                        .font(.bodyFont(15))
-                                        .tint(Palette.sage)
-                                        .foregroundStyle(Palette.text)
-                                    if !searchQuery.isEmpty {
-                                        Button { searchQuery = "" } label: {
-                                            Image(systemName: "xmark.circle.fill")
-                                                .foregroundStyle(Palette.muted)
-                                                .frame(width: 32, height: 32)
+                                Button {
+                                    withAnimation(.easeInOut(duration: 0.22)) { showingLibrary = true }
+                                } label: {
+                                    HStack(spacing: 14) {
+                                        AlbumQuadArt()
+                                        VStack(alignment: .leading, spacing: 3) {
+                                            Text("按板块整理")
+                                                .font(.bodyFont(10))
+                                                .tracking(1)
+                                                .foregroundStyle(Palette.text.opacity(0.54))
+                                            Text("专辑")
+                                                .font(.display(20))
+                                                .foregroundStyle(Palette.text)
+                                            Text("\(categories.count) 个板块 · \(SoundTrack.all.count) 首")
+                                                .font(.bodyFont(11))
+                                                .foregroundStyle(Palette.text.opacity(0.52))
+                                                .padding(.top, 2)
                                         }
-                                        .accessibilityLabel("清空搜索")
+                                        Spacer(minLength: 8)
+                                        Image(systemName: "chevron.right")
+                                            .font(.system(size: 12, weight: .semibold))
+                                            .foregroundStyle(Palette.text.opacity(0.5))
                                     }
+                                    .padding(12)
+                                    .background(Palette.surface.opacity(0.28), in: RoundedRectangle(cornerRadius: 20))
+                                    .overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.border, lineWidth: 1))
                                 }
-                                .padding(.horizontal, 16)
-                                .padding(.vertical, 10)
-                                .background(Palette.surface.opacity(0.28), in: RoundedRectangle(cornerRadius: 18))
-                                .padding(.top, 18)
-
-                                VStack(spacing: 32) {
-                                    ForEach(categories) { category in
-                                        SceneCardView(category: category) {
-                                            withAnimation(.easeInOut(duration: 0.22)) { activeCategory = category }
-                                        }
-                                        .frame(maxWidth: .infinity)
-                                    }
-                                }
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .padding(.top, 24)
+                                .buttonStyle(.plain)
+                                .accessibilityLabel("进入专辑板块")
                             }
                             .overlay(alignment: .top) {
                                 Rectangle().fill(Palette.border).frame(height: 1)
@@ -161,6 +170,13 @@ struct ScenesFlowView: View {
                     .padding(.bottom, 24)
                 }
                 .transition(.opacity)
+            }
+
+            if showingLibrary {
+                AlbumLibraryView(onBack: {
+                    withAnimation(.easeInOut(duration: 0.22)) { showingLibrary = false }
+                }, onPlay: onPlay)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
             }
         }
     }
@@ -262,15 +278,165 @@ private struct BossSceneCard: View {
     }
 }
 
-// MARK: - 专辑板块卡片（原有分类）
+// MARK: - 专辑入口四格小图（老板画风）
 
-private struct SceneCardView: View {
+private struct AlbumQuadArt: View {
+    private let scenes: [BossScene] = [.rain, .sea, .forest, .space]
+
+    var body: some View {
+        VStack(spacing: 2) {
+            HStack(spacing: 2) { cell(scenes[0]); cell(scenes[1]) }
+            HStack(spacing: 2) { cell(scenes[2]); cell(scenes[3]) }
+        }
+        .frame(width: 58, height: 58)
+        .clipShape(RoundedRectangle(cornerRadius: 15, style: .continuous))
+        .overlay(
+            RoundedRectangle(cornerRadius: 15, style: .continuous)
+                .stroke(Palette.text.opacity(0.14), lineWidth: 0.8)
+        )
+    }
+
+    private func cell(_ scene: BossScene) -> some View {
+        BossSceneArt(scene: scene, active: false)
+            .frame(width: 28, height: 28)
+    }
+}
+
+// MARK: - 专辑库（二级页：一栏进，里面再分类）
+
+struct AlbumLibraryView: View {
+    @EnvironmentObject private var player: CalmPlayer
+    let onBack: () -> Void
+    let onPlay: (SoundTrack, [SoundTrack]) -> Void
+
+    @State private var activeCategory: ExploreCategory?
+
+    private var categories: [ExploreCategory] {
+        ExploreCategory.library(tracks: SoundTrack.all)
+    }
+
+    var body: some View {
+        ZStack {
+            Palette.background.ignoresSafeArea()
+            if let category = activeCategory {
+                CollectionPageView(category: category, onBack: {
+                    withAnimation(.easeInOut(duration: 0.22)) { activeCategory = nil }
+                }, onPlay: onPlay)
+                .transition(.move(edge: .trailing).combined(with: .opacity))
+            } else {
+                ScrollView(showsIndicators: false) {
+                    VStack(alignment: .leading, spacing: 0) {
+                        PageHeaderBar(title: "场景", onBack: onBack)
+                            .padding(.top, 22)
+
+                        VStack(alignment: .leading, spacing: 8) {
+                            GreetingLabel(text: "按板块整理")
+                            Text("专辑")
+                                .font(.display(34))
+                                .tracking(1)
+                                .foregroundStyle(Palette.text)
+                            Text("板块里的声音都还在，\n只是换了一种方式整理。")
+                                .font(.bodyFont(13))
+                                .lineSpacing(6)
+                                .foregroundStyle(Palette.text.opacity(0.72))
+                        }
+                        .padding(.top, 22)
+
+                        VStack(spacing: 14) {
+                            ForEach(categories) { category in
+                                AlbumRow(category: category) {
+                                    withAnimation(.easeInOut(duration: 0.22)) { activeCategory = category }
+                                }
+                                .frame(maxWidth: .infinity)
+                            }
+                        }
+                        .padding(.top, 24)
+                        .padding(.bottom, 24)
+                    }
+                    .padding(.horizontal, 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+                .transition(.opacity)
+            }
+        }
+    }
+}
+
+// MARK: - 专辑行（老板画风：场景插画小卡 + 信息）
+
+private struct AlbumRow: View {
     @EnvironmentObject private var player: CalmPlayer
     let category: ExploreCategory
     let onOpen: () -> Void
 
-    private var englishName: String {
-        switch category.id {
+    private var artTrack: SoundTrack { category.artworkTrack ?? SoundTrack.rain }
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 14) {
+                BossSceneArt(
+                    scene: category.bossScene,
+                    active: player.isPlaying && player.currentTrack.category == category.id
+                )
+                .frame(width: 92, height: 68)
+                .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 16, style: .continuous)
+                        .stroke(Palette.text.opacity(0.14), lineWidth: 0.8)
+                )
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(category.englishName)
+                        .font(.bodyFont(10))
+                        .tracking(2)
+                        .foregroundStyle(Palette.sage)
+                    Text(category.title)
+                        .font(.display(18))
+                        .foregroundStyle(Palette.text)
+                    Text("\(category.trackCount) 首 · \(category.subtitle)")
+                        .font(.bodyFont(11))
+                        .foregroundStyle(Palette.text.opacity(0.52))
+                        .lineLimit(1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+
+                Button {
+                    player.toggleFavorite(artTrack)
+                } label: {
+                    Image(systemName: player.isFavorite(artTrack) ? "heart.fill" : "heart")
+                        .font(.system(size: 15))
+                        .foregroundStyle(player.isFavorite(artTrack) ? Palette.peach : Palette.text.opacity(0.7))
+                        .frame(width: 36, height: 36)
+                        .background(Palette.surface.opacity(0.24), in: Circle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityLabel(player.isFavorite(artTrack) ? "取消收藏" : "收藏")
+
+                Image(systemName: "chevron.right")
+                    .font(.system(size: 12, weight: .semibold))
+                    .foregroundStyle(Palette.text.opacity(0.5))
+            }
+            .padding(12)
+            .background(Palette.surface.opacity(0.28), in: RoundedRectangle(cornerRadius: 20))
+            .overlay(RoundedRectangle(cornerRadius: 20).stroke(Palette.border, lineWidth: 1))
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("进入\(category.title)")
+    }
+}
+
+extension ExploreCategory {
+    var bossScene: BossScene {
+        switch id {
+        case "01 睡眠": .space
+        case "02 专注": .forest
+        case "04 雨声": .rain
+        default: .sea
+        }
+    }
+
+    var englishName: String {
+        switch id {
         case "01 睡眠": "SLEEP"
         case "02 专注": "FOCUS"
         case "03 深度放松": "RELAX"
@@ -278,92 +444,8 @@ private struct SceneCardView: View {
         default: "MORE"
         }
     }
-
-    private var artTrack: SoundTrack { category.artworkTrack ?? SoundTrack.rain }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            // 艺术区
-            Button(action: onOpen) {
-                ZStack(alignment: .topLeading) {
-                    SceneArtView(track: artTrack)
-                        .frame(maxWidth: .infinity, minHeight: 208, maxHeight: 208)
-                        .clipShape(RoundedRectangle(cornerRadius: 24))
-
-                    HStack(spacing: 5) {
-                        Image(systemName: "music.note.list")
-                            .font(.system(size: 11))
-                        Text("\(category.trackCount) 首")
-                            .font(.bodyFont(11))
-                    }
-                    .foregroundStyle(Palette.text)
-                    .padding(.horizontal, 10)
-                    .padding(.vertical, 6)
-                    .background(Palette.background.opacity(0.66), in: Capsule())
-                    .overlay(Capsule().stroke(Palette.text.opacity(0.22), lineWidth: 1))
-                    .padding(14)
-
-                    HStack(spacing: 5) {
-                        Image(systemName: "play.fill")
-                            .font(.system(size: 11))
-                        Text("进入板块")
-                            .font(.bodyFont(11))
-                    }
-                    .foregroundStyle(Palette.sage)
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 8)
-                    .background(Palette.background.opacity(0.66), in: Capsule())
-                    .overlay(Capsule().stroke(Palette.text.opacity(0.22), lineWidth: 1))
-                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottomTrailing)
-                    .padding(14)
-                }
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("进入\(category.title)")
-
-            // 文案区
-            HStack(alignment: .top) {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(englishName)
-                        .font(.bodyFont(10))
-                        .tracking(3)
-                        .foregroundStyle(Palette.sage)
-                    Text(category.title)
-                        .font(.display(24))
-                        .tracking(1)
-                        .foregroundStyle(Palette.text)
-                }
-                Spacer()
-                Button {
-                    player.toggleFavorite(artTrack)
-                } label: {
-                    Image(systemName: player.isFavorite(artTrack) ? "heart.fill" : "heart")
-                        .font(.system(size: 19))
-                        .foregroundStyle(player.isFavorite(artTrack) ? Palette.peach : Palette.text)
-                        .frame(width: 44, height: 44)
-                        .background(Palette.surface.opacity(0.24), in: Circle())
-                        .overlay(Circle().stroke(Palette.border, lineWidth: 1))
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(player.isFavorite(artTrack) ? "取消收藏" : "收藏")
-            }
-            .padding(.top, 14)
-
-            Text(category.subtitle)
-                .font(.bodyFont(13))
-                .lineSpacing(7)
-                .foregroundStyle(Palette.text.opacity(0.78))
-                .padding(.top, 8)
-
-            Text(category.collections.first?.subtitle ?? "")
-                .font(.bodyFont(11))
-                .tracking(1)
-                .foregroundStyle(Palette.text.opacity(0.52))
-                .padding(.top, 6)
-                .padding(.bottom, 2)
-        }
-    }
 }
+
 
 // MARK: - 板块曲库页
 
@@ -460,36 +542,6 @@ struct CollectionPageView: View {
             .padding(.horizontal, 22)
         }
         .background(Palette.background)
-    }
-}
-
-// MARK: - 场景艺术底图（板块卡片 / 会话视觉共用）
-
-struct SceneArtView: View {
-    let track: SoundTrack
-
-    var body: some View {
-        ZStack {
-            LinearGradient(
-                colors: [trackColor(track).opacity(0.55), Palette.surface, Palette.background.opacity(0.9)],
-                startPoint: .topLeading,
-                endPoint: .bottomTrailing
-            )
-            // 光斑
-            Circle()
-                .fill(Palette.sage.opacity(0.14))
-                .frame(width: 180)
-                .offset(x: 70, y: -60)
-            Circle()
-                .fill(Palette.peach.opacity(0.10))
-                .frame(width: 120)
-                .offset(x: -90, y: 70)
-            SoundGlyph(track: track, tint: Palette.text.opacity(0.9))
-                .frame(width: 96, height: 96)
-                .shadow(color: Palette.background.opacity(0.5), radius: 20)
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .clipped()
     }
 }
 

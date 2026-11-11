@@ -398,22 +398,14 @@ struct TrackArtwork: View {
     let size: CGFloat
 
     var body: some View {
-        ZStack {
-            RoundedRectangle(cornerRadius: size * 0.28)
-                .fill(
-                    LinearGradient(
-                        colors: [trackColor(track).opacity(0.30), Palette.surface.opacity(0.9)],
-                        startPoint: .topLeading,
-                        endPoint: .bottomTrailing
-                    )
-                )
-            RoundedRectangle(cornerRadius: size * 0.28)
-                .stroke(trackColor(track).opacity(0.35), lineWidth: 0.8)
-            SoundGlyph(track: track, tint: trackColor(track))
-                .padding(size * 0.10)
-        }
-        .frame(width: size, height: size)
-        .accessibilityHidden(true)
+        BossSceneArt(scene: track.bossScene, active: true)
+            .clipShape(RoundedRectangle(cornerRadius: size * 0.28, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+                    .stroke(Palette.text.opacity(0.14), lineWidth: 0.8)
+            )
+            .frame(width: size, height: size)
+            .accessibilityHidden(true)
     }
 }
 

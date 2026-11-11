@@ -483,61 +483,64 @@ struct FrequencyOrb: View {
     var body: some View {
         Button(action: onToggle) {
             ZStack {
-                // 外圈光晕（不规则轮廓 + 旋转）
-                BlobOutline()
-                    .stroke(Palette.sage.opacity(playing ? 0.55 : 0.24), lineWidth: 1)
-                    .frame(width: 180, height: 180)
-                    .rotationEffect(.degrees(spinning ? 360 : 0))
-                BlobOutline()
-                    .stroke(Palette.sage.opacity(playing ? 0.45 : 0.38), lineWidth: 1)
-                    .frame(width: 142, height: 142)
-                    .rotationEffect(.degrees(spinning ? -360 : 0))
-
-                // 核心
+                // 外圈细环＋环绕光点（正转）
                 ZStack {
-                    RadialGradient(
-                        colors: [Color(red: 1.0, green: 0.99, blue: 0.94).opacity(0.9), Color.clear],
-                        center: UnitPoint(x: 0.34, y: 0.28),
-                        startRadius: 2,
-                        endRadius: 30
-                    )
-                    RadialGradient(
-                        colors: [Palette.peach.opacity(0.9), Color.clear],
-                        center: UnitPoint(x: 0.64, y: 0.70),
-                        startRadius: 4,
-                        endRadius: 46
-                    )
-                    Palette.sage.opacity(0.95)
-                    BlobOutline()
-                        .stroke(Palette.sage, lineWidth: 0.5)
+                    Circle()
+                        .stroke(Palette.sage.opacity(playing ? 0.32 : 0.16), lineWidth: 1)
+                    Circle()
+                        .fill(Palette.sage.opacity(playing ? 0.8 : 0.4))
+                        .frame(width: 5, height: 5)
+                        .offset(y: -95)
                 }
-                .clipShape(BlobOutline())
+                .frame(width: 190, height: 190)
+                .rotationEffect(.degrees(spinning ? 360 : 0))
+
+                // 内圈细环＋环绕光点（反转）
+                ZStack {
+                    Circle()
+                        .stroke(Palette.sage.opacity(playing ? 0.42 : 0.26), lineWidth: 1)
+                    Circle()
+                        .fill(Palette.peach.opacity(playing ? 0.85 : 0.45))
+                        .frame(width: 4, height: 4)
+                        .offset(y: -75)
+                }
+                .frame(width: 150, height: 150)
+                .rotationEffect(.degrees(spinning ? -360 : 0))
+
+                // 播放中的外扩声波环
+                if playing {
+                    Circle()
+                        .stroke(Palette.sage.opacity(breathing ? 0.04 : 0.24), lineWidth: 1)
+                        .frame(width: 118, height: 118)
+                        .scaleEffect(breathing ? 1.35 : 1.0)
+                        .animation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true), value: breathing)
+                    Circle()
+                        .stroke(Palette.sage.opacity(breathing ? 0.22 : 0.04), lineWidth: 1)
+                        .frame(width: 118, height: 118)
+                        .scaleEffect(breathing ? 1.0 : 1.35)
+                        .animation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true), value: breathing)
+                }
+
+                // 核心（与播放页主按钮同风格：纯色圆＋暗色图标）
+                ZStack {
+                    Palette.sage
+                    RadialGradient(
+                        colors: [Color.white.opacity(0.5), Color.clear],
+                        center: UnitPoint(x: 0.34, y: 0.26),
+                        startRadius: 2,
+                        endRadius: 42
+                    )
+                }
+                .clipShape(Circle())
                 .frame(width: 96, height: 96)
-                .shadow(color: Palette.sage.opacity(0.25), radius: 30)
-                .scaleEffect(playing ? (breathing ? 1.06 : 0.96) : 1.0)
+                .shadow(color: Palette.sage.opacity(playing ? 0.4 : 0.22), radius: 30)
+                .scaleEffect(playing ? (breathing ? 1.05 : 0.97) : 1.0)
                 .animation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true), value: breathing)
                 .overlay {
-                    // 高光
-                    Capsule()
-                        .fill(Palette.text.opacity(0.55))
-                        .frame(width: 17, height: 8)
-                        .rotationEffect(.degrees(-28))
-                        .offset(x: -16, y: -24)
-                }
-                .overlay {
                     Image(systemName: playing ? "pause.fill" : "play.fill")
-                        .font(.system(size: 22, weight: .semibold))
+                        .font(.system(size: 24, weight: .semibold))
                         .foregroundStyle(Palette.background)
                         .offset(x: playing ? 0 : 2)
-                }
-
-                // 呼吸外扩环
-                if playing {
-                    BlobOutline()
-                        .stroke(Palette.sage.opacity(breathing ? 0.05 : 0.22), lineWidth: 1)
-                        .frame(width: 110, height: 110)
-                        .scaleEffect(breathing ? 1.16 : 1.0)
-                        .animation(.easeInOut(duration: 2.5).repeatForever(autoreverses: true), value: breathing)
                 }
 
                 // 底部文案
