@@ -70,10 +70,10 @@ struct RootView: View {
                     }
                     .offset(y: 16)
 
-                    // 养成系松松：脚踩迷你播放条顶边走路（仅首页）
+                    // 养成系松松：站在迷你播放条上散步（仅首页），不遮挡上方卡片和右侧按钮
                     if selectedTab == 0 {
                         RoamingPetView(onTap: { showingPet = true })
-                            .padding(.bottom, 88)
+                            .padding(.bottom, 38)
                             .transition(.opacity)
                             .allowsHitTesting(true)
                     }
@@ -523,7 +523,8 @@ struct RoamingPetView: View {
     @State private var breathe: CGFloat = 1
 
     private let petSize: CGFloat = 74
-    private var laneWidth: CGFloat { UIScreen.main.bounds.width - 44 - petSize - 16 }
+    /// 车道收窄：让松松始终在播放按钮左侧活动，不挡按钮
+    private var laneWidth: CGFloat { UIScreen.main.bounds.width - 198 }
 
     private let walkTimer = Timer.publish(every: 0.13, on: .main, in: .common).autoconnect()
 
