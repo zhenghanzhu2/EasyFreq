@@ -59,6 +59,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var lastPlayStartedAt: Date?
     private var lastHistorySave = Date.distantPast
 
+    /// 养成系统挂钩：播放 tick 时回调（听歌产出用，绕过 SwiftUI 事件依赖）
+    var petEarningsHook: (() -> Void)?
+
     private let favoritesKey = "quietflow.favorites.v1"
     private let historyKey = "quietflow.listening-history.v1"
     private let checkInsKey = "quietflow.check-ins.v1"
@@ -432,6 +435,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         } else if let audio {
             elapsed = audio.currentTime
             updateActiveListeningRecord()
+            petEarningsHook?()
             updateNowPlaying()
         }
     }

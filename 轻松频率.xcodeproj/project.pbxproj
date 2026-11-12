@@ -30,6 +30,7 @@
 		A100000000000001C7 /* Sheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C7 /* Sheets.swift */; };
 		A100000000000001C8 /* SongSongView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C8 /* SongSongView.swift */; };
 		A10000000000000300 /* ContextEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000300 /* ContextEngine.swift */; };
+		A10000000000000400 /* PetSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000400 /* PetSystem.swift */; };
 		A1000000000000000000000A /* AmbientVisuals.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* AmbientVisuals.swift */; };
 		A1000000000000000000000B /* Artwork/art-sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* Artwork/art-sleep.png */; };
 		A1000000000000000000000C /* Artwork/art-focus.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* Artwork/art-focus.png */; };
@@ -63,6 +64,7 @@
 		B100000000000002C7 /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
 		B100000000000002C8 /* SongSongView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongSongView.swift; sourceTree = "<group>"; };
 		B10000000000000300 /* ContextEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextEngine.swift; sourceTree = "<group>"; };
+		B10000000000000400 /* PetSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSystem.swift; sourceTree = "<group>"; };
 		B1000000000000000000000C /* AmbientVisuals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientVisuals.swift; sourceTree = "<group>"; };
 		B1000000000000000000000D /* Artwork/art-sleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-sleep.png"; sourceTree = "<group>"; };
 		B1000000000000000000000E /* Artwork/art-focus.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-focus.png"; sourceTree = "<group>"; };
@@ -115,6 +117,7 @@
 				B100000000000002C7 /* Sheets.swift */,
 				B100000000000002C8 /* SongSongView.swift */,
 				B10000000000000300 /* ContextEngine.swift */,
+				B10000000000000400 /* PetSystem.swift */,
 				B1000000000000000000000C /* AmbientVisuals.swift */,
 				B1000000000000000000000D /* Artwork/art-sleep.png */,
 				B1000000000000000000000E /* Artwork/art-focus.png */,
@@ -229,6 +232,7 @@
 				A100000000000001C7 /* Sheets.swift in Sources */,
 				A100000000000001C8 /* SongSongView.swift in Sources */,
 				A10000000000000300 /* ContextEngine.swift in Sources */,
+				A10000000000000400 /* PetSystem.swift in Sources */,
 				A1000000000000000000000A /* AmbientVisuals.swift in Sources */,
 				A1000000000000000000000F /* ScienceLibrary.swift in Sources */,
 				A10000000000000000000010 /* SettingsFeatures.swift in Sources */,

@@ -35,6 +35,7 @@ enum AppTheme: String, CaseIterable, Identifiable {
 @main
 struct EasyFreqApp: App {
     @StateObject private var player = CalmPlayer()
+    @StateObject private var petStore = PetStore()
     @AppStorage("quietflow.appearance") private var appTheme: AppTheme = .dark
 
     init() {
@@ -47,7 +48,15 @@ struct EasyFreqApp: App {
         WindowGroup {
             RootView()
                 .environmentObject(player)
+                .environmentObject(petStore)
                 .preferredColorScheme(appTheme.colorScheme)
+                .onAppear {
+                    // 播放器的 tick 直连养成系统，产出不依赖 SwiftUI onReceive
+                    player.petEarningsHook = { [petStore] in
+                        petStore.syncListeningEarnings(history: player.listeningHistory)
+                    }
+                    petStore.applyNeglectIfNeeded()
+                }
         }
     }
 }

@@ -305,6 +305,7 @@ private let moodCopy: [Mood: MoodCopy] = [
 
 struct HomeView: View {
     @EnvironmentObject private var player: CalmPlayer
+    @EnvironmentObject private var petStore: PetStore
     @StateObject private var weather = WeatherService()
     @Binding var mood: Mood
     @Binding var notice: String
@@ -396,6 +397,14 @@ struct HomeView: View {
                     .frame(maxWidth: .infinity)
                     .padding(.top, 4)
 
+                // 宠物状态条（养成系统占位：长按可喂猫粮，正式交互明天做）
+                PetStatusBar()
+                    .padding(.top, 8)
+                    .onLongPressGesture(minimumDuration: 0.4) {
+                        petStore.useItem(.catFood)
+                    }
+                    .accessibilityHint("长按喂食猫粮")
+
                 // 长按融入此刻
                 ImmersionButton {
                     startImmersion()
@@ -448,6 +457,11 @@ struct HomeView: View {
         .background(Palette.background)
         .onAppear {
             weather.refresh()
+            petStore.syncListeningEarnings(history: player.listeningHistory)
+        }
+        .onReceive(player.$elapsed) { _ in
+            // 播放器的 tick 每 0.5 秒发布一次 elapsed，借此同步产出（比独立 Timer 可靠）
+            petStore.syncListeningEarnings(history: player.listeningHistory)
         }
         .sheet(isPresented: $showWeatherDetail) {
             weatherDetailSheet
