@@ -55,8 +55,7 @@ struct RootView: View {
                                 notice: $homeNotice,
                                 onOpenPlayer: { showingPlayer = true },
                                 onGoScenes: { selectedTab = 1 },
-                                onOpenPet: { showingPet = true },
-                                onSetup: { setupScreen = $0 }
+                                onOpenSettings: { showingSettings = true }
                             )
                         }
                     }
@@ -65,7 +64,10 @@ struct RootView: View {
                         Color.clear.frame(height: 172)
                     }
                     VStack(spacing: 0) {
-                        miniPlayer
+                        // 首页底部卡自带播放行，不再叠全局迷你播放条
+                        if selectedTab != 0 {
+                            miniPlayer
+                        }
                         bottomNav
                     }
                     .offset(y: 16)
@@ -184,12 +186,12 @@ struct RootView: View {
         .padding(.bottom, 5)
     }
 
-    // MARK: 底部导航（老板版：此刻 / 场景 / 我的）
+    // MARK: 底部导航（首页 / 宠物空间 / 我的）
 
     private var bottomNav: some View {
         HStack(spacing: 4) {
-            tabItem(icon: "house.fill", label: "此刻", index: 0)
-            tabItem(icon: "safari.fill", label: "场景", index: 1)
+            tabItem(icon: "house.fill", label: "首页", index: 0)
+            tabItem(icon: "pawprint.fill", label: "宠物空间", index: 1)
             tabItem(icon: "person.fill", label: "我的", index: 2)
         }
         .padding(6)
@@ -311,156 +313,120 @@ struct HomeView: View {
     @Binding var notice: String
     let onOpenPlayer: () -> Void
     let onGoScenes: () -> Void
-    let onOpenPet: () -> Void
-    let onSetup: (SetupScreen) -> Void
+    let onOpenSettings: () -> Void
 
-    /// 番茄钟时长（分钟，3–60，圆环划动调节）
-    @State private var minutes = 10
     @State private var showWeatherDetail = false
 
-    private var copy: MoodCopy { moodCopy[mood] ?? moodCopy[.relax]! }
-
-    /// 当前心情对应的场景（该板块第一首）
+    /// 当前时段心情对应的场景（该板块第一首）
     private var sceneTrack: SoundTrack {
         let tracks = SoundTrack.all.filter { $0.category == mood.category }
         return tracks.first ?? player.currentTrack
     }
 
-    private var sceneName: String {
-        mood.bossScene.name
-    }
+    private var greeting: (String, String) { HomeGreeting.parts }
 
     var body: some View {
-        ScrollView(showsIndicators: false) {
-            VStack(alignment: .leading, spacing: 0) {
-                // 品牌栏 + 天气
-                HStack {
-                    BrandView()
-                    Spacer()
-                    weatherPill
-                }
-                .frame(minHeight: 42)
-                .padding(.top, 16)
+        GeometryReader { geo in
+            ZStack(alignment: .top) {
+                Palette.background.ignoresSafeArea()
 
-                // 问候与标题
-                VStack(alignment: .leading, spacing: 8) {
-                    GreetingLabel(text: copy.greeting)
-                    Text(copy.title)
-                        .bossDisplayTitle()
-                        .foregroundStyle(Palette.text)
-                }
-                .padding(.top, 14)
+                // 猫咪生活场景大图（占位素材：art-home-scene，设计稿到位后替换）
+                bundleArtwork("art-home-scene")
+                    .resizable()
+                    .scaledToFill()
+                    .frame(width: geo.size.width, height: geo.size.height * 0.58)
+                    .clipped()
+                    .overlay(alignment: .bottom) {
+                        LinearGradient(
+                            colors: [Palette.background.opacity(0), Palette.background],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 110)
+                    }
+                    .ignoresSafeArea(edges: .top)
 
-                // 心情胶囊
-                ScrollView(.horizontal, showsIndicators: false) {
-                    HStack(spacing: 8) {
-                        ForEach(Mood.allCases) { item in
-                            Button {
-                                withAnimation(.easeOut(duration: 0.18)) {
-                                    mood = item
-                                    notice = ""
-                                }
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Image(systemName: item.icon)
-                                        .font(.system(size: 13))
-                                    Text(item.label)
-                                        .font(.bodyFont(12, weight: mood == item ? .medium : .regular))
-                                        .lineLimit(1)
-                                }
-                                .foregroundStyle(mood == item ? Palette.background : Palette.text.opacity(0.7))
-                                .padding(.horizontal, 14)
-                                .padding(.vertical, 9)
-                                .background(mood == item ? Palette.sage : Palette.surface.opacity(0.32), in: Capsule())
-                                .overlay(Capsule().stroke(mood == item ? Color.clear : Palette.border, lineWidth: 1))
-                            }
-                            .buttonStyle(.plain)
+                // 顶部栏：品牌 + 天气 + 设置
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(spacing: 10) {
+                        BrandView()
+                        Spacer()
+                        weatherPill
+                        Button(action: onOpenSettings) {
+                            Image(systemName: "gearshape.fill")
+                                .font(.system(size: 15))
+                                .foregroundStyle(Palette.text.opacity(0.85))
+                                .frame(width: 34, height: 34)
+                                .background(Palette.surface.opacity(0.72), in: Circle())
                         }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("设置")
                     }
-                    .padding(.vertical, 2)
+                    .frame(height: 40)
+
+                    // 问候
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(greeting.0)
+                            .font(.bodyFont(12))
+                            .foregroundStyle(Palette.text.opacity(0.7))
+                        Text(greeting.1)
+                            .font(.display(20))
+                            .foregroundStyle(Palette.text)
+                    }
+                    .padding(.top, 6)
                 }
-                .padding(.top, 12)
+                .padding(.horizontal, 22)
+                .padding(.top, 8)
 
-                // 松松 + 番茄钟圆环
-                TimerRingView(minutes: $minutes, onTapPet: onOpenPet)
-                    .frame(height: 316)
-                    .padding(.top, 12)
-
-                // 信息胶囊
-                Text("\(minutes) 分钟 · \(sceneName)")
-                    .font(.bodyFont(12, weight: .medium))
-                    .foregroundStyle(Palette.text.opacity(0.75))
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 8)
-                    .background(Palette.surface.opacity(0.4), in: Capsule())
-                    .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 4)
-
-                // 宠物状态条（养成系统占位：长按可喂猫粮，正式交互明天做）
-                PetStatusBar()
-                    .padding(.top, 8)
-                    .onLongPressGesture(minimumDuration: 0.4) {
-                        petStore.useItem(.catFood)
-                    }
-                    .accessibilityHint("长按喂食猫粮")
-
-                // 长按融入此刻
-                ImmersionButton {
-                    startImmersion()
+                // 名牌（右上）
+                .overlay(alignment: .topTrailing) {
+                    PetNamePlate()
+                        .padding(.top, 148)
+                        .padding(.trailing, 22)
                 }
-                .padding(.top, 10)
 
-                // 次要入口
-                HStack(spacing: 18) {
-                    TextLinkButton(title: "换个声音场景", action: onGoScenes)
-                    let recommendation = player.dailyRecommendation
-                    TextLinkButton(title: "今日推荐 ·《\(recommendation.track.title)》") {
-                        player.selectTrack(recommendation.track)
-                        onOpenPlayer()
+                // 猫咪 + 心情徽章
+                VStack {
+                    Spacer()
+                        .frame(height: max(0, geo.size.height * 0.58 - 270))
+                    ZStack(alignment: .trailing) {
+                        PetCatView()
+                            .frame(width: 280, height: 280)
+                        PetMoodBadge()
+                            .padding(.bottom, 46)
+                            .padding(.trailing, -16)
                     }
+                    Spacer()
                 }
                 .frame(maxWidth: .infinity)
-                .lineLimit(1)
-
-                // 提示条（反馈/签到回执）
-                if !notice.isEmpty {
-                    HStack(alignment: .top, spacing: 8) {
-                        Image(systemName: "checkmark")
-                            .font(.system(size: 13, weight: .semibold))
-                            .padding(.top, 2)
-                        Text(notice)
-                            .font(.bodyFont(12))
-                            .lineSpacing(4)
-                    }
-                    .foregroundStyle(Palette.sage)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .background(Palette.sage.opacity(0.06))
-                    .overlay(alignment: .leading) {
-                        Rectangle().fill(Palette.sage).frame(width: 1)
-                    }
-                    .padding(.top, 16)
-                }
-
-                Text(copy.note)
-                    .font(.bodyFont(12))
-                    .lineSpacing(6)
-                    .multilineTextAlignment(.center)
-                    .foregroundStyle(Palette.text.opacity(0.55))
-                    .frame(maxWidth: .infinity)
-                    .padding(.top, 18)
-                    .padding(.bottom, 24)
             }
-            .padding(.horizontal, 22)
+            // 底部信息卡（底部对齐，不挡顶部内容）
+            .overlay(alignment: .bottom) {
+                    HomeBottomCard(
+                        notice: $notice,
+                        sceneTrack: sceneTrack,
+                        onContinue: continueListening,
+                        onGoScenes: onGoScenes,
+                        onOpenPlayer: onOpenPlayer
+                    )
+                    .frame(height: geo.size.height * 0.5)
+                    .frame(maxWidth: .infinity)
+                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
+                    .overlay(alignment: .top) {
+                        Capsule()
+                            .fill(Palette.text.opacity(0.18))
+                            .frame(width: 40, height: 4)
+                            .padding(.top, 8)
+                    }
+                    .shadow(color: .black.opacity(0.22), radius: 24, y: -6)
+                }
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .background(Palette.background)
         .onAppear {
+            mood = HomeGreeting.autoMood
             weather.refresh()
             petStore.syncListeningEarnings(history: player.listeningHistory)
         }
         .onReceive(player.$elapsed) { _ in
-            // 播放器的 tick 每 0.5 秒发布一次 elapsed，借此同步产出（比独立 Timer 可靠）
             petStore.syncListeningEarnings(history: player.listeningHistory)
         }
         .sheet(isPresented: $showWeatherDetail) {
@@ -479,24 +445,22 @@ struct HomeView: View {
                     Image(systemName: snapshot.symbol)
                         .font(.system(size: 13))
                     Text("\(Int(snapshot.temperature.rounded()))°")
-                        .font(.bodyFont(13, weight: .medium))
+                        .font(.bodyFont(12, weight: .medium))
                 case .locating:
                     ProgressView()
-                        .scaleEffect(0.6)
+                        .scaleEffect(0.55)
                 case .denied:
                     Image(systemName: "location.slash")
-                        .font(.system(size: 13))
-                    Text("定位")
-                        .font(.bodyFont(12))
+                        .font(.system(size: 12))
                 default:
                     Image(systemName: "cloud.sun")
-                        .font(.system(size: 13))
+                        .font(.system(size: 12))
                 }
             }
-            .foregroundStyle(Palette.text.opacity(0.75))
-            .padding(.horizontal, 11)
+            .foregroundStyle(Palette.text.opacity(0.8))
+            .padding(.horizontal, 10)
             .padding(.vertical, 7)
-            .background(Palette.surface.opacity(0.5), in: Capsule())
+            .background(Palette.surface.opacity(0.72), in: Capsule())
             .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
         }
         .buttonStyle(.plain)
@@ -530,7 +494,6 @@ struct HomeView: View {
                 if !player.isPlaying { player.playPause() }
                 onOpenPlayer()
             }
-            // ContextCardView 自带卡片外壳，去掉额外背景更干净
             Spacer()
         }
         .padding(18)
@@ -538,19 +501,11 @@ struct HomeView: View {
         .presentationDetents([.height(330)])
     }
 
-    /// 长按开始一段沉浸：当前心情的场景 + 圆环选好的时长
-    private func startImmersion() {
-        let generator = UIImpactFeedbackGenerator(style: .medium)
-        generator.impactOccurred()
-        switch mood {
-        case .sleep:
-            onSetup(.sleep)
-        default:
-            player.selectTrack(sceneTrack)
-            player.setDuration(minutes)
-            if !player.isPlaying { player.playPause() }
-            onOpenPlayer()
-        }
+    /// 「继续听一会儿」：播放当前时段对应的场景
+    private func continueListening() {
+        UIImpactFeedbackGenerator(style: .light).impactOccurred()
+        player.selectTrack(sceneTrack)
+        if !player.isPlaying { player.playPause() }
     }
 }
 

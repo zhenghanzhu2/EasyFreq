@@ -122,6 +122,13 @@ final class PetStore: ObservableObject {
         return min(1, max(0, Double(profile.growth - stage.threshold) / span))
     }
 
+    /// 距下一阶段预计还需听的分钟数（按每分钟 growthPerFish 点估算）
+    func minutesToNextStage() -> Int? {
+        guard let next = stage.next else { return nil }
+        let remaining = next.threshold - profile.growth
+        return Int(ceil(Double(remaining) / Double(Self.growthPerFish)))
+    }
+
     /// 今天还能赚多少鱼干
     var remainingDailyFish: Int {
         max(0, Self.dailyCap - earnedToday)
@@ -227,6 +234,31 @@ final class PetStore: ObservableObject {
         profile.growth += delta * Self.growthPerFish
         profile.mood = min(100, profile.mood + Double(delta) * 0.5)
         lastEvent = "听歌攒了 \(delta) 个鱼干，\(profile.name)很开心。"
+        save()
+    }
+
+    // MARK: 亲密互动（点猫触发）
+
+    /// 摸摸头：心情小涨
+    func pat() {
+        profile.mood = min(100, profile.mood + 2)
+        lastEvent = "摸了摸\(profile.name)的头，它舒服地眯起眼睛。"
+        save()
+    }
+
+    /// 逗猫棒：心情大涨，小耗体力
+    func playWithWand() {
+        profile.mood = min(100, profile.mood + 10)
+        profile.satiety = max(0, profile.satiety - 2)
+        profile.growth += 1
+        lastEvent = "\(profile.name)扑向逗猫棒，跳来跳去玩得好开心。"
+        save()
+    }
+
+    /// 打呼噜（长按）：心情微涨
+    func purr() {
+        profile.mood = min(100, profile.mood + 3)
+        lastEvent = "\(profile.name)发出呼噜呼噜的声音，在你手边蹭了蹭。"
         save()
     }
 
