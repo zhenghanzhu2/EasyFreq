@@ -4,6 +4,7 @@ import SwiftUI
 
 struct RootView: View {
     @EnvironmentObject private var player: CalmPlayer
+    @EnvironmentObject private var petStore: PetStore
     @Environment(\.colorScheme) private var inheritedColorScheme
     @AppStorage("quietflow.appearance") private var appTheme: AppTheme = .dark
     @State private var selectedTab = 0
@@ -15,6 +16,7 @@ struct RootView: View {
     @State private var showingScience = false
     @State private var showingCheckIn = false
     @State private var showingPet = false
+    @State private var showingScenes = false
     @State private var setupScreen: SetupScreen?
 
     private var activeColorScheme: ColorScheme {
@@ -34,10 +36,8 @@ struct RootView: View {
                     Group {
                         switch selectedTab {
                         case 1:
-                            ScenesFlowView(onPlay: { track, queue in
-                                player.selectTrack(track, in: queue)
-                                showingPlayer = true
-                            })
+                            PetSpaceView(onOpenScenes: { showingScenes = true })
+                                .environmentObject(petStore)
                         case 2:
                             RhythmView(
                                 onPlay: { track, queue in
@@ -54,7 +54,7 @@ struct RootView: View {
                                 mood: $mood,
                                 notice: $homeNotice,
                                 onOpenPlayer: { showingPlayer = true },
-                                onGoScenes: { selectedTab = 1 },
+                                onGoScenes: { showingScenes = true },
                                 onOpenSettings: { showingSettings = true }
                             )
                         }
@@ -87,6 +87,14 @@ struct RootView: View {
                 showingPlayer = true
             }
             .environmentObject(player)
+            .preferredColorScheme(activeColorScheme)
+        }
+        .sheet(isPresented: $showingScenes) {
+            ScenesFlowView(onPlay: { track, queue in
+                player.selectTrack(track, in: queue)
+                showingScenes = false
+                showingPlayer = true
+            })
             .preferredColorScheme(activeColorScheme)
         }
         .sheet(isPresented: $showingSettings) {

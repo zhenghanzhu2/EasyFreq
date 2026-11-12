@@ -6,7 +6,8 @@ import SwiftUI
 
 // MARK: 成长阶段
 
-enum PetStage: Int, Codable, CaseIterable {
+enum PetStage: Int, Codable, CaseIterable, Identifiable {
+    var id: Int { rawValue }
     case infant = 0   // 奶猫
     case kitten = 1   // 幼猫
     case teen = 2     // 青年猫
@@ -55,7 +56,7 @@ enum PetItem: String, Codable, CaseIterable, Identifiable {
     /// 占位图标（素材到位后换成道具图）
     var icon: String {
         switch self {
-        case .catFood: return "bowl.fill"
+        case .catFood: return "cup.and.saucer.fill"
         case .snack: return "birthday.cake.fill"
         case .toy: return "wand.and.stars"
         case .cleaning: return "sparkles"
