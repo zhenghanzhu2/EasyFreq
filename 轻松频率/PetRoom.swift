@@ -43,7 +43,7 @@ final class CatBrain: ObservableObject {
     private var actionTimer: Timer?
 
     /// 演示用短间隔；正式版 20–60s（对标 QQ宠物）
-    var idleRange: ClosedRange<Double> = 6...14
+    var idleRange: ClosedRange<Double> = 14...30
 
     init(store: PetStore) {
         self.store = store
@@ -249,7 +249,7 @@ struct PetRoomView: View {
                     .scaledToFit()
                     .frame(width: catSize)
                     .id(catImage) // 换姿势时干净切换
-                    .scaleEffect(x: brain.facingRight ? -1 : 1, y: 1)
+                    .scaleEffect(x: brain.facingRight ? 1 : -1, y: 1)
                     .animation(.easeInOut(duration: 0.12), value: brain.stepPhase)
                     .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
                     .position(
