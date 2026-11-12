@@ -2,11 +2,17 @@ import SwiftUI
 
 // MARK: - 新版养成首页组件（参考：猫咪场景大图 + 底部信息卡）
 
-/// 从 Bundle 加载图片资源（与 AmbientVisuals 同一套路，file-ref 资源）
+/// 从 Bundle 加载图片资源（带内存缓存：避免逐帧动画时反复读盘造成卡顿）
+private let artworkCache = NSCache<NSString, UIImage>()
+
 func bundleArtwork(_ name: String) -> Image {
+    if let cached = artworkCache.object(forKey: name as NSString) {
+        return Image(uiImage: cached)
+    }
     for ext in ["png", "jpg"] {
         if let url = Bundle.main.url(forResource: name, withExtension: ext),
            let ui = UIImage(contentsOfFile: url.path) {
+            artworkCache.setObject(ui, forKey: name as NSString)
             return Image(uiImage: ui)
         }
     }

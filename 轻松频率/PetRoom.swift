@@ -200,15 +200,16 @@ final class CatBrain: ObservableObject {
     }
 
     private func startSteps(to target: CGPoint, then next: CatAction) {
-        // 步伐：0.05s 一步，速度约 0.09 单位/秒（演示节奏稍快）
+        // 60Hz 位置刷新保证丝滑；步态帧每 0.2s 推进（12 tick）
+        let tick = 1.0 / 60.0
         let dist = max(hypot(target.x - pos.x, target.y - pos.y), 0.001)
-        let steps = max(10, Int(dist / 0.09 / 0.05))
+        let steps = max(24, Int(dist / 0.09 / tick))
         let from = pos
         var i = 0
-        walkTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
+        walkTimer = Timer.scheduledTimer(withTimeInterval: tick, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             i += 1
-            if i % 4 == 0 {
+            if i % 12 == 0 {
                 self.walkFrame = (self.walkFrame + 1) % 4 // 步态周期：每 0.2s 推进一帧
                 // 走路中随机眨眼（罗小黑 f_022 式闭眼帧，约每 7 步一次）
                 if self.walkFrame == 1 && Double.random(in: 0...1) < 0.14 && !self.walkBlink {
