@@ -34,8 +34,8 @@ final class CatBrain: ObservableObject {
     @Published private(set) var facingRight = true
     @Published private(set) var action: CatAction = .idle
     @Published private(set) var bubble: String?
-    /// 走步相位（0/1 两帧交替）
-    @Published private(set) var stepPhase = false
+    /// 走步帧序号（0..3 四帧循环：迈A→收→迈B→收）
+    @Published private(set) var walkFrame = 0
 
     private let store: PetStore
     private var idleWork: DispatchWorkItem?
@@ -135,7 +135,7 @@ final class CatBrain: ObservableObject {
         walkTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             i += 1
-            if i % 3 == 0 { self.stepPhase.toggle() } // 步伐节奏：每 0.15s 换步
+            if i % 4 == 0 { self.walkFrame = (self.walkFrame + 1) % 4 } // 步态周期：每 0.2s 推进一帧
             var p = min(1, CGFloat(i) / CGFloat(steps))
             p = p < 0.5 ? 2 * p * p : 1 - pow(-2 * p + 2, 2) / 2 // easeInOut
             self.pos = CGPoint(
@@ -198,14 +198,16 @@ struct PetRoomView: View {
     private let catSize: CGFloat = 150
 
     /// 动作 → 占位姿势图（正式素材到位后同名替换）
-    /// 走路用两帧交替（左/右迈步），接近真实步态
+    /// 走路四帧步态循环（对角迈步→收腿），对标真实猫步态
+    private let walkFrames = ["KittenWalk", "KittenPass", "KittenWalk2", "KittenPass"]
+
     private var catImage: String {
         switch brain.action {
         case .sleep: return "KittenSleep"
         case .play: return "KittenPlay"
         case .scratch: return "KittenScratch"
         case .eat: return "KittenEat"
-        case .walk: return brain.stepPhase ? "KittenWalk2" : "KittenWalk"
+        case .walk: return walkFrames[brain.walkFrame % walkFrames.count]
         default: return "KittenHero"
         }
     }
@@ -250,7 +252,9 @@ struct PetRoomView: View {
                     .frame(width: catSize)
                     .id(catImage) // 换姿势时干净切换
                     .scaleEffect(x: brain.facingRight ? 1 : -1, y: 1)
-                    .animation(.easeInOut(duration: 0.12), value: brain.stepPhase)
+                    .rotationEffect(.degrees(brain.action == .walk ? (brain.walkFrame % 2 == 0 ? 2.0 : -2.0) : 0))
+                    .offset(y: brain.action == .walk && brain.walkFrame % 2 == 1 ? -2.5 : 0)
+                    .animation(.easeInOut(duration: 0.18), value: brain.walkFrame)
                     .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
                     .position(
                         x: brain.pos.x * geo.size.width,

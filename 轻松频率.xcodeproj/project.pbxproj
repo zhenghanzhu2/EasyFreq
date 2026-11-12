@@ -44,6 +44,7 @@
 		A1000000000000000000000U /* Artwork/KittenEat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000U /* Artwork/KittenEat.png */; };
 		A1000000000000000000000W /* Artwork/KittenWalk.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000W /* Artwork/KittenWalk.png */; };
 		A1000000000000000000000X /* Artwork/KittenWalk2.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000X /* Artwork/KittenWalk2.png */; };
+		A1000000000000000000000Y /* Artwork/KittenPass.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000Y /* Artwork/KittenPass.png */; };
 		A1000000000000000000000C /* Artwork/art-focus.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* Artwork/art-focus.png */; };
 		A1000000000000000000000D /* Artwork/art-cat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* Artwork/art-cat.png */; };
 		A1000000000000000000000E /* Artwork/art-rain.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* Artwork/art-rain.png */; };
@@ -89,6 +90,7 @@
 		B1000000000000000000000U /* Artwork/KittenEat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenEat.png"; sourceTree = "<group>"; };
 		B1000000000000000000000W /* Artwork/KittenWalk.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenWalk.png"; sourceTree = "<group>"; };
 		B1000000000000000000000X /* Artwork/KittenWalk2.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenWalk2.png"; sourceTree = "<group>"; };
+		B1000000000000000000000Y /* Artwork/KittenPass.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenPass.png"; sourceTree = "<group>"; };
 		B1000000000000000000000E /* Artwork/art-focus.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-focus.png"; sourceTree = "<group>"; };
 		B1000000000000000000000F /* Artwork/art-cat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-cat.png"; sourceTree = "<group>"; };
 		B10000000000000000000010 /* Artwork/art-rain.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-rain.png"; sourceTree = "<group>"; };
@@ -153,6 +155,7 @@
 				B1000000000000000000000U /* Artwork/KittenEat.png */,
 				B1000000000000000000000W /* Artwork/KittenWalk.png */,
 				B1000000000000000000000X /* Artwork/KittenWalk2.png */,
+				B1000000000000000000000Y /* Artwork/KittenPass.png */,
 				B1000000000000000000000E /* Artwork/art-focus.png */,
 				B1000000000000000000000F /* Artwork/art-cat.png */,
 				B10000000000000000000010 /* Artwork/art-rain.png */,
@@ -244,6 +247,7 @@
 				A1000000000000000000000U /* Artwork/KittenEat.png in Resources */,
 				A1000000000000000000000W /* Artwork/KittenWalk.png in Resources */,
 				A1000000000000000000000X /* Artwork/KittenWalk2.png in Resources */,
+				A1000000000000000000000Y /* Artwork/KittenPass.png in Resources */,
 				A1000000000000000000000C /* Artwork/art-focus.png in Resources */,
 				A1000000000000000000000D /* Artwork/art-cat.png in Resources */,
 				A1000000000000000000000E /* Artwork/art-rain.png in Resources */,
