@@ -34,8 +34,19 @@ final class CatBrain: ObservableObject {
     @Published private(set) var facingRight = true
     @Published private(set) var action: CatAction = .idle
     @Published private(set) var bubble: String?
-    /// 走步帧序号（0..3 四帧循环：迈A→收→迈B→收）
+    /// 走步帧序号（0..3 四帧循环：迈A→收(尾L)→迈B→收(尾R)）
     @Published private(set) var walkFrame = 0
+    /// 走路中眨眼（随机一拍闭眼帧）
+    @Published private(set) var walkBlink = false
+    /// 待机表情变体（正常/眨眼/转耳/得意/低落）
+    @Published private(set) var face: CatFace = .normal
+
+    enum CatFace: String {
+        case normal, blink, ear, smug, sad
+    }
+
+    private var blinkTimer: Timer?
+    private var earTimer: Timer?
 
     private let store: PetStore
     private var idleWork: DispatchWorkItem?
@@ -51,6 +62,45 @@ final class CatBrain: ObservableObject {
 
     func start() {
         walkTo(RoomAnchors.floorMid, then: .idle)
+        scheduleBlink()
+        scheduleEar()
+    }
+
+    // MARK: 眨眼与转耳（罗小黑式神态小动作）
+
+    private func scheduleBlink() {
+        blinkTimer?.invalidate()
+        blinkTimer = Timer.scheduledTimer(withTimeInterval: .random(in: 2.4...5.5), repeats: false) { [weak self] _ in
+            guard let self else { return }
+            defer { self.scheduleBlink() }
+            guard self.action == .idle, self.face == .normal, self.store.profile.mood >= 45 else { return }
+            self.face = .blink
+            if Double.random(in: 0...1) < 0.2 {
+                // 20% 连眨两下
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) {
+                    self.face = .normal
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.14) {
+                        self.face = .blink
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 0.12) { self.face = .normal }
+                    }
+                }
+            } else {
+                DispatchQueue.main.asyncAfter(deadline: .now() + 0.13) { self.face = .normal }
+            }
+        }
+    }
+
+    private func scheduleEar() {
+        earTimer?.invalidate()
+        earTimer = Timer.scheduledTimer(withTimeInterval: .random(in: 5...11), repeats: false) { [weak self] _ in
+            guard let self else { return }
+            defer { self.scheduleEar() }
+            guard self.action == .idle, self.face == .normal, self.store.profile.mood >= 45 else { return }
+            self.face = .ear
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.2) {
+                if self.face == .ear { self.face = .normal }
+            }
+        }
     }
 
     // MARK: 空闲调度
@@ -135,7 +185,14 @@ final class CatBrain: ObservableObject {
         walkTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             i += 1
-            if i % 4 == 0 { self.walkFrame = (self.walkFrame + 1) % 4 } // 步态周期：每 0.2s 推进一帧
+            if i % 4 == 0 {
+                self.walkFrame = (self.walkFrame + 1) % 4 // 步态周期：每 0.2s 推进一帧
+                // 走路中随机眨眼（罗小黑 f_022 式闭眼帧，约每 7 步一次）
+                if self.walkFrame == 1 && Double.random(in: 0...1) < 0.14 && !self.walkBlink {
+                    self.walkBlink = true
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { self.walkBlink = false }
+                }
+            }
             var p = min(1, CGFloat(i) / CGFloat(steps))
             p = p < 0.5 ? 2 * p * p : 1 - pow(-2 * p + 2, 2) / 2 // easeInOut
             self.pos = CGPoint(
@@ -192,14 +249,34 @@ final class CatBrain: ObservableObject {
 
 /// 全屏家庭场景 + 自由活动的猫
 struct PetRoomView: View {
+    @ObservedObject private var store: PetStore
     @StateObject private var brain: CatBrain
+
+    init(store: PetStore) {
+        _store = ObservedObject(wrappedValue: store)
+        _brain = StateObject(wrappedValue: CatBrain(store: store))
+    }
 
     /// 猫的显示尺寸（走位时 smaller 更像在空间内活动）
     private let catSize: CGFloat = 150
 
     /// 动作 → 占位姿势图（正式素材到位后同名替换）
-    /// 走路四帧步态循环（对角迈步→收腿），对标真实猫步态
-    private let walkFrames = ["KittenWalk", "KittenPass", "KittenWalk2", "KittenPass"]
+    /// 走路四帧步态循环（对角迈步→收腿摆尾），对标罗小黑步态
+    private let walkFrames = ["KittenWalk", "KittenPass", "KittenWalk2", "KittenPass2"]
+
+    /// 待机表情：眨眼/转耳 优先，其次按心情映射（得意/低落）
+    private var idleImage: String {
+        switch brain.face {
+        case .blink: return "KittenHeroBlink"
+        case .ear: return "KittenHeroEar"
+        case .smug: return "KittenHeroSmug"
+        case .sad: return "KittenHeroSad"
+        default:
+            if store.profile.mood >= 85 { return "KittenHeroSmug" }
+            if store.profile.mood < 45 { return "KittenHeroSad" }
+            return "KittenHero"
+        }
+    }
 
     private var catImage: String {
         switch brain.action {
@@ -207,8 +284,10 @@ struct PetRoomView: View {
         case .play: return "KittenPlay"
         case .scratch: return "KittenScratch"
         case .eat: return "KittenEat"
-        case .walk: return walkFrames[brain.walkFrame % walkFrames.count]
-        default: return "KittenHero"
+        case .walk:
+            if brain.walkBlink { return "KittenWalkBlink" }
+            return walkFrames[brain.walkFrame % walkFrames.count]
+        default: return idleImage
         }
     }
 
@@ -220,10 +299,6 @@ struct PetRoomView: View {
         case .scratch, .walk: return 0.30
         default: return 0.32
         }
-    }
-
-    init(store: PetStore) {
-        _brain = StateObject(wrappedValue: CatBrain(store: store))
     }
 
     var body: some View {
