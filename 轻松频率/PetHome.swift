@@ -410,6 +410,9 @@ struct HomeBottomCard: View {
                 .padding(.bottom, 78)
         }
         .padding(.horizontal, 20)
-        .background(Palette.surface.opacity(0.92))
+        .background(
+            Palette.surface.opacity(0.92),
+            in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
+        )
     }
 }

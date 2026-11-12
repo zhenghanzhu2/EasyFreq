@@ -407,9 +407,9 @@ struct HomeView: View {
                     Spacer()
                 }
                 .frame(maxWidth: .infinity)
-            }
-            // 底部信息卡（底部对齐，高度随内容自适应）
-            .overlay(alignment: .bottom) {
+
+                // 底部信息卡（ZStack 子视图底部对齐，底衬一路铺到屏幕底）
+                VStack(spacing: 0) {
                     HomeBottomCard(
                         notice: $notice,
                         sceneTrack: sceneTrack,
@@ -418,17 +418,20 @@ struct HomeView: View {
                         onOpenPlayer: onOpenPlayer
                     )
                     .fixedSize(horizontal: false, vertical: true)
-                    .frame(maxWidth: .infinity)
-                    .ignoresSafeArea(edges: .bottom)
-                    .clipShape(UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
-                    .overlay(alignment: .top) {
-                        Capsule()
-                            .fill(Palette.text.opacity(0.18))
-                            .frame(width: 40, height: 4)
-                            .padding(.top, 8)
-                    }
-                    .shadow(color: .black.opacity(0.22), radius: 24, y: -6)
+                    Rectangle()
+                        .fill(Palette.surface.opacity(0.92))
+                        .frame(height: 160)
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+                .ignoresSafeArea(edges: .bottom)
+                .overlay(alignment: .top) {
+                    Capsule()
+                        .fill(Palette.text.opacity(0.18))
+                        .frame(width: 40, height: 4)
+                        .padding(.top, 8)
+                }
+                .shadow(color: .black.opacity(0.22), radius: 24, y: -6)
+            }
             .frame(width: geo.size.width, height: geo.size.height)
         }
         .onAppear {
