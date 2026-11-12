@@ -1,0 +1,260 @@
+import SwiftUI
+
+// MARK: - 家庭场景 + 自主猫行为引擎（对标 QQ宠物 Machine + Idle 调度）
+// 素材为占位图：锚点坐标按生成图布局标定，换正式场景图后只需微调 RoomAnchors。
+
+/// 房间锚点（单位坐标，x/y ∈ 0...1，相对于全屏场景图）
+enum RoomAnchors {
+    /// 地面活动区中心
+    static let floorMid = CGPoint(x: 0.50, y: 0.66)
+    /// 猫爬架前
+    static let catTree = CGPoint(x: 0.26, y: 0.52)
+    /// 猫屋门口
+    static let catHouse = CGPoint(x: 0.86, y: 0.54)
+    /// 猫爪板前
+    static let scratch = CGPoint(x: 0.30, y: 0.76)
+    /// 玩具
+    static let toy = CGPoint(x: 0.52, y: 0.74)
+    /// 猫砂盆
+    static let litter = CGPoint(x: 0.72, y: 0.46)
+    /// 食盆
+    static let bowl = CGPoint(x: 0.44, y: 0.60)
+    /// 地面随机点的活动范围
+    static let floorRect = CGRect(x: 0.24, y: 0.48, width: 0.52, height: 0.32)
+}
+
+/// 猫的动作（v1 占位素材全部用坐姿态，靠气泡+移动区分行为）
+enum CatAction: String {
+    case idle, walk, sleep, scratch, play, litter, eat
+}
+
+/// 行为引擎：空闲调度 + 需求权重决策 + 走位 + 动作执行
+final class CatBrain: ObservableObject {
+    @Published private(set) var pos = CGPoint(x: 0.5, y: 1.05) // 从屏幕外走进来
+    @Published private(set) var facingRight = true
+    @Published private(set) var action: CatAction = .idle
+    @Published private(set) var bubble: String?
+
+    private let store: PetStore
+    private var idleWork: DispatchWorkItem?
+    private var walkTimer: Timer?
+    private var actionTimer: Timer?
+
+    /// 演示用短间隔；正式版 20–60s（对标 QQ宠物）
+    var idleRange: ClosedRange<Double> = 6...14
+
+    init(store: PetStore) {
+        self.store = store
+    }
+
+    func start() {
+        walkTo(RoomAnchors.floorMid, then: .idle)
+    }
+
+    // MARK: 空闲调度
+
+    private func scheduleIdle() {
+        idleWork?.cancel()
+        let w = DispatchWorkItem { [weak self] in self?.decide() }
+        idleWork = w
+        DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: idleRange), execute: w)
+    }
+
+    /// 需求权重决策：饿了吃、该上厕所上厕所、心情好玩、其余随机逛
+    private func decide() {
+        guard action == .idle else { scheduleIdle(); return }
+        let p = store.profile
+        let r = Double.random(in: 0..<1)
+
+        if p.satiety < 35 {
+            walkTo(RoomAnchors.bowl, then: .eat)
+        } else if p.cleanliness > 55 && r < 0.28 {
+            walkTo(RoomAnchors.litter, then: .litter)
+        } else if p.mood > 70 && r < 0.55 {
+            walkTo(RoomAnchors.toy, then: .play)
+        } else if r < 0.35 {
+            walkTo(RoomAnchors.scratch, then: .scratch)
+        } else if r < 0.55 {
+            walkTo(RoomAnchors.catHouse, then: .sleep)
+        } else if r < 0.75 {
+            walkTo(RoomAnchors.catTree, then: .idle)
+        } else {
+            walkTo(randomFloorPoint(), then: .idle)
+        }
+    }
+
+    private func randomFloorPoint() -> CGPoint {
+        let r = RoomAnchors.floorRect
+        return CGPoint(
+            x: CGFloat.random(in: r.minX...r.maxX),
+            y: CGFloat.random(in: r.minY...r.maxY)
+        )
+    }
+
+    // MARK: 触摸响应
+
+    /// 点猫：停下蹭你；点地面：走过来找你
+    func userTapped(at point: CGPoint, onCat: Bool) {
+        if onCat {
+            interrupt()
+            action = .idle
+            facingRight = !facingRight // 面向你
+            store.pat()
+            showBubble("♥", for: 1.4)
+            scheduleIdle()
+        } else {
+            // 只允许点地面范围，防止猫走进家具深处
+            let r = RoomAnchors.floorRect.insetBy(dx: -0.08, dy: -0.06)
+            let target = CGPoint(
+                x: min(max(point.x, r.minX), r.maxX),
+                y: min(max(point.y, r.minY), r.maxY)
+            )
+            walkTo(target, then: .idle)
+        }
+    }
+
+    // MARK: 移动与动作
+
+    private func interrupt() {
+        walkTimer?.invalidate()
+        actionTimer?.invalidate()
+        bubble = nil
+    }
+
+    private func walkTo(_ target: CGPoint, then next: CatAction) {
+        interrupt()
+        action = .walk
+        facingRight = target.x > pos.x
+        // 步伐：0.05s 一步，速度约 0.09 单位/秒（演示节奏稍快）
+        let dist = max(hypot(target.x - pos.x, target.y - pos.y), 0.001)
+        let steps = max(10, Int(dist / 0.09 / 0.05))
+        let from = pos
+        var i = 0
+        walkTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
+            guard let self else { t.invalidate(); return }
+            i += 1
+            var p = min(1, CGFloat(i) / CGFloat(steps))
+            p = p < 0.5 ? 2 * p * p : 1 - pow(-2 * p + 2, 2) / 2 // easeInOut
+            self.pos = CGPoint(
+                x: from.x + (target.x - from.x) * p,
+                y: from.y + (target.y - from.y) * p
+            )
+            if i >= steps {
+                t.invalidate()
+                self.startAction(next)
+            }
+        }
+    }
+
+    private func startAction(_ a: CatAction) {
+        action = a
+        switch a {
+        case .sleep:
+            showBubble("Zzz…", for: .random(in: 18...30))
+        case .play:
+            store.playAlone()
+            showBubble("♪", for: .random(in: 10...16))
+        case .scratch:
+            showBubble(nil, for: .random(in: 8...14))
+        case .litter:
+            store.useLitter()
+            showBubble("……", for: 5)
+        case .eat:
+            if store.useItem(.catFood) {
+                showBubble("好吃!", for: 4)
+            } else {
+                showBubble("饿了…", for: 4)
+            }
+        default:
+            scheduleIdle()
+        }
+    }
+
+    private func showBubble(_ text: String?, for duration: TimeInterval) {
+        bubble = text
+        actionTimer?.invalidate()
+        guard text != nil, duration > 0 else { return }
+        actionTimer = Timer.scheduledTimer(withTimeInterval: duration, repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.bubble = nil
+            if self.action != .walk {
+                self.action = .idle
+                self.scheduleIdle()
+            }
+        }
+    }
+}
+
+// MARK: - 房间视图
+
+/// 全屏家庭场景 + 自由活动的猫
+struct PetRoomView: View {
+    @StateObject private var brain: CatBrain
+    @State private var bob = false
+
+    /// 猫的显示尺寸（走位时 smaller 更像在空间内活动）
+    private let catSize: CGFloat = 150
+
+    init(store: PetStore) {
+        _brain = StateObject(wrappedValue: CatBrain(store: store))
+    }
+
+    var body: some View {
+        GeometryReader { geo in
+            ZStack(alignment: .topLeading) {
+                // 行为气泡
+                if let bubble = brain.bubble {
+                    Text(bubble)
+                        .font(.bodyFont(13, weight: .medium))
+                        .foregroundStyle(Palette.text)
+                        .padding(.horizontal, 10)
+                        .padding(.vertical, 6)
+                        .background(.white.opacity(0.95), in: Capsule())
+                        .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
+                        .position(
+                            x: brain.pos.x * geo.size.width,
+                            y: brain.pos.y * geo.size.height - catSize * 0.62
+                        )
+                        .transition(.opacity)
+                }
+
+                // 猫（占位素材：坐姿；移动时上下小弹跳模拟步伐）
+                bundleArtwork("KittenHero")
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: catSize)
+                    .scaleEffect(x: brain.facingRight ? -1 : 1, y: 1)
+                    .offset(y: brain.action == .walk ? (bob ? -4 : 0) : 0)
+                    .animation(.easeInOut(duration: 0.14), value: bob)
+                    .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
+                    .position(
+                        x: brain.pos.x * geo.size.width,
+                        y: brain.pos.y * geo.size.height - catSize * 0.32
+                    )
+                    .onTapGesture {
+                        brain.userTapped(at: brain.pos, onCat: true)
+                    }
+            }
+            .frame(width: geo.size.width, height: geo.size.height)
+            .contentShape(Rectangle())
+            .onTapGesture { loc in
+                brain.userTapped(at: CGPoint(x: loc.x / geo.size.width, y: loc.y / geo.size.height), onCat: false)
+            }
+            .onAppear {
+                if brain.pos.y > 1 {
+                    brain.start()
+                }
+            }
+            .onChange(of: brain.action) { a in
+                if a == .walk { startBobbing() }
+            }
+        }
+    }
+
+    private func startBobbing() {
+        Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { t in
+            if brain.action != .walk { t.invalidate(); return }
+            bob.toggle()
+        }
+    }
+}

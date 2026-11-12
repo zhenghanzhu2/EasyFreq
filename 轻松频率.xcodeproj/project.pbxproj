@@ -32,10 +32,12 @@
 		A10000000000000300 /* ContextEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000300 /* ContextEngine.swift */; };
 		A10000000000000400 /* PetSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000400 /* PetSystem.swift */; };
 		A10000000000000500 /* PetHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000500 /* PetHome.swift */; };
+		A10000000000000600 /* PetRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000600 /* PetRoom.swift */; };
 		A1000000000000000000000A /* AmbientVisuals.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* AmbientVisuals.swift */; };
 		A1000000000000000000000B /* Artwork/art-sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* Artwork/art-sleep.png */; };
 		A1000000000000000000000P /* Artwork/KittenHero.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000P /* Artwork/KittenHero.png */; };
 		A1000000000000000000000Q /* Artwork/art-home-scene.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000Q /* Artwork/art-home-scene.jpg */; };
+		A1000000000000000000000R /* Artwork/art-room.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000R /* Artwork/art-room.jpg */; };
 		A1000000000000000000000C /* Artwork/art-focus.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* Artwork/art-focus.png */; };
 		A1000000000000000000000D /* Artwork/art-cat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* Artwork/art-cat.png */; };
 		A1000000000000000000000E /* Artwork/art-rain.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* Artwork/art-rain.png */; };
@@ -69,10 +71,12 @@
 		B10000000000000300 /* ContextEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextEngine.swift; sourceTree = "<group>"; };
 		B10000000000000400 /* PetSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSystem.swift; sourceTree = "<group>"; };
 		B10000000000000500 /* PetHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetHome.swift; sourceTree = "<group>"; };
+		B10000000000000600 /* PetRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetRoom.swift; sourceTree = "<group>"; };
 		B1000000000000000000000C /* AmbientVisuals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientVisuals.swift; sourceTree = "<group>"; };
 		B1000000000000000000000D /* Artwork/art-sleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-sleep.png"; sourceTree = "<group>"; };
 		B1000000000000000000000P /* Artwork/KittenHero.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenHero.png"; sourceTree = "<group>"; };
 		B1000000000000000000000Q /* Artwork/art-home-scene.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "Artwork/art-home-scene.jpg"; sourceTree = "<group>"; };
+		B1000000000000000000000R /* Artwork/art-room.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "Artwork/art-room.jpg"; sourceTree = "<group>"; };
 		B1000000000000000000000E /* Artwork/art-focus.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-focus.png"; sourceTree = "<group>"; };
 		B1000000000000000000000F /* Artwork/art-cat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-cat.png"; sourceTree = "<group>"; };
 		B10000000000000000000010 /* Artwork/art-rain.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-rain.png"; sourceTree = "<group>"; };
@@ -125,10 +129,12 @@
 				B10000000000000300 /* ContextEngine.swift */,
 				B10000000000000400 /* PetSystem.swift */,
 				B10000000000000500 /* PetHome.swift */,
+				B10000000000000600 /* PetRoom.swift */,
 				B1000000000000000000000C /* AmbientVisuals.swift */,
 				B1000000000000000000000D /* Artwork/art-sleep.png */,
 				B1000000000000000000000P /* Artwork/KittenHero.png */,
 				B1000000000000000000000Q /* Artwork/art-home-scene.jpg */,
+				B1000000000000000000000R /* Artwork/art-room.jpg */,
 				B1000000000000000000000E /* Artwork/art-focus.png */,
 				B1000000000000000000000F /* Artwork/art-cat.png */,
 				B10000000000000000000010 /* Artwork/art-rain.png */,
@@ -213,6 +219,7 @@
 				A1000000000000000000000B /* Artwork/art-sleep.png in Resources */,
 				A1000000000000000000000P /* Artwork/KittenHero.png in Resources */,
 				A1000000000000000000000Q /* Artwork/art-home-scene.jpg in Resources */,
+				A1000000000000000000000R /* Artwork/art-room.jpg in Resources */,
 				A1000000000000000000000C /* Artwork/art-focus.png in Resources */,
 				A1000000000000000000000D /* Artwork/art-cat.png in Resources */,
 				A1000000000000000000000E /* Artwork/art-rain.png in Resources */,
@@ -245,6 +252,7 @@
 				A10000000000000300 /* ContextEngine.swift in Sources */,
 				A10000000000000400 /* PetSystem.swift in Sources */,
 				A10000000000000500 /* PetHome.swift in Sources */,
+				A10000000000000600 /* PetRoom.swift in Sources */,
 				A1000000000000000000000A /* AmbientVisuals.swift in Sources */,
 				A1000000000000000000000F /* ScienceLibrary.swift in Sources */,
 				A10000000000000000000010 /* SettingsFeatures.swift in Sources */,

@@ -255,6 +255,21 @@ final class PetStore: ObservableObject {
         save()
     }
 
+    /// 自己玩（家庭场景自主行为）：心情小涨
+    func playAlone() {
+        profile.mood = min(100, profile.mood + 8)
+        profile.satiety = max(0, profile.satiety - 1)
+        lastEvent = "\(profile.name)自己追着玩具玩了一会儿。"
+        save()
+    }
+
+    /// 上厕所（家庭场景自主行为）：清洁度下降
+    func useLitter() {
+        profile.cleanliness = max(0, profile.cleanliness - 25)
+        lastEvent = "\(profile.name)去猫砂盆解决了，记得保持猫砂盆干净。"
+        save()
+    }
+
     /// 打呼噜（长按）：心情微涨
     func purr() {
         profile.mood = min(100, profile.mood + 3)

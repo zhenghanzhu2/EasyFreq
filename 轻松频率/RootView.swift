@@ -333,7 +333,7 @@ struct HomeView: View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 // 全屏猫咪生活场景（整页都是猫咪）
-                bundleArtwork("art-home-scene")
+                bundleArtwork("art-room")
                     .resizable()
                     .scaledToFill()
                     .frame(width: geo.size.width, height: geo.size.height)
@@ -388,15 +388,9 @@ struct HomeView: View {
                         .padding(.trailing, 22)
                 }
 
-                // 大猫（全页主体，绝对定位在页面上半部）
-                ZStack(alignment: .trailing) {
-                    PetCatView()
-                        .frame(width: 360, height: 360)
-                    PetMoodBadge()
-                        .padding(.bottom, 56)
-                        .padding(.trailing, -20)
-                }
-                .position(x: geo.size.width / 2, y: geo.size.height * 0.42)
+                // 自主活动的猫（家庭场景 + 行为引擎）
+                PetRoomView(store: petStore)
+                    .frame(width: geo.size.width, height: geo.size.height)
             }
             // 底部功能抽屉：默认半隐藏，上拉展开（放 overlay 里，不撑大页面布局）
             .overlay(alignment: .top) {
