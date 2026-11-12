@@ -40,7 +40,7 @@ enum HomeGreeting {
 
 // MARK: 可互动猫咪
 
-/// 点猫头 = 摸摸头；点猫身 = 逗猫棒；长按 = 打呼噜
+/// 整个生活场景均可点击，随机触发摸头、玩耍或呼噜反馈。
 struct PetCatView: View {
     @EnvironmentObject private var store: PetStore
 
@@ -59,6 +59,7 @@ struct PetCatView: View {
     @State private var jumpY: CGFloat = 0
     @State private var tilt: Double = 0
     @State private var breathe: CGFloat = 1
+    @State private var lastInteraction = Date.distantPast
     @State private var lastPat = Date.distantPast
     @State private var lastWand = Date.distantPast
 
@@ -95,37 +96,19 @@ struct PetCatView: View {
                         .shadow(color: .black.opacity(0.2), radius: 4, y: 2)
                 }
 
-                // 呼噜气泡
-                if purring {
-                    VStack {
-                        HStack(spacing: 4) {
-                            Image(systemName: "zzz")
-                            Text("呼噜呼噜…")
-                                .font(.bodyFont(12, weight: .medium))
-                        }
-                        .foregroundStyle(Palette.text)
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 7)
-                        .background(Palette.surface.opacity(0.92), in: Capsule())
-                        .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
-                        Spacer()
-                    }
-                    .padding(.top, 6)
-                    .transition(.opacity)
-                }
+
             }
             .frame(width: geo.size.width, height: geo.size.height)
             .contentShape(Rectangle())
             .gesture(
                 DragGesture(minimumDistance: 0)
                     .onEnded { v in
-                        let press = Date().timeIntervalSince(v.time)
-                        if press > 0.55 {
-                            doPurr()
-                        } else if v.location.y < geo.size.height * 0.48 {
-                            doPat(in: geo.size)
-                        } else {
-                            doWand(at: v.location, in: geo.size)
+                        guard Date().timeIntervalSince(lastInteraction) > 1.8 else { return }
+                        lastInteraction = Date()
+                        switch Int.random(in: 0..<3) {
+                        case 0: doPat(in: geo.size)
+                        case 1: doWand(at: v.location, in: geo.size)
+                        default: doPurr()
                         }
                     }
             )
@@ -140,7 +123,7 @@ struct PetCatView: View {
     // MARK: 互动动作
 
     private func doPat(in size: CGSize) {
-        guard Date().timeIntervalSince(lastPat) > 2 else { return }
+        guard !purring else { return }
         lastPat = Date()
         store.pat()
         UIImpactFeedbackGenerator(style: .light).impactOccurred()
@@ -167,7 +150,7 @@ struct PetCatView: View {
     }
 
     private func doWand(at point: CGPoint, in size: CGSize) {
-        guard Date().timeIntervalSince(lastWand) > 5 else { return }
+        guard wandPoint == nil else { return }
         lastWand = Date()
         store.playWithWand()
         UIImpactFeedbackGenerator(style: .medium).impactOccurred()
@@ -407,7 +390,7 @@ struct HomeBottomCard: View {
                     store.useItem(.catFood)
                 }
                 // 底部导航悬浮在卡片上，留出它的位置
-                .padding(.bottom, 78)
+                .padding(.bottom, 90)
         }
         .padding(.horizontal, 20)
         .background(

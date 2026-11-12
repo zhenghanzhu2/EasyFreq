@@ -318,6 +318,8 @@ struct HomeView: View {
     let onOpenSettings: () -> Void
 
     @State private var showWeatherDetail = false
+    @State private var sheetExpanded = false
+    @State private var dragOffset: CGFloat = 0
 
     /// 当前时段心情对应的场景（该板块第一首）
     private var sceneTrack: SoundTrack {
@@ -330,27 +332,20 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                Palette.background.ignoresSafeArea()
-
-                // 猫咪生活场景大图（占位素材：art-home-scene，设计稿到位后替换）
+                // 全屏猫咪生活场景（整页都是猫咪）
                 bundleArtwork("art-home-scene")
                     .resizable()
                     .scaledToFill()
-                    .frame(width: geo.size.width, height: geo.size.height * 0.58)
+                    .frame(width: geo.size.width, height: geo.size.height)
                     .clipped()
-                    .overlay(alignment: .bottom) {
-                        LinearGradient(
-                            colors: [Palette.background.opacity(0), Palette.background],
-                            startPoint: .top, endPoint: .bottom
-                        )
-                        .frame(height: 110)
-                    }
+                    .allowsHitTesting(false)
                     .overlay(alignment: .top) {
                         LinearGradient(
-                            colors: [Color.black.opacity(0.32), Color.black.opacity(0)],
+                            colors: [Color.black.opacity(0.35), Color.black.opacity(0)],
                             startPoint: .top, endPoint: .bottom
                         )
-                        .frame(height: 150)
+                        .frame(height: 170)
+                        .allowsHitTesting(false)
                     }
                     .ignoresSafeArea(edges: .top)
 
@@ -376,7 +371,7 @@ struct HomeView: View {
                     VStack(alignment: .leading, spacing: 3) {
                         Text(greeting.0)
                             .font(.bodyFont(12))
-                            .foregroundStyle(Palette.text.opacity(0.7))
+                            .foregroundStyle(Palette.text.opacity(0.75))
                         Text(greeting.1)
                             .font(.display(20))
                             .foregroundStyle(Palette.text)
@@ -393,44 +388,19 @@ struct HomeView: View {
                         .padding(.trailing, 22)
                 }
 
-                // 猫咪 + 心情徽章
-                VStack {
-                    Spacer()
-                        .frame(height: max(0, geo.size.height * 0.58 - 270))
-                    ZStack(alignment: .trailing) {
-                        PetCatView()
-                            .frame(width: 280, height: 280)
-                        PetMoodBadge()
-                            .padding(.bottom, 46)
-                            .padding(.trailing, -16)
-                    }
-                    Spacer()
+                // 大猫（全页主体，绝对定位在页面上半部）
+                ZStack(alignment: .trailing) {
+                    PetCatView()
+                        .frame(width: 360, height: 360)
+                    PetMoodBadge()
+                        .padding(.bottom, 56)
+                        .padding(.trailing, -20)
                 }
-                .frame(maxWidth: .infinity)
-
-                // 底部信息卡（ZStack 子视图底部对齐，底衬一路铺到屏幕底）
-                VStack(spacing: 0) {
-                    HomeBottomCard(
-                        notice: $notice,
-                        sceneTrack: sceneTrack,
-                        onContinue: continueListening,
-                        onGoScenes: onGoScenes,
-                        onOpenPlayer: onOpenPlayer
-                    )
-                    .fixedSize(horizontal: false, vertical: true)
-                    Rectangle()
-                        .fill(Palette.surface.opacity(0.92))
-                        .frame(height: 160)
-                }
-                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
-                .ignoresSafeArea(edges: .bottom)
-                .overlay(alignment: .top) {
-                    Capsule()
-                        .fill(Palette.text.opacity(0.18))
-                        .frame(width: 40, height: 4)
-                        .padding(.top, 8)
-                }
-                .shadow(color: .black.opacity(0.22), radius: 24, y: -6)
+                .position(x: geo.size.width / 2, y: geo.size.height * 0.42)
+            }
+            // 底部功能抽屉：默认半隐藏，上拉展开（放 overlay 里，不撑大页面布局）
+            .overlay(alignment: .top) {
+                bottomSheet(geo: geo)
             }
             .frame(width: geo.size.width, height: geo.size.height)
         }
@@ -444,6 +414,67 @@ struct HomeView: View {
         }
         .sheet(isPresented: $showWeatherDetail) {
             weatherDetailSheet
+        }
+    }
+
+    // MARK: 底部可拉抽屉
+
+    /// 半隐藏时露出的高度（把手 + 今日分钟一行）
+    private let sheetPeek: CGFloat = 112
+
+    private func sheetTop(_ geo: GeometryProxy) -> CGFloat {
+        sheetExpanded ? geo.size.height - 500 : geo.size.height - sheetPeek
+    }
+
+    private func bottomSheet(geo: GeometryProxy) -> some View {
+        VStack(spacing: 0) {
+            // 卡片本体：只显示到安全区底部，超出部分裁掉（半隐藏时挡住按钮等内容）
+            HomeBottomCard(
+                notice: $notice,
+                sceneTrack: sceneTrack,
+                onContinue: continueListening,
+                onGoScenes: onGoScenes,
+                onOpenPlayer: onOpenPlayer
+            )
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(height: geo.size.height - sheetTop(geo), alignment: .top)
+            .clipped()
+            .overlay(alignment: .top) {
+                Capsule()
+                    .fill(Palette.text.opacity(0.2))
+                    .frame(width: 40, height: 4)
+                    .padding(.top, 8)
+                    .allowsHitTesting(false)
+            }
+
+            // 同色底衬：只承担铺色到屏幕物理底部，不再带出卡片内容
+            Rectangle()
+                .fill(Palette.surface.opacity(0.92))
+                .frame(height: 140)
+        }
+        .padding(.top, sheetTop(geo))
+        .offset(y: dragOffset)
+        .ignoresSafeArea(edges: .bottom)
+        .shadow(color: .black.opacity(0.22), radius: 24, y: -6)
+        .gesture(
+            DragGesture()
+                .onChanged { v in dragOffset = v.translation.height }
+                .onEnded { v in
+                    let travel = max(1, (geo.size.height - sheetPeek) - geo.size.height * 0.34)
+                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                        if sheetExpanded {
+                            sheetExpanded = !(v.predictedEndTranslation.height > 140 || v.translation.height > travel * 0.35)
+                        } else {
+                            sheetExpanded = (v.predictedEndTranslation.height < -140 || v.translation.height < -travel * 0.35)
+                        }
+                        dragOffset = 0
+                    }
+                }
+        )
+        .onTapGesture {
+            if !sheetExpanded {
+                withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { sheetExpanded = true }
+            }
         }
     }
 
