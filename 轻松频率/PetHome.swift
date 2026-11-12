@@ -284,8 +284,12 @@ struct HomeBottomCard: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             // 今日陪伴
-            Group {
-                Text("今天陪它听了 ") + Text("\(minutesToday)").font(.display(26)).foregroundStyle(Palette.sage) + Text(" 分钟")
+            HStack(alignment: .lastTextBaseline, spacing: 4) {
+                Text("今天陪它听了")
+                Text("\(minutesToday)")
+                    .font(.bodyFont(22, weight: .bold))
+                    .foregroundColor(Palette.sage)
+                Text("分钟")
             }
             .font(.bodyFont(16, weight: .medium))
             .foregroundStyle(Palette.text)

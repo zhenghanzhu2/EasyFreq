@@ -343,6 +343,13 @@ struct HomeView: View {
                         )
                         .frame(height: 110)
                     }
+                    .overlay(alignment: .top) {
+                        LinearGradient(
+                            colors: [Color.black.opacity(0.32), Color.black.opacity(0)],
+                            startPoint: .top, endPoint: .bottom
+                        )
+                        .frame(height: 150)
+                    }
                     .ignoresSafeArea(edges: .top)
 
                 // 顶部栏：品牌 + 天气 + 设置
