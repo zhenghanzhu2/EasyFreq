@@ -38,6 +38,8 @@ final class CatBrain: ObservableObject {
     @Published private(set) var walkFrame = 0
     /// 走路中眨眼（随机一拍闭眼帧）
     @Published private(set) var walkBlink = false
+    /// 步态相位（木偶腿摆动驱动源，走路时按 60Hz 累积）
+    @Published private(set) var gaitPhase = 0.0
     /// 待机表情变体（正常/眨眼/转耳/得意/低落）
     @Published private(set) var face: CatFace = .normal
 
@@ -117,8 +119,16 @@ final class CatBrain: ObservableObject {
 
     /// 需求权重决策：饿了吃、该上厕所上厕所、心情好玩、其余随机逛。
     /// 方向延续：优先选择当前朝向一侧的目标，避免频繁掉头（真实动物的行为习惯）。
+    /// 调试：连续折返走（验证木偶步态）
+    var debugWalkLoop = false
+
     private func decide() {
         guard action == .idle else { scheduleIdle(); return }
+        if debugWalkLoop {
+            let target = pos.x < 0.5 ? CGPoint(x: 0.78, y: 0.66) : CGPoint(x: 0.25, y: 0.66)
+            walkTo(target, then: .idle)
+            return
+        }
         let p = store.profile
         let r = Double.random(in: 0..<1)
 
@@ -209,6 +219,7 @@ final class CatBrain: ObservableObject {
         walkTimer = Timer.scheduledTimer(withTimeInterval: tick, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             i += 1
+            self.gaitPhase += 2 * .pi / 60 / 0.55 // 步态周期 0.55s
             if i % 12 == 0 {
                 self.walkFrame = (self.walkFrame + 1) % 4 // 步态周期：每 0.2s 推进一帧
                 // 走路中随机眨眼（罗小黑 f_022 式闭眼帧，约每 7 步一次）
@@ -348,10 +359,17 @@ struct PetRoomView: View {
                 }
 
                 // 猫（占位素材：坐姿；移动时上下小弹跳模拟步伐）
-                bundleArtwork(catImage)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(width: catSize)
+                Group {
+                    if brain.action == .walk {
+                        CatPuppetView(facingRight: brain.facingRight, phase: brain.gaitPhase, blink: brain.walkBlink)
+                    } else {
+                        bundleArtwork(catImage)
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: catSize)
+                    }
+                }
+                .frame(width: catSize, height: catSize)
                     .id(catImage) // 换姿势时干净切换
                     /* 不做镜像：左朝向使用专用帧集 */
                     .rotationEffect(.degrees(brain.action == .walk ? (brain.walkFrame % 2 == 0 ? 2.0 : -2.0) : 0))
@@ -377,5 +395,88 @@ struct PetRoomView: View {
                 }
             }
         }
+    }
+}
+
+// MARK: - 木偶猫（分层部件 + 关节程序化动画，替代走路逐帧切换）
+
+/// 木偶部件定义（单位：1024 画布坐标）
+private struct PuppetPart {
+    let name: String
+    let off: CGPoint      // 部件框左上角
+    let size: CGSize      // 部件框尺寸
+    let pivot: CGPoint    // 旋转枢轴（部件局部坐标）
+}
+
+private enum PuppetSet {
+    static let R: [String: PuppetPart] = [
+        "rearFar":  .init(name: "p_rearFar_R",  off: CGPoint(x: 283, y: 610), size: CGSize(width: 149, height: 315), pivot: CGPoint(x: 74, y: 30)),
+        "rearNear": .init(name: "p_rearNear_R", off: CGPoint(x: 128, y: 610), size: CGSize(width: 155, height: 315), pivot: CGPoint(x: 77, y: 30)),
+        "frontFar": .init(name: "p_frontFar_R", off: CGPoint(x: 618, y: 610), size: CGSize(width: 150, height: 315), pivot: CGPoint(x: 75, y: 30)),
+        "frontNear":.init(name: "p_frontNear_R",off: CGPoint(x: 765, y: 610), size: CGSize(width: 153, height: 315), pivot: CGPoint(x: 76, y: 30)),
+        "tail":     .init(name: "p_tail_R",     off: CGPoint(x: 40,  y: 0),   size: CGSize(width: 320, height: 350), pivot: CGPoint(x: 295, y: 285)),
+        "head":     .init(name: "p_head_R",     off: CGPoint(x: 660, y: 55),  size: CGSize(width: 348, height: 305), pivot: CGPoint(x: 35, y: 270)),
+        "headblink":.init(name: "p_headblink_R",off: CGPoint(x: 660, y: 55),  size: CGSize(width: 348, height: 305), pivot: CGPoint(x: 35, y: 270)),
+        "torso":    .init(name: "p_torso_R",    off: .zero,                  size: CGSize(width: 1024, height: 1024), pivot: .zero),
+    ]
+    static let L: [String: PuppetPart] = [
+        "rearFar":  .init(name: "p_rearFar_L",  off: CGPoint(x: 592, y: 610), size: CGSize(width: 149, height: 315), pivot: CGPoint(x: 75, y: 30)),
+        "rearNear": .init(name: "p_rearNear_L", off: CGPoint(x: 741, y: 610), size: CGSize(width: 155, height: 315), pivot: CGPoint(x: 78, y: 30)),
+        "frontFar": .init(name: "p_frontFar_L", off: CGPoint(x: 256, y: 610), size: CGSize(width: 150, height: 315), pivot: CGPoint(x: 75, y: 30)),
+        "frontNear":.init(name: "p_frontNear_L",off: CGPoint(x: 106, y: 610), size: CGSize(width: 153, height: 315), pivot: CGPoint(x: 77, y: 30)),
+        "tail":     .init(name: "p_tail_L",     off: CGPoint(x: 664, y: 0),   size: CGSize(width: 320, height: 350), pivot: CGPoint(x: 25, y: 285)),
+        "head":     .init(name: "p_head_L",     off: CGPoint(x: 16,  y: 55),  size: CGSize(width: 348, height: 305), pivot: CGPoint(x: 313, y: 270)),
+        "headblink":.init(name: "p_headblink_L",off: CGPoint(x: 16,  y: 55),  size: CGSize(width: 348, height: 305), pivot: CGPoint(x: 313, y: 270)),
+        "torso":    .init(name: "p_torso_L",    off: .zero,                  size: CGSize(width: 1024, height: 1024), pivot: .zero),
+    ]
+}
+
+/// 走路木偶：四肢对角摆动 + 身体起伏 + 头水平稳定 + 尾巴正弦摆
+struct CatPuppetView: View {
+    let facingRight: Bool
+    let phase: Double
+    let blink: Bool
+
+    private let swing = 24.0   // 腿摆幅（度）
+    private let size: CGFloat = 1024
+
+    private var parts: [String: PuppetPart] { facingRight ? PuppetSet.R : PuppetSet.L }
+
+    var body: some View {
+        let φ = phase
+        // 对角步态：near前+far后 同相，far前+near后 反相
+        let a = sin(φ) * swing
+        let b = sin(φ + .pi) * swing
+        let bob = -3.0 * (0.5 - 0.5 * cos(2 * φ))       // 身体起伏（每步两次）
+        let pitch = sin(φ) * 1.2                          // 随步前倾
+        let sway = sin(φ + .pi / 2) * 10                  // 尾巴反向摆
+        let headStab = -sin(φ) * 1.2                      // 头反向稳定
+        let headBob = 2.0 * (0.5 - 0.5 * cos(2 * φ + 0.6))
+
+        ZStack(alignment: .topLeading) {
+            // 绘制顺序：远侧腿 → 尾 → 躯干 → 近侧腿 → 头
+            partView("rearFar", angle: b)
+            partView("frontFar", angle: b)
+            partView("tail", angle: sway)
+            partView("torso", angle: 0)
+            partView("rearNear", angle: a)
+            partView("frontNear", angle: a)
+            partView(blink ? "headblink" : "head", angle: headStab, extraY: headBob)
+        }
+        .frame(width: size, height: size)
+        .rotationEffect(.degrees(pitch))
+        .offset(y: bob)
+        .scaleEffect(150 / 1024) // 与全局 catSize 一致
+        .frame(width: 150, height: 150)
+    }
+
+    private func partView(_ key: String, angle: Double, extraY: CGFloat = 0) -> some View {
+        let p = parts[key]!
+        return bundleArtwork(p.name)
+            .resizable()
+            .frame(width: p.size.width, height: p.size.height)
+            .rotationEffect(.degrees(angle), anchor: UnitPoint(x: p.pivot.x / p.size.width, y: p.pivot.y / p.size.height))
+            .offset(x: p.off.x, y: p.off.y + extraY)
+            .frame(width: 1024, height: 1024, alignment: .topLeading)
     }
 }

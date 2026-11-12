@@ -59,6 +59,24 @@
 		A1000000000000000000000b /* Artwork/KittenWalkBlinkL.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000b /* Artwork/KittenWalkBlinkL.png */; };
 		A1000000000000000000000c /* Artwork/KittenWalk2R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000c /* Artwork/KittenWalk2R.png */; };
 		A1000000000000000000000d /* Artwork/KittenPass2R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000d /* Artwork/KittenPass2R.png */; };
+		A1000000000000000000000g /* Artwork/p_rearFar_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000g /* Artwork/p_rearFar_R.png */; };
+		A1000000000000000000000h /* Artwork/p_rearNear_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000h /* Artwork/p_rearNear_R.png */; };
+		A1000000000000000000000i /* Artwork/p_frontFar_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000i /* Artwork/p_frontFar_R.png */; };
+		A1000000000000000000000j /* Artwork/p_frontNear_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000j /* Artwork/p_frontNear_R.png */; };
+		A1000000000000000000000k /* Artwork/p_tail_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000k /* Artwork/p_tail_R.png */; };
+		A1000000000000000000000l /* Artwork/p_head_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000l /* Artwork/p_head_R.png */; };
+		A1000000000000000000000m /* Artwork/p_headblink_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000m /* Artwork/p_headblink_R.png */; };
+		A1000000000000000000000n /* Artwork/p_torso_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000n /* Artwork/p_torso_R.png */; };
+		A1000000000000000000000o /* Artwork/p_rearFar_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000o /* Artwork/p_rearFar_L.png */; };
+		A1000000000000000000000p /* Artwork/p_rearNear_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000p /* Artwork/p_rearNear_L.png */; };
+		A1000000000000000000000q /* Artwork/p_frontFar_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000q /* Artwork/p_frontFar_L.png */; };
+		A1000000000000000000000r /* Artwork/p_frontNear_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000r /* Artwork/p_frontNear_L.png */; };
+		A1000000000000000000000s /* Artwork/p_tail_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000s /* Artwork/p_tail_L.png */; };
+		A1000000000000000000000t /* Artwork/p_head_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000t /* Artwork/p_head_L.png */; };
+		A1000000000000000000000u /* Artwork/p_headblink_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000u /* Artwork/p_headblink_L.png */; };
+		A1000000000000000000000v /* Artwork/p_torso_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000v /* Artwork/p_torso_L.png */; };
+		A1000000000000000000000w /* Artwork/KittenPassBlink.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000w /* Artwork/KittenPassBlink.png */; };
+		A1000000000000000000000x /* Artwork/KittenPassBlinkL.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000x /* Artwork/KittenPassBlinkL.png */; };
 		A1000000000000000000000C /* Artwork/art-focus.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* Artwork/art-focus.png */; };
 		A1000000000000000000000D /* Artwork/art-cat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* Artwork/art-cat.png */; };
 		A1000000000000000000000E /* Artwork/art-rain.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* Artwork/art-rain.png */; };
@@ -119,6 +137,24 @@
 		B1000000000000000000000b /* Artwork/KittenWalkBlinkL.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenWalkBlinkL.png"; sourceTree = "<group>"; };
 		B1000000000000000000000c /* Artwork/KittenWalk2R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenWalk2R.png"; sourceTree = "<group>"; };
 		B1000000000000000000000d /* Artwork/KittenPass2R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenPass2R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000g /* Artwork/p_rearFar_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_rearFar_R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000h /* Artwork/p_rearNear_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_rearNear_R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000i /* Artwork/p_frontFar_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_frontFar_R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000j /* Artwork/p_frontNear_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_frontNear_R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000k /* Artwork/p_tail_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_tail_R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000l /* Artwork/p_head_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_head_R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000m /* Artwork/p_headblink_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_headblink_R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000n /* Artwork/p_torso_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_torso_R.png"; sourceTree = "<group>"; };
+		B1000000000000000000000o /* Artwork/p_rearFar_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_rearFar_L.png"; sourceTree = "<group>"; };
+		B1000000000000000000000p /* Artwork/p_rearNear_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_rearNear_L.png"; sourceTree = "<group>"; };
+		B1000000000000000000000q /* Artwork/p_frontFar_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_frontFar_L.png"; sourceTree = "<group>"; };
+		B1000000000000000000000r /* Artwork/p_frontNear_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_frontNear_L.png"; sourceTree = "<group>"; };
+		B1000000000000000000000s /* Artwork/p_tail_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_tail_L.png"; sourceTree = "<group>"; };
+		B1000000000000000000000t /* Artwork/p_head_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_head_L.png"; sourceTree = "<group>"; };
+		B1000000000000000000000u /* Artwork/p_headblink_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_headblink_L.png"; sourceTree = "<group>"; };
+		B1000000000000000000000v /* Artwork/p_torso_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_torso_L.png"; sourceTree = "<group>"; };
+		B1000000000000000000000w /* Artwork/KittenPassBlink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenPassBlink.png"; sourceTree = "<group>"; };
+		B1000000000000000000000x /* Artwork/KittenPassBlinkL.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenPassBlinkL.png"; sourceTree = "<group>"; };
 		B1000000000000000000000E /* Artwork/art-focus.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-focus.png"; sourceTree = "<group>"; };
 		B1000000000000000000000F /* Artwork/art-cat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-cat.png"; sourceTree = "<group>"; };
 		B10000000000000000000010 /* Artwork/art-rain.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-rain.png"; sourceTree = "<group>"; };
@@ -198,6 +234,24 @@
 				B1000000000000000000000b /* Artwork/KittenWalkBlinkL.png */,
 				B1000000000000000000000c /* Artwork/KittenWalk2R.png */,
 				B1000000000000000000000d /* Artwork/KittenPass2R.png */,
+				B1000000000000000000000g /* Artwork/p_rearFar_R.png */,
+				B1000000000000000000000h /* Artwork/p_rearNear_R.png */,
+				B1000000000000000000000i /* Artwork/p_frontFar_R.png */,
+				B1000000000000000000000j /* Artwork/p_frontNear_R.png */,
+				B1000000000000000000000k /* Artwork/p_tail_R.png */,
+				B1000000000000000000000l /* Artwork/p_head_R.png */,
+				B1000000000000000000000m /* Artwork/p_headblink_R.png */,
+				B1000000000000000000000n /* Artwork/p_torso_R.png */,
+				B1000000000000000000000o /* Artwork/p_rearFar_L.png */,
+				B1000000000000000000000p /* Artwork/p_rearNear_L.png */,
+				B1000000000000000000000q /* Artwork/p_frontFar_L.png */,
+				B1000000000000000000000r /* Artwork/p_frontNear_L.png */,
+				B1000000000000000000000s /* Artwork/p_tail_L.png */,
+				B1000000000000000000000t /* Artwork/p_head_L.png */,
+				B1000000000000000000000u /* Artwork/p_headblink_L.png */,
+				B1000000000000000000000v /* Artwork/p_torso_L.png */,
+				B1000000000000000000000w /* Artwork/KittenPassBlink.png */,
+				B1000000000000000000000x /* Artwork/KittenPassBlinkL.png */,
 				B1000000000000000000000E /* Artwork/art-focus.png */,
 				B1000000000000000000000F /* Artwork/art-cat.png */,
 				B10000000000000000000010 /* Artwork/art-rain.png */,
@@ -303,6 +357,24 @@
 				A1000000000000000000000b /* Artwork/KittenWalkBlinkL.png in Resources */,
 				A1000000000000000000000c /* Artwork/KittenWalk2R.png in Resources */,
 				A1000000000000000000000d /* Artwork/KittenPass2R.png in Resources */,
+				A1000000000000000000000g /* Artwork/p_rearFar_R.png in Resources */,
+				A1000000000000000000000h /* Artwork/p_rearNear_R.png in Resources */,
+				A1000000000000000000000i /* Artwork/p_frontFar_R.png in Resources */,
+				A1000000000000000000000j /* Artwork/p_frontNear_R.png in Resources */,
+				A1000000000000000000000k /* Artwork/p_tail_R.png in Resources */,
+				A1000000000000000000000l /* Artwork/p_head_R.png in Resources */,
+				A1000000000000000000000m /* Artwork/p_headblink_R.png in Resources */,
+				A1000000000000000000000n /* Artwork/p_torso_R.png in Resources */,
+				A1000000000000000000000o /* Artwork/p_rearFar_L.png in Resources */,
+				A1000000000000000000000p /* Artwork/p_rearNear_L.png in Resources */,
+				A1000000000000000000000q /* Artwork/p_frontFar_L.png in Resources */,
+				A1000000000000000000000r /* Artwork/p_frontNear_L.png in Resources */,
+				A1000000000000000000000s /* Artwork/p_tail_L.png in Resources */,
+				A1000000000000000000000t /* Artwork/p_head_L.png in Resources */,
+				A1000000000000000000000u /* Artwork/p_headblink_L.png in Resources */,
+				A1000000000000000000000v /* Artwork/p_torso_L.png in Resources */,
+				A1000000000000000000000w /* Artwork/KittenPassBlink.png in Resources */,
+				A1000000000000000000000x /* Artwork/KittenPassBlinkL.png in Resources */,
 				A1000000000000000000000C /* Artwork/art-focus.png in Resources */,
 				A1000000000000000000000D /* Artwork/art-cat.png in Resources */,
 				A1000000000000000000000E /* Artwork/art-rain.png in Resources */,
