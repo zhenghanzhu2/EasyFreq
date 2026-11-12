@@ -439,6 +439,11 @@ struct HomeView: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(height: geo.size.height - sheetTop(geo), alignment: .top)
             .clipped()
+            // 裁剪框比卡片内容略高时，用同色同圆角背景补齐，避免露出后面的场景图
+            .background(
+                Palette.surface.opacity(0.92),
+                in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
+            )
             .overlay(alignment: .top) {
                 Capsule()
                     .fill(Palette.text.opacity(0.2))
