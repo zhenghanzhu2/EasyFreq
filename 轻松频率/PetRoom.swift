@@ -271,7 +271,9 @@ struct PetRoomView: View {
 
     /// 动作 → 占位姿势图（正式素材到位后同名替换）
     /// 走路四帧步态循环（对角迈步→收腿摆尾），对标罗小黑步态
-    private let walkFrames = ["KittenWalk", "KittenPass", "KittenWalk2", "KittenPass2"]
+    /// 分左/右朝向两套帧，按移动方向选图，不做镜像翻转（避免头尾互掉）
+    private let walkFramesR = ["KittenWalk", "KittenPass", "KittenWalk2R", "KittenPass2R"]
+    private let walkFramesL = ["KittenWalkL", "KittenPassL", "KittenWalk2L", "KittenPass2L"]
 
     /// 待机表情：眨眼/转耳 优先，其次按心情映射（得意/低落）
     private var idleImage: String {
@@ -294,8 +296,9 @@ struct PetRoomView: View {
         case .scratch: return "KittenScratch"
         case .eat: return "KittenEat"
         case .walk:
-            if brain.walkBlink { return "KittenWalkBlink" }
-            return walkFrames[brain.walkFrame % walkFrames.count]
+            let frames = brain.facingRight ? walkFramesR : walkFramesL
+            if brain.walkBlink { return brain.facingRight ? "KittenWalkBlink" : "KittenWalkBlinkL" }
+            return frames[brain.walkFrame % frames.count]
         default: return idleImage
         }
     }
@@ -335,7 +338,7 @@ struct PetRoomView: View {
                     .scaledToFit()
                     .frame(width: catSize)
                     .id(catImage) // 换姿势时干净切换
-                    .scaleEffect(x: brain.facingRight ? 1 : -1, y: 1)
+                    /* 不做镜像：左朝向使用专用帧集 */
                     .rotationEffect(.degrees(brain.action == .walk ? (brain.walkFrame % 2 == 0 ? 2.0 : -2.0) : 0))
                     .offset(y: brain.action == .walk && brain.walkFrame % 2 == 1 ? -2.5 : 0)
                     .animation(.easeInOut(duration: 0.18), value: brain.walkFrame)
