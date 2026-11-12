@@ -112,27 +112,36 @@ final class CatBrain: ObservableObject {
         DispatchQueue.main.asyncAfter(deadline: .now() + .random(in: idleRange), execute: w)
     }
 
-    /// 需求权重决策：饿了吃、该上厕所上厕所、心情好玩、其余随机逛
+    /// 需求权重决策：饿了吃、该上厕所上厕所、心情好玩、其余随机逛。
+    /// 方向延续：优先选择当前朝向一侧的目标，避免频繁掉头（真实动物的行为习惯）。
     private func decide() {
         guard action == .idle else { scheduleIdle(); return }
         let p = store.profile
         let r = Double.random(in: 0..<1)
 
-        if p.satiety < 35 {
-            walkTo(RoomAnchors.bowl, then: .eat)
-        } else if p.cleanliness > 55 && r < 0.28 {
-            walkTo(RoomAnchors.litter, then: .litter)
-        } else if p.mood > 70 && r < 0.55 {
-            walkTo(RoomAnchors.toy, then: .play)
-        } else if r < 0.35 {
-            walkTo(RoomAnchors.scratch, then: .scratch)
-        } else if r < 0.55 {
-            walkTo(RoomAnchors.catHouse, then: .sleep)
-        } else if r < 0.75 {
-            walkTo(RoomAnchors.catTree, then: .idle)
-        } else {
-            walkTo(randomFloorPoint(), then: .idle)
+        // 25% 概率原地待着（坐着观察/发呆），减少无谓走动
+        if r < 0.25 {
+            scheduleIdle()
+            return
         }
+
+        var candidates: [(CGPoint, CatAction)] = []
+        if p.satiety < 35 {
+            candidates.append((RoomAnchors.bowl, .eat))
+        } else {
+            if p.cleanliness > 55 && r < 0.38 { candidates.append((RoomAnchors.litter, .litter)) }
+            if p.mood > 70 && r < 0.70 { candidates.append((RoomAnchors.toy, .play)) }
+            if r < 0.50 { candidates.append((RoomAnchors.scratch, .scratch)) }
+            if r < 0.62 { candidates.append((RoomAnchors.catHouse, .sleep)) }
+            if r < 0.80 { candidates.append((RoomAnchors.catTree, .idle)) }
+            candidates.append((randomFloorPoint(), .idle))
+        }
+
+        // 与当前朝向一致的目标优先（容差 0.08，正前方/后方的点不受限）
+        let ahead = candidates.filter { facingRight ? $0.0.x >= pos.x - 0.08 : $0.0.x <= pos.x + 0.08 }
+        let pool = (!ahead.isEmpty && Double.random(in: 0...1) < 0.75) ? ahead : candidates
+        let pick = pool.randomElement() ?? (RoomAnchors.floorMid, .idle)
+        walkTo(pick.0, then: pick.1)
     }
 
     private func randomFloorPoint() -> CGPoint {
