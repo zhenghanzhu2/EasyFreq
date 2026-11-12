@@ -38,6 +38,11 @@ final class CatBrain: ObservableObject {
     @Published private(set) var walkFrame = 0
     /// 走路中眨眼（随机一拍闭眼帧）
     @Published private(set) var walkBlink = false
+    /// 转身中（身体压缩换向，替代瞬间镜像）
+    @Published private(set) var turning = false
+
+    /// 转身令牌：打断时使未完成的转身回调失效
+    private var turnToken = 0
     /// 待机表情变体（正常/眨眼/转耳/得意/低落）
     @Published private(set) var face: CatFace = .normal
 
@@ -177,6 +182,8 @@ final class CatBrain: ObservableObject {
     // MARK: 移动与动作
 
     private func interrupt() {
+        turnToken += 1
+        turning = false
         walkTimer?.invalidate()
         actionTimer?.invalidate()
         bubble = nil
@@ -184,8 +191,27 @@ final class CatBrain: ObservableObject {
 
     private func walkTo(_ target: CGPoint, then next: CatAction) {
         interrupt()
+        let newFacing = target.x > pos.x
+        if newFacing != facingRight {
+            // 需要掉头：先原地转身（squash 压缩→换向→展开），再走
+            turning = true
+            let token = turnToken
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.11) {
+                guard token == self.turnToken else { return }
+                self.facingRight = newFacing
+            }
+            DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                guard token == self.turnToken else { return }
+                self.turning = false
+                self.beginWalk(to: target, then: next)
+            }
+            return
+        }
+        beginWalk(to: target, then: next)
+    }
+
+    private func beginWalk(to target: CGPoint, then next: CatAction) {
         action = .walk
-        facingRight = target.x > pos.x
         // 步伐：0.05s 一步，速度约 0.09 单位/秒（演示节奏稍快）
         let dist = max(hypot(target.x - pos.x, target.y - pos.y), 0.001)
         let steps = max(10, Int(dist / 0.09 / 0.05))
@@ -335,7 +361,8 @@ struct PetRoomView: View {
                     .scaledToFit()
                     .frame(width: catSize)
                     .id(catImage) // 换姿势时干净切换
-                    .scaleEffect(x: brain.facingRight ? 1 : -1, y: 1)
+                    .scaleEffect(x: brain.turning ? 0.12 : (brain.facingRight ? 1 : -1), y: brain.turning ? 1.04 : 1)
+                    .animation(.easeInOut(duration: 0.12), value: brain.turning)
                     .rotationEffect(.degrees(brain.action == .walk ? (brain.walkFrame % 2 == 0 ? 2.0 : -2.0) : 0))
                     .offset(y: brain.action == .walk && brain.walkFrame % 2 == 1 ? -2.5 : 0)
                     .animation(.easeInOut(duration: 0.18), value: brain.walkFrame)
