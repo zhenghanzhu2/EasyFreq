@@ -48,6 +48,9 @@ final class CatBrain: ObservableObject {
     private var blinkTimer: Timer?
     private var earTimer: Timer?
 
+    /// 打断令牌：打断时使未完成的起步回调失效
+    private var turnToken = 0
+
     private let store: PetStore
     private var idleWork: DispatchWorkItem?
     private var walkTimer: Timer?
@@ -177,6 +180,7 @@ final class CatBrain: ObservableObject {
     // MARK: 移动与动作
 
     private func interrupt() {
+        turnToken += 1
         walkTimer?.invalidate()
         actionTimer?.invalidate()
         bubble = nil
@@ -186,6 +190,16 @@ final class CatBrain: ObservableObject {
         interrupt()
         action = .walk
         facingRight = target.x > pos.x
+        // 先站定半拍（收腿帧=四腿站姿），位置不动，避免坐姿直接滑步
+        walkFrame = 3
+        let token = turnToken
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) { [weak self] in
+            guard let self, token == self.turnToken, self.action == .walk else { return }
+            self.startSteps(to: target, then: next)
+        }
+    }
+
+    private func startSteps(to target: CGPoint, then next: CatAction) {
         // 步伐：0.05s 一步，速度约 0.09 单位/秒（演示节奏稍快）
         let dist = max(hypot(target.x - pos.x, target.y - pos.y), 0.001)
         let steps = max(10, Int(dist / 0.09 / 0.05))
