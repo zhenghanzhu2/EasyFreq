@@ -341,7 +341,7 @@ struct PetRoomView: View {
                     /* 不做镜像：左朝向使用专用帧集 */
                     .rotationEffect(.degrees(brain.action == .walk ? (brain.walkFrame % 2 == 0 ? 2.0 : -2.0) : 0))
                     .offset(y: brain.action == .walk && brain.walkFrame % 2 == 1 ? -2.5 : 0)
-                    .animation(.easeInOut(duration: 0.18), value: brain.walkFrame)
+                // 逐帧动画必须硬切：不加动画修饰器，避免帧间交叉淡化
                     .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
                     .position(
                         x: brain.pos.x * geo.size.width,
