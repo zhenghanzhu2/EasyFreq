@@ -1,0 +1,114 @@
+{
+ "R": {
+  "rearLeg": {
+   "img": "pp_rearLeg_R.png",
+   "x": 140,
+   "y": 682,
+   "w": 300,
+   "h": 247,
+   "px": 150,
+   "py": 24
+  },
+  "frontLeg": {
+   "img": "pp_frontLeg_R.png",
+   "x": 600,
+   "y": 672,
+   "w": 235,
+   "h": 258,
+   "px": 160,
+   "py": 24
+  },
+  "tail": {
+   "img": "pp_tail_R.png",
+   "x": 30,
+   "y": 292,
+   "w": 345,
+   "h": 637,
+   "px": 310,
+   "py": 24
+  },
+  "head": {
+   "img": "pp_head_R.png",
+   "x": 635,
+   "y": 327,
+   "w": 331,
+   "h": 603,
+   "px": 45,
+   "py": 24
+  },
+  "headblink": {
+   "img": "pp_headblink_R.png",
+   "x": 635,
+   "y": 9,
+   "w": 339,
+   "h": 736,
+   "px": 45,
+   "py": 342
+  },
+  "torso": {
+   "img": "pp_torso_R.png",
+   "x": 0,
+   "y": 0,
+   "w": 1024,
+   "h": 1024,
+   "px": 0,
+   "py": 0
+  }
+ },
+ "L": {
+  "rearLeg": {
+   "img": "pp_rearLeg_L.png",
+   "x": 584,
+   "y": 682,
+   "w": 300,
+   "h": 241,
+   "px": 150,
+   "py": 24
+  },
+  "frontLeg": {
+   "img": "pp_frontLeg_L.png",
+   "x": 106,
+   "y": 672,
+   "w": 318,
+   "h": 285,
+   "px": 158,
+   "py": 24
+  },
+  "tail": {
+   "img": "pp_tail_L.png",
+   "x": 649,
+   "y": 292,
+   "w": 292,
+   "h": 631,
+   "px": 310,
+   "py": 24
+  },
+  "head": {
+   "img": "pp_head_L.png",
+   "x": 31,
+   "y": 327,
+   "w": 358,
+   "h": 638,
+   "px": 28,
+   "py": 24
+  },
+  "headblink": {
+   "img": "pp_headblink_L.png",
+   "x": 37,
+   "y": 0,
+   "w": 352,
+   "h": 745,
+   "px": 22,
+   "py": 351
+  },
+  "torso": {
+   "img": "pp_torso_L.png",
+   "x": 0,
+   "y": 0,
+   "w": 1024,
+   "h": 1024,
+   "px": 0,
+   "py": 0
+  }
+ }
+}

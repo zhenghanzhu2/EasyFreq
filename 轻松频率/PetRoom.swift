@@ -398,85 +398,61 @@ struct PetRoomView: View {
     }
 }
 
-// MARK: - 木偶猫（分层部件 + 关节程序化动画，替代走路逐帧切换）
+// MARK: - 木偶猫 v2（沿腹线切割部件，manifest 驱动，无接缝）
 
-/// 木偶部件定义（单位：1024 画布坐标）
-private struct PuppetPart {
-    let name: String
-    let off: CGPoint      // 部件框左上角
-    let size: CGSize      // 部件框尺寸
-    let pivot: CGPoint    // 旋转枢轴（部件局部坐标）
+struct PuppetPartM: Codable {
+    let img: String
+    let x, y, w, h, px, py: Int
 }
 
-private enum PuppetSet {
-    static let R: [String: PuppetPart] = [
-        "rearFar":  .init(name: "p_rearFar_R",  off: CGPoint(x: 283, y: 610), size: CGSize(width: 149, height: 315), pivot: CGPoint(x: 74, y: 30)),
-        "rearNear": .init(name: "p_rearNear_R", off: CGPoint(x: 128, y: 610), size: CGSize(width: 155, height: 315), pivot: CGPoint(x: 77, y: 30)),
-        "frontFar": .init(name: "p_frontFar_R", off: CGPoint(x: 618, y: 610), size: CGSize(width: 150, height: 315), pivot: CGPoint(x: 75, y: 30)),
-        "frontNear":.init(name: "p_frontNear_R",off: CGPoint(x: 765, y: 610), size: CGSize(width: 153, height: 315), pivot: CGPoint(x: 76, y: 30)),
-        "tail":     .init(name: "p_tail_R",     off: CGPoint(x: 40,  y: 0),   size: CGSize(width: 320, height: 350), pivot: CGPoint(x: 295, y: 285)),
-        "head":     .init(name: "p_head_R",     off: CGPoint(x: 660, y: 55),  size: CGSize(width: 348, height: 305), pivot: CGPoint(x: 35, y: 270)),
-        "headblink":.init(name: "p_headblink_R",off: CGPoint(x: 660, y: 55),  size: CGSize(width: 348, height: 305), pivot: CGPoint(x: 35, y: 270)),
-        "torso":    .init(name: "p_torso_R",    off: .zero,                  size: CGSize(width: 1024, height: 1024), pivot: .zero),
-    ]
-    static let L: [String: PuppetPart] = [
-        "rearFar":  .init(name: "p_rearFar_L",  off: CGPoint(x: 592, y: 610), size: CGSize(width: 149, height: 315), pivot: CGPoint(x: 75, y: 30)),
-        "rearNear": .init(name: "p_rearNear_L", off: CGPoint(x: 741, y: 610), size: CGSize(width: 155, height: 315), pivot: CGPoint(x: 78, y: 30)),
-        "frontFar": .init(name: "p_frontFar_L", off: CGPoint(x: 256, y: 610), size: CGSize(width: 150, height: 315), pivot: CGPoint(x: 75, y: 30)),
-        "frontNear":.init(name: "p_frontNear_L",off: CGPoint(x: 106, y: 610), size: CGSize(width: 153, height: 315), pivot: CGPoint(x: 77, y: 30)),
-        "tail":     .init(name: "p_tail_L",     off: CGPoint(x: 664, y: 0),   size: CGSize(width: 320, height: 350), pivot: CGPoint(x: 25, y: 285)),
-        "head":     .init(name: "p_head_L",     off: CGPoint(x: 16,  y: 55),  size: CGSize(width: 348, height: 305), pivot: CGPoint(x: 313, y: 270)),
-        "headblink":.init(name: "p_headblink_L",off: CGPoint(x: 16,  y: 55),  size: CGSize(width: 348, height: 305), pivot: CGPoint(x: 313, y: 270)),
-        "torso":    .init(name: "p_torso_L",    off: .zero,                  size: CGSize(width: 1024, height: 1024), pivot: .zero),
-    ]
+private func loadPuppetManifest() -> [String: [String: PuppetPartM]] {
+    guard let url = Bundle.main.url(forResource: "puppet", withExtension: "json"),
+          let data = try? Data(contentsOf: url),
+          let decoded = try? JSONDecoder().decode([String: [String: PuppetPartM]].self, from: data) else {
+        return [:]
+    }
+    return decoded
 }
 
-/// 走路木偶：四肢对角摆动 + 身体起伏 + 头水平稳定 + 尾巴正弦摆
+/// 走路木偶：前后腿块对角摆动 + 身体起伏 + 头稳定 + 尾巴摆
 struct CatPuppetView: View {
     let facingRight: Bool
     let phase: Double
     let blink: Bool
 
-    private let swing = 24.0   // 腿摆幅（度）
-    private let size: CGFloat = 1024
-
-    private var parts: [String: PuppetPart] { facingRight ? PuppetSet.R : PuppetSet.L }
+    private static let manifest = loadPuppetManifest()
+    private let drawOrder = ["rearLeg", "frontLeg", "tail", "torso", "head"]
 
     var body: some View {
         let φ = phase
-        // 对角步态：near前+far后 同相，far前+near后 反相
-        let a = sin(φ) * swing
-        let b = sin(φ + .pi) * swing
-        let bob = -3.0 * (0.5 - 0.5 * cos(2 * φ))       // 身体起伏（每步两次）
-        let pitch = sin(φ) * 1.2                          // 随步前倾
-        let sway = sin(φ + .pi / 2) * 10                  // 尾巴反向摆
-        let headStab = -sin(φ) * 1.2                      // 头反向稳定
+        let angles: [String: Double] = [
+            "rearLeg": sin(φ) * 20,
+            "frontLeg": sin(φ + .pi) * 20,
+            "tail": sin(φ + .pi / 2) * 9,
+            "head": blink ? 0 : -sin(φ) * 1.5,
+        ]
+        let bob = -3.0 * (0.5 - 0.5 * cos(2 * φ))
+        let pitch = sin(φ) * 1.2
         let headBob = 2.0 * (0.5 - 0.5 * cos(2 * φ + 0.6))
+        let set = CatPuppetView.manifest[facingRight ? "R" : "L"] ?? [:]
 
         ZStack(alignment: .topLeading) {
-            // 绘制顺序：远侧腿 → 尾 → 躯干 → 近侧腿 → 头
-            partView("rearFar", angle: b)
-            partView("frontFar", angle: b)
-            partView("tail", angle: sway)
-            partView("torso", angle: 0)
-            partView("rearNear", angle: a)
-            partView("frontNear", angle: a)
-            partView(blink ? "headblink" : "head", angle: headStab, extraY: headBob)
+            ForEach(drawOrder, id: \.self) { key in
+                if let m = set[key == "head" && blink ? "headblink" : key] {
+                    bundleArtwork(m.img.replacingOccurrences(of: ".png", with: ""))
+                        .resizable()
+                        .frame(width: CGFloat(m.w), height: CGFloat(m.h))
+                        .rotationEffect(.degrees(angles[key] ?? 0),
+                                        anchor: UnitPoint(x: Double(m.px) / Double(m.w), y: Double(m.py) / Double(m.h)))
+                        .offset(x: CGFloat(m.x), y: CGFloat(m.y) + (key == "head" ? headBob : 0))
+                        .frame(width: 1024, height: 1024, alignment: .topLeading)
+                }
+            }
         }
-        .frame(width: size, height: size)
+        .frame(width: 1024, height: 1024)
         .rotationEffect(.degrees(pitch))
         .offset(y: bob)
-        .scaleEffect(150 / 1024) // 与全局 catSize 一致
+        .scaleEffect(150 / 1024)
         .frame(width: 150, height: 150)
-    }
-
-    private func partView(_ key: String, angle: Double, extraY: CGFloat = 0) -> some View {
-        let p = parts[key]!
-        return bundleArtwork(p.name)
-            .resizable()
-            .frame(width: p.size.width, height: p.size.height)
-            .rotationEffect(.degrees(angle), anchor: UnitPoint(x: p.pivot.x / p.size.width, y: p.pivot.y / p.size.height))
-            .offset(x: p.off.x, y: p.off.y + extraY)
-            .frame(width: 1024, height: 1024, alignment: .topLeading)
     }
 }
