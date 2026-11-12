@@ -61,7 +61,8 @@ struct RootView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        Color.clear.frame(height: 172)
+                        // 首页隐藏全局迷你播放条，只需给底部导航留位
+                        Color.clear.frame(height: selectedTab == 0 ? 96 : 172)
                     }
                     VStack(spacing: 0) {
                         // 首页底部卡自带播放行，不再叠全局迷你播放条
@@ -406,7 +407,7 @@ struct HomeView: View {
                 }
                 .frame(maxWidth: .infinity)
             }
-            // 底部信息卡（底部对齐，不挡顶部内容）
+            // 底部信息卡（底部对齐，高度随内容自适应）
             .overlay(alignment: .bottom) {
                     HomeBottomCard(
                         notice: $notice,
@@ -415,7 +416,7 @@ struct HomeView: View {
                         onGoScenes: onGoScenes,
                         onOpenPlayer: onOpenPlayer
                     )
-                    .frame(height: geo.size.height * 0.5)
+                    .fixedSize(horizontal: false, vertical: true)
                     .frame(maxWidth: .infinity)
                     .clipShape(UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26))
                     .overlay(alignment: .top) {

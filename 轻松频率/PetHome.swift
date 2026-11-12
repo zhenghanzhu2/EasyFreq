@@ -388,10 +388,8 @@ struct HomeBottomCard: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: onOpenPlayer)
 
-            // 次要与状态（用弹性空间压到卡片底部）
-            Spacer(minLength: 12)
-
-            HStack(spacing: 18) {
+            // 次要与状态（紧凑排列）
+            HStack(spacing: 14) {
                 Button("换个声音场景") { onGoScenes() }
                     .font(.bodyFont(12))
                     .foregroundStyle(Palette.text.opacity(0.65))
@@ -401,13 +399,14 @@ struct HomeBottomCard: View {
                     .foregroundStyle(Palette.sage.opacity(0.9))
                     .lineLimit(1)
             }
+            .padding(.top, 12)
 
             PetStatusBar()
-                .padding(.top, 10)
+                .padding(.top, 8)
                 .onLongPressGesture(minimumDuration: 0.4) {
                     store.useItem(.catFood)
                 }
-                .padding(.bottom, 8)
+                .padding(.bottom, 20)
         }
         .padding(.horizontal, 20)
         .background(Palette.surface.opacity(0.92))
