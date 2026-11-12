@@ -198,13 +198,14 @@ struct PetRoomView: View {
     private let catSize: CGFloat = 150
 
     /// 动作 → 占位姿势图（正式素材到位后同名替换）
+    /// 走路用两帧交替（左/右迈步），接近真实步态
     private var catImage: String {
         switch brain.action {
         case .sleep: return "KittenSleep"
         case .play: return "KittenPlay"
         case .scratch: return "KittenScratch"
         case .eat: return "KittenEat"
-        case .walk: return "KittenWalk"
+        case .walk: return brain.stepPhase ? "KittenWalk2" : "KittenWalk"
         default: return "KittenHero"
         }
     }
@@ -249,8 +250,7 @@ struct PetRoomView: View {
                     .frame(width: catSize)
                     .id(catImage) // 换姿势时干净切换
                     .scaleEffect(x: brain.facingRight ? -1 : 1, y: 1)
-                    .offset(y: brain.action == .walk ? (brain.stepPhase ? -5 : 0) : 0)
-                    .animation(.easeInOut(duration: 0.15), value: brain.stepPhase)
+                    .animation(.easeInOut(duration: 0.12), value: brain.stepPhase)
                     .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
                     .position(
                         x: brain.pos.x * geo.size.width,
