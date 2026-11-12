@@ -406,7 +406,8 @@ struct HomeBottomCard: View {
                 .onLongPressGesture(minimumDuration: 0.4) {
                     store.useItem(.catFood)
                 }
-                .padding(.bottom, 20)
+                // 底部导航悬浮在卡片上，留出它的位置
+                .padding(.bottom, 78)
         }
         .padding(.horizontal, 20)
         .background(Palette.surface.opacity(0.92))
