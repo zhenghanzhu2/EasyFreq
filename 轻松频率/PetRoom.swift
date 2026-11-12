@@ -34,6 +34,8 @@ final class CatBrain: ObservableObject {
     @Published private(set) var facingRight = true
     @Published private(set) var action: CatAction = .idle
     @Published private(set) var bubble: String?
+    /// 走步相位（0/1 两帧交替）
+    @Published private(set) var stepPhase = false
 
     private let store: PetStore
     private var idleWork: DispatchWorkItem?
@@ -133,6 +135,7 @@ final class CatBrain: ObservableObject {
         walkTimer = Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             i += 1
+            if i % 3 == 0 { self.stepPhase.toggle() } // 步伐节奏：每 0.15s 换步
             var p = min(1, CGFloat(i) / CGFloat(steps))
             p = p < 0.5 ? 2 * p * p : 1 - pow(-2 * p + 2, 2) / 2 // easeInOut
             self.pos = CGPoint(
@@ -190,10 +193,31 @@ final class CatBrain: ObservableObject {
 /// 全屏家庭场景 + 自由活动的猫
 struct PetRoomView: View {
     @StateObject private var brain: CatBrain
-    @State private var bob = false
 
     /// 猫的显示尺寸（走位时 smaller 更像在空间内活动）
     private let catSize: CGFloat = 150
+
+    /// 动作 → 占位姿势图（正式素材到位后同名替换）
+    private var catImage: String {
+        switch brain.action {
+        case .sleep: return "KittenSleep"
+        case .play: return "KittenPlay"
+        case .scratch: return "KittenScratch"
+        case .eat: return "KittenEat"
+        case .walk: return "KittenWalk"
+        default: return "KittenHero"
+        }
+    }
+
+    /// 各姿势的落地因子（趴睡/低头吃饭贴地更低）
+    private var floorFactor: CGFloat {
+        switch brain.action {
+        case .sleep: return 0.16
+        case .play, .eat: return 0.24
+        case .scratch, .walk: return 0.30
+        default: return 0.32
+        }
+    }
 
     init(store: PetStore) {
         _brain = StateObject(wrappedValue: CatBrain(store: store))
@@ -219,17 +243,18 @@ struct PetRoomView: View {
                 }
 
                 // 猫（占位素材：坐姿；移动时上下小弹跳模拟步伐）
-                bundleArtwork("KittenHero")
+                bundleArtwork(catImage)
                     .resizable()
                     .scaledToFit()
                     .frame(width: catSize)
+                    .id(catImage) // 换姿势时干净切换
                     .scaleEffect(x: brain.facingRight ? -1 : 1, y: 1)
-                    .offset(y: brain.action == .walk ? (bob ? -4 : 0) : 0)
-                    .animation(.easeInOut(duration: 0.14), value: bob)
+                    .offset(y: brain.action == .walk ? (brain.stepPhase ? -5 : 0) : 0)
+                    .animation(.easeInOut(duration: 0.15), value: brain.stepPhase)
                     .shadow(color: .black.opacity(0.22), radius: 10, y: 5)
                     .position(
                         x: brain.pos.x * geo.size.width,
-                        y: brain.pos.y * geo.size.height - catSize * 0.32
+                        y: brain.pos.y * geo.size.height - catSize * floorFactor
                     )
                     .onTapGesture {
                         brain.userTapped(at: brain.pos, onCat: true)
@@ -245,16 +270,6 @@ struct PetRoomView: View {
                     brain.start()
                 }
             }
-            .onChange(of: brain.action) { a in
-                if a == .walk { startBobbing() }
-            }
-        }
-    }
-
-    private func startBobbing() {
-        Timer.scheduledTimer(withTimeInterval: 0.15, repeats: true) { t in
-            if brain.action != .walk { t.invalidate(); return }
-            bob.toggle()
         }
     }
 }

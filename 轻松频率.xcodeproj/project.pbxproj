@@ -38,6 +38,11 @@
 		A1000000000000000000000P /* Artwork/KittenHero.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000P /* Artwork/KittenHero.png */; };
 		A1000000000000000000000Q /* Artwork/art-home-scene.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000Q /* Artwork/art-home-scene.jpg */; };
 		A1000000000000000000000R /* Artwork/art-room.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000R /* Artwork/art-room.jpg */; };
+		A1000000000000000000000S /* Artwork/KittenSleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000S /* Artwork/KittenSleep.png */; };
+		A1000000000000000000000V /* Artwork/KittenPlay.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000V /* Artwork/KittenPlay.png */; };
+		A1000000000000000000000T /* Artwork/KittenScratch.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000T /* Artwork/KittenScratch.png */; };
+		A1000000000000000000000U /* Artwork/KittenEat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000U /* Artwork/KittenEat.png */; };
+		A1000000000000000000000W /* Artwork/KittenWalk.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000W /* Artwork/KittenWalk.png */; };
 		A1000000000000000000000C /* Artwork/art-focus.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* Artwork/art-focus.png */; };
 		A1000000000000000000000D /* Artwork/art-cat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* Artwork/art-cat.png */; };
 		A1000000000000000000000E /* Artwork/art-rain.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* Artwork/art-rain.png */; };
@@ -77,6 +82,11 @@
 		B1000000000000000000000P /* Artwork/KittenHero.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenHero.png"; sourceTree = "<group>"; };
 		B1000000000000000000000Q /* Artwork/art-home-scene.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "Artwork/art-home-scene.jpg"; sourceTree = "<group>"; };
 		B1000000000000000000000R /* Artwork/art-room.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "Artwork/art-room.jpg"; sourceTree = "<group>"; };
+		B1000000000000000000000S /* Artwork/KittenSleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenSleep.png"; sourceTree = "<group>"; };
+		B1000000000000000000000V /* Artwork/KittenPlay.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenPlay.png"; sourceTree = "<group>"; };
+		B1000000000000000000000T /* Artwork/KittenScratch.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenScratch.png"; sourceTree = "<group>"; };
+		B1000000000000000000000U /* Artwork/KittenEat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenEat.png"; sourceTree = "<group>"; };
+		B1000000000000000000000W /* Artwork/KittenWalk.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenWalk.png"; sourceTree = "<group>"; };
 		B1000000000000000000000E /* Artwork/art-focus.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-focus.png"; sourceTree = "<group>"; };
 		B1000000000000000000000F /* Artwork/art-cat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-cat.png"; sourceTree = "<group>"; };
 		B10000000000000000000010 /* Artwork/art-rain.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-rain.png"; sourceTree = "<group>"; };
@@ -135,6 +145,11 @@
 				B1000000000000000000000P /* Artwork/KittenHero.png */,
 				B1000000000000000000000Q /* Artwork/art-home-scene.jpg */,
 				B1000000000000000000000R /* Artwork/art-room.jpg */,
+				B1000000000000000000000S /* Artwork/KittenSleep.png */,
+				B1000000000000000000000V /* Artwork/KittenPlay.png */,
+				B1000000000000000000000T /* Artwork/KittenScratch.png */,
+				B1000000000000000000000U /* Artwork/KittenEat.png */,
+				B1000000000000000000000W /* Artwork/KittenWalk.png */,
 				B1000000000000000000000E /* Artwork/art-focus.png */,
 				B1000000000000000000000F /* Artwork/art-cat.png */,
 				B10000000000000000000010 /* Artwork/art-rain.png */,
@@ -220,6 +235,11 @@
 				A1000000000000000000000P /* Artwork/KittenHero.png in Resources */,
 				A1000000000000000000000Q /* Artwork/art-home-scene.jpg in Resources */,
 				A1000000000000000000000R /* Artwork/art-room.jpg in Resources */,
+				A1000000000000000000000S /* Artwork/KittenSleep.png in Resources */,
+				A1000000000000000000000V /* Artwork/KittenPlay.png in Resources */,
+				A1000000000000000000000T /* Artwork/KittenScratch.png in Resources */,
+				A1000000000000000000000U /* Artwork/KittenEat.png in Resources */,
+				A1000000000000000000000W /* Artwork/KittenWalk.png in Resources */,
 				A1000000000000000000000C /* Artwork/art-focus.png in Resources */,
 				A1000000000000000000000D /* Artwork/art-cat.png in Resources */,
 				A1000000000000000000000E /* Artwork/art-rain.png in Resources */,
