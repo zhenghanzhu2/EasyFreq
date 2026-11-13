@@ -21,6 +21,8 @@ final class CatBehaviorManager3D {
 
     /// 陪伴听音模式
     private var companion = false
+    /// 趴卧/坐姿保持的起身时刻（到点切回 idle_stand）
+    private var pendingStandAt: Float?
     /// 阳光区中心（世界坐标，来自 StylizedCatMaterial.sunbeamPolygon 中心换算）
     /// 阳光区中心（世界坐标；单位(0.48,0.68) → 世界，与 StylizedCatMaterial.sunbeamPolygon 一致）
     private let sunspot = SIMD3<Float>(-0.08, 0, 0.84)
@@ -35,6 +37,13 @@ final class CatBehaviorManager3D {
         updateRolling(dt)
         switch state {
         case .idleSit:
+            if let t = pendingStandAt, nowTick >= t {
+                pendingStandAt = nil
+                engine.idleClipName = Cat3DClip.idleStand.rawValue
+                engine.resumeIdle()
+                stateTimer = Float.random(in: 5...12)
+                nextDecision = nowTick + stateTimer
+            }
             if nowTick >= nextDecision { decide() }
         case .wander:
             if engine.hasArrived { enter(.idleSit) }
@@ -82,7 +91,21 @@ final class CatBehaviorManager3D {
 
     private func decide() {
         if companion { enter(.companion); return }
-        if Bool.random() { enter(.wander) } else { enter(.interactToy) }
+        let r = Float.random(in: 0...1)
+        if r < 0.5 { enter(.wander) }
+        else if r < 0.75 { rest(down: Cat3DClip.sitDown.rawValue, idle: Cat3DClip.idleSit.rawValue) }
+        else { rest(down: Cat3DClip.lieDown.rawValue, idle: Cat3DClip.idleLoaf.rawValue) }
+    }
+
+    /// 趴下/坐下：先播一次性 down 片段，再循环对应 idle；保持 6~14s 后起身回站立
+    private func rest(down: String, idle: String) {
+        engine.idleClipName = idle
+        let downDur = Cat3DClip(rawValue: down)?.duration ?? 3.0
+        engine.playAction(duration: downDur, onComplete: { [weak self] in
+            self?.engine.resumeIdle()
+        }, clipName: down)
+        pendingStandAt = nowTick + downDur + Float.random(in: 6...14)
+        nextDecision = nowTick + downDur + 60   // 保底，防 pendingStandAt 漏触发卡死
     }
 
     // MARK: 交互

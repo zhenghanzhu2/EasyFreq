@@ -10,10 +10,10 @@ struct CatAvatar3DView: View {
     /// 绑定校验与加载状态回执
     @State private(set) var diagnostics: String = "loading"
 
-    /// 契约要求的骨骼（docs/资产契约.md 第一节）
+    /// 契约要求的骨骼（docs/资产契约.md 第一节；按实际 MikanRig 骨架校准，无 Spine2/Tail5）
     private let requiredBones = [
-        "Root", "Pelvis", "Spine1", "Spine2", "Chest", "Neck", "Head",
-        "L_Ear", "R_Ear", "Tail1", "Tail2", "Tail3", "Tail4", "Tail5"
+        "Root", "Pelvis", "Spine1", "Chest", "Neck", "Head",
+        "L_Ear", "R_Ear", "Tail1", "Tail2", "Tail3", "Tail4"
     ]
 
     private var modelURL: URL? {
@@ -83,8 +83,8 @@ private struct CatAvatar3DContainer: UIViewRepresentable {
         do {
             let entity = try await Entity.load(contentsOf: url)
             entity.name = "cat_root"
-            let required = ["Root","Pelvis","Spine1","Spine2","Chest","Neck","Head",
-                            "L_Ear","R_Ear","Tail1","Tail2","Tail3","Tail4","Tail5"]
+            let required = ["Root","Pelvis","Spine1","Chest","Neck","Head",
+                            "L_Ear","R_Ear","Tail1","Tail2","Tail3","Tail4"]
             let missing = required.filter { entity.findEntity(named: $0) == nil }
             let clips = entity.availableAnimations.compactMap { $0.name }
             await MainActor.run {

@@ -16,6 +16,14 @@ final class CatLocomotionEngine {
     var turnDamping: Float = 6               // 转弯阻尼
     var boneSpring: Float = 14               // 骨骼旋转弹簧
 
+    /// 实时 3D：跨文件动画片段库（Blender 每动作导一个 usdz，加载后注入；键为动作名）
+    var clips: [String: AnimationResource] = [:]
+    /// 闲置时播放的片段名（默认坐姿；实时 3D 线路通常用 "idle_stand"）
+    var idleClipName = "idle_sit"
+    /// 程序化骨骼覆盖（脊柱链/尾巴/耳朵）总开关。
+    /// 实时 3D 使用 Blender 烘焙的高质量动作时须关闭，否则每帧覆盖会破坏烘焙动画。
+    var proceduralOverridesEnabled = false
+
     // MARK: 骨骼
     private weak var root: Entity?
     private var bones: [String: Entity] = [:]
@@ -81,7 +89,7 @@ final class CatLocomotionEngine {
         guard let root else { return }
         walkController?.stop(); walkController = nil
         idleController?.stop(); idleController = nil
-        if let clip = root.availableAnimations.first(where: { $0.name == clipName }) ?? root.availableAnimations.first {
+        if let clip = clips[clipName] ?? root.availableAnimations.first(where: { $0.name == clipName }) ?? root.availableAnimations.first {
             idleController = root.playAnimation(clip, transitionDuration: 0.12)
         }
         oneShot = (now + duration, contactAt.map { now + $0 }, false, onContact, onComplete)
@@ -90,7 +98,7 @@ final class CatLocomotionEngine {
     private func playWalk() {
         guard let root, walkController == nil else { return }
         idleController?.stop(); idleController = nil
-        if let clip = root.availableAnimations.first(where: { $0.name == "walk_normal" }) ?? root.availableAnimations.first {
+        if let clip = clips["walk_normal"] ?? root.availableAnimations.first(where: { $0.name == "walk_normal" }) ?? root.availableAnimations.first {
             walkController = root.playAnimation(clip, transitionDuration: 0.15)
         }
     }
@@ -98,9 +106,16 @@ final class CatLocomotionEngine {
     private func playIdle() {
         guard let root, idleController == nil else { return }
         walkController?.stop(); walkController = nil
-        if let clip = root.availableAnimations.first(where: { $0.name == "idle_sit" }) ?? root.availableAnimations.first {
+        if let clip = clips[idleClipName] ?? root.availableAnimations.first(where: { $0.name == idleClipName }) ?? root.availableAnimations.first {
             idleController = root.playAnimation(clip, transitionDuration: 0.25)
         }
+    }
+
+    /// 立即按当前 idleClipName 恢复闲置片段（一次性动作结束/趴卧起身时调用）
+    func resumeIdle() {
+        walkController?.stop(); walkController = nil
+        idleController?.stop(); idleController = nil
+        playIdle()
     }
 
     // MARK: 每帧回调（RealityView content.subscribe(to: SceneEvents.Update) 注入）
@@ -154,6 +169,7 @@ final class CatLocomotionEngine {
         let isWalking = (moving ?? false) || speed > 0.02
         if isWalking && walkController == nil { playWalk() }
 
+        if proceduralOverridesEnabled {
         // 记录航向历史（尾巴延迟 0.08s/节）
         headingHistory.append((now, heading))
         while let first = headingHistory.first, now - first.t > 0.5 { headingHistory.removeFirst() }
@@ -230,6 +246,7 @@ final class CatLocomotionEngine {
             let q = simd_quatf(angle: roll * Float.pi / 180, axis: SIMD3<Float>(0, 0, 1))
             e.orientation = q
         }
+        } // proceduralOverridesEnabled
         // 一次性动作：触点回调与结束处理
         if var shot = oneShot {
             if let ca = shot.contactAt, !shot.fired, now >= ca {

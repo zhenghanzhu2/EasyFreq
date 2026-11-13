@@ -361,8 +361,11 @@ struct HomeView: View {
                     }
                     .ignoresSafeArea(edges: .top)
 
-                // 小猫在控件下方。固定机位渲染的毛发与阴影随同一模型动作连续变化。
-                if Bundle.main.url(forResource: "kitten_idle", withExtension: "mov", subdirectory: "Photoreal") != nil {
+                // 小猫在控件下方。优先级：实时 3D（RealityKit 渲染）→ 离线渲染视频 → 2D 兜底。
+                if Bundle.main.url(forResource: "cat_idle_stand", withExtension: "usdz", subdirectory: "Cat3D") != nil {
+                    RealtimeCatRoomView()
+                        .frame(width: geo.size.width, height: geo.size.height)
+                } else if Bundle.main.url(forResource: "kitten_idle", withExtension: "mov", subdirectory: "Photoreal") != nil {
                     PhotorealPetRoomView(
                         isActive: sceneVisible && scenePhase == .active && !sheetExpanded && !showWeatherDetail,
                         onCatTap: { petStore.pat() }

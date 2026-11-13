@@ -22,10 +22,32 @@ struct CatStageView<Overlay: View>: View {
         self.behavior = CatBehaviorManager3D(engine: engine)
     }
 
+    /// 实时 3D：外部注入已加载的猫实体与引擎/行为（模型异步加载完成后才创建本视图）
+    init(overlay: @escaping () -> Overlay, catEntity: Entity?,
+         locomotion: CatLocomotionEngine, behavior: CatBehaviorManager3D) {
+        self.overlay = overlay
+        self.catEntity = catEntity
+        self.locomotion = locomotion
+        self.behavior = behavior
+    }
+
     /// 虚拟相机参数：在模拟器里微调这三项使透视与木地板重合
-    var cameraPitchDegrees: Float = 58      // 俯角（值越大越俯视）
-    var cameraHeight: Float = 2.2         // 相机高度（米）
-    var cameraFieldOfView: Float = 50     // 垂直视场角
+    var cameraPosition: SIMD3<Float> = [0, 3.2, 2.6]   // 相机位置（米）
+    var cameraTarget: SIMD3<Float> = [0, 0, 0.3]       // 视线落点（房间中部地板）
+    var cameraFieldOfView: Float = 55                  // 垂直视场角
+
+    /// 相机朝向：标准 lookAt（前向 = -Z 局部；right = fwd × worldUp 保证右手系）
+    private var cameraOrientation: simd_quatf {
+        let fwd = simd_normalize(cameraTarget - cameraPosition)
+        var right = simd_cross(fwd, SIMD3<Float>(0, 1, 0))
+        if simd_length(right) < 0.0001 { right = [1, 0, 0] }
+        right = simd_normalize(right)
+        let up = simd_cross(right, fwd)
+        let m = float4x4(columns: (
+            SIMD4<Float>(right, 0), SIMD4<Float>(up, 0), SIMD4<Float>(-fwd, 0), SIMD4<Float>(0, 0, 0, 1)
+        ))
+        return simd_quatf(m)
+    }
 
     var body: some View {
         ZStack(alignment: .top) {
@@ -37,11 +59,12 @@ struct CatStageView<Overlay: View>: View {
 
             // 中层：透明 RealityView（3D 内容层）
             RealityView { content in
-                // 虚拟相机：放在房间中轴后方上方，俯角朝向地板
+                // 虚拟相机：必须显式切到 .virtual，否则 PerspectiveCamera 实体被忽略
+                content.camera = .virtual
                 let camera = PerspectiveCamera()
                 camera.camera.fieldOfViewInDegrees = cameraFieldOfView
-                camera.orientation = simd_quatf(angle: -cameraPitchDegrees * .pi / 180, axis: [1, 0, 0])
-                camera.position = [0, cameraHeight, cameraHeight * tan(cameraPitchDegrees * .pi / 180)]
+                camera.orientation = cameraOrientation
+                camera.position = cameraPosition
                 let camAnchor = AnchorEntity(world: .zero)
                 camAnchor.addChild(camera)
                 content.add(camAnchor)
@@ -86,7 +109,20 @@ struct CatStageView<Overlay: View>: View {
 
                 // 3D 猫（契约见 docs/资产契约.md；模型缺失时跳过，2D 层继续兜底）
                 if let catEntity {
+                    catEntity.name = "cat_rt"
                     let catAnchor = AnchorEntity(world: [0, 0, 0])
+                    catAnchor.name = "cat_rt_anchor"
+                    catAnchor.addChild(catEntity)
+                    content.add(catAnchor)
+                    locomotion.attach(to: catEntity)
+                    StylizedCatMaterial.apply(to: catEntity)
+                }
+            } update: { content in
+                // 实时 3D：实体异步加载完成后补挂（make 闭包早于加载执行）
+                if let catEntity, !content.entities.contains(where: { $0.name == "cat_rt_anchor" }) {
+                    catEntity.name = "cat_rt"
+                    let catAnchor = AnchorEntity(world: [0, 0, 0])
+                    catAnchor.name = "cat_rt_anchor"
                     catAnchor.addChild(catEntity)
                     content.add(catAnchor)
                     locomotion.attach(to: catEntity)
@@ -106,14 +142,10 @@ struct CatStageView<Overlay: View>: View {
             let tanV = tanf(cameraFieldOfView * .pi / 360)
             let aspect = Float(bounds.width / bounds.height)
             let dirCam = SIMD3<Float>(ndcX * tanV * aspect, ndcY * tanV, -1)
-            // 相机世界变换：由 pitch/高度重建（与 make 闭包里一致）
-            let pitch = -cameraPitchDegrees * .pi / 180
-            let cy = cosf(pitch), sy = sinf(pitch)
-            let fwd = SIMD3<Float>(0, sy, -cy) * -1
-            let right = SIMD3<Float>(1, 0, 0)
-            let up = SIMD3<Float>(0, cy, sy)
-            let camPos = SIMD3<Float>(0, cameraHeight, cameraHeight * tanf(cameraPitchDegrees * .pi / 180))
-            let dirWorld = right * dirCam.x + up * dirCam.y + fwd * (-dirCam.z)
+            // 相机世界变换：与 make 闭包同一组常量重建（局部 -Z 前向）
+            let q = cameraOrientation
+            let dirWorld = simd_normalize(q.act(dirCam))
+            let camPos = cameraPosition
             guard abs(dirWorld.y) > 0.001 else { return }
             let t = -camPos.y / dirWorld.y
             guard t > 0 else { return }
