@@ -327,7 +327,8 @@ struct HomeView: View {
 
     @State private var showWeatherDetail = false
     @State private var sheetExpanded = false
-    @State private var dragOffset: CGFloat = 0
+    @GestureState(resetTransaction: Transaction(animation: .spring(response: 0.38, dampingFraction: 1)))
+    private var dragOffset: CGFloat = 0
 
     /// 当前时段心情对应的场景（该板块第一首）
     private var sceneTrack: SoundTrack {
@@ -401,7 +402,7 @@ struct HomeView: View {
                     .frame(width: geo.size.width, height: geo.size.height)
             }
             // 底部功能抽屉：默认半隐藏，上拉展开（放 overlay 里，不撑大页面布局）
-            .overlay(alignment: .top) {
+            .overlay(alignment: .bottom) {
                 bottomSheet(geo: geo)
             }
             .frame(width: geo.size.width, height: geo.size.height)
@@ -424,63 +425,58 @@ struct HomeView: View {
     /// 半隐藏时露出的高度（把手 + 今日分钟一行）
     private let sheetPeek: CGFloat = 112
 
-    private func sheetTop(_ geo: GeometryProxy) -> CGFloat {
-        sheetExpanded ? geo.size.height - 500 : geo.size.height - sheetPeek
-    }
-
     private func bottomSheet(geo: GeometryProxy) -> some View {
-        VStack(spacing: 0) {
-            // 卡片本体：只显示到安全区底部，超出部分裁掉（半隐藏时挡住按钮等内容）
-            HomeBottomCard(
-                notice: $notice,
-                sceneTrack: sceneTrack,
-                onContinue: continueListening,
-                onGoScenes: onGoScenes,
-                onOpenPlayer: onOpenPlayer
-            )
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(height: geo.size.height - sheetTop(geo), alignment: .top)
-            .clipped()
-            // 裁剪框比卡片内容略高时，用同色同圆角背景补齐，避免露出后面的场景图
-            .background(
-                Palette.surface.opacity(0.92),
-                in: UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
-            )
-            .overlay(alignment: .top) {
-                Capsule()
-                    .fill(Palette.text.opacity(0.2))
-                    .frame(width: 40, height: 4)
-                    .padding(.top, 8)
-                    .allowsHitTesting(false)
-            }
+        // GeometryReader 位于安全区内；顶部至少留 12 点，底边始终固定。
+        let expandedHeight = min(500, max(0, geo.size.height - 12))
+        let collapsedHeight = min(sheetPeek, expandedHeight)
+        let restingHeight = sheetExpanded ? expandedHeight : collapsedHeight
+        let visibleHeight = min(expandedHeight, max(collapsedHeight, restingHeight - dragOffset))
+        let shape = UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
 
-            // 同色底衬：只承担铺色到屏幕物理底部，不再带出卡片内容
-            Rectangle()
-                .fill(Palette.surface.opacity(0.92))
-                .frame(height: 140)
+        return HomeBottomCard(
+            notice: $notice,
+            sceneTrack: sceneTrack,
+            onContinue: continueListening,
+            onGoScenes: onGoScenes,
+            onOpenPlayer: onOpenPlayer
+        )
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(height: visibleHeight, alignment: .top)
+        .clipShape(shape)
+        // 只有背景延伸至物理底部，内容与手势仍使用安全区内的坐标。
+        .background {
+            shape.fill(Palette.surface)
+                .ignoresSafeArea(edges: .bottom)
         }
-        .padding(.top, sheetTop(geo))
-        .offset(y: dragOffset)
-        .ignoresSafeArea(edges: .bottom)
+        .overlay(alignment: .top) {
+            Capsule()
+                .fill(Palette.text.opacity(0.2))
+                .frame(width: 40, height: 4)
+                .padding(.top, 8)
+                .allowsHitTesting(false)
+        }
+        .contentShape(shape)
         .shadow(color: .black.opacity(0.22), radius: 24, y: -6)
         .gesture(
-            DragGesture()
-                .onChanged { v in dragOffset = v.translation.height }
+            DragGesture(coordinateSpace: .global)
+                .updating($dragOffset) { value, offset, transaction in
+                    transaction.animation = nil
+                    offset = value.translation.height
+                }
                 .onEnded { v in
-                    let travel = max(1, (geo.size.height - sheetPeek) - geo.size.height * 0.34)
-                    withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) {
+                    let travel = expandedHeight - collapsedHeight
+                    withAnimation(.spring(response: 0.38, dampingFraction: 1)) {
                         if sheetExpanded {
                             sheetExpanded = !(v.predictedEndTranslation.height > 140 || v.translation.height > travel * 0.35)
                         } else {
                             sheetExpanded = (v.predictedEndTranslation.height < -140 || v.translation.height < -travel * 0.35)
                         }
-                        dragOffset = 0
                     }
                 }
         )
         .onTapGesture {
             if !sheetExpanded {
-                withAnimation(.spring(response: 0.38, dampingFraction: 0.88)) { sheetExpanded = true }
+                withAnimation(.spring(response: 0.38, dampingFraction: 1)) { sheetExpanded = true }
             }
         }
     }
