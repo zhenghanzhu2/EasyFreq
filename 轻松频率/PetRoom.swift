@@ -280,22 +280,17 @@ final class CatBrain: ObservableObject {
 /// 全屏家庭场景 + 自由活动的猫
 struct PetRoomView: View {
     @ObservedObject private var store: PetStore
-    @StateObject private var brain: CatBrain
+    @StateObject private var brain: CatBehaviorManager
 
     init(store: PetStore) {
         _store = ObservedObject(wrappedValue: store)
-        _brain = StateObject(wrappedValue: CatBrain(store: store))
+        _brain = StateObject(wrappedValue: CatBehaviorManager(store: store))
     }
 
     /// 猫的显示尺寸（走位时 smaller 更像在空间内活动）
     private let catSize: CGFloat = 150
 
     /// 动作 → 占位姿势图（正式素材到位后同名替换）
-    /// 走路四帧步态循环（对角迈步→收腿摆尾），对标罗小黑步态
-    /// 分左/右朝向两套帧，按移动方向选图，不做镜像翻转（避免头尾互掉）
-    private let walkFramesR = ["KittenWalk", "KittenPass", "KittenWalk2R", "KittenPass2R"]
-    private let walkFramesL = ["KittenWalkL", "KittenPassL", "KittenWalk2L", "KittenPass2L"]
-
     /// 待机表情：眨眼/转耳 优先，其次按心情映射（得意/低落）
     private var idleImage: String {
         switch brain.face {
@@ -317,9 +312,7 @@ struct PetRoomView: View {
         case .scratch: return "KittenScratch"
         case .eat: return "KittenEat"
         case .walk:
-            let frames = brain.facingRight ? walkFramesR : walkFramesL
-            if brain.walkBlink { return brain.facingRight ? "KittenWalkBlink" : "KittenWalkBlinkL" }
-            return frames[brain.walkFrame % frames.count]
+            return "KittenHero" // 走路由外层真实步态帧渲染，此处仅兜底
         default: return idleImage
         }
     }

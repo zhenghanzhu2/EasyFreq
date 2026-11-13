@@ -34,6 +34,10 @@
 		A10000000000000500 /* PetHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000500 /* PetHome.swift */; };
 		A10000000000000600 /* PetRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000600 /* PetRoom.swift */; };
 		A1000000000000000e /* PetSpaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000e /* PetSpaceView.swift */; };
+		A1000000000000000bl /* CatCompanion/CatStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bl /* CatCompanion/CatStageView.swift */; };
+		A1000000000000000bn /* CatCompanion/RoomNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bn /* CatCompanion/RoomNavigation.swift */; };
+		A1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift */; };
+		A1000000000000000bp /* CatCompanion/CatBehaviorManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bp /* CatCompanion/CatBehaviorManager.swift */; };
 		A1000000000000000bk /* CatAvatar3DView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bk /* CatAvatar3DView.swift */; };
 		A1000000000000000000000A /* AmbientVisuals.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* AmbientVisuals.swift */; };
 		A1000000000000000000000B /* Artwork/art-sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* Artwork/art-sleep.png */; };
@@ -149,6 +153,11 @@
 		B10000000000000500 /* PetHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetHome.swift; sourceTree = "<group>"; };
 		B10000000000000600 /* PetRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetRoom.swift; sourceTree = "<group>"; };
 		B1000000000000000e /* PetSpaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSpaceView.swift; sourceTree = "<group>"; };
+		B1000000000000000bl /* CatCompanion/CatStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatStageView.swift"; sourceTree = "<group>"; };
+		B1000000000000000bm /* CatCompanion/CatShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = "CatCompanion/CatShader.metal"; sourceTree = "<group>"; };
+		B1000000000000000bn /* CatCompanion/RoomNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/RoomNavigation.swift"; sourceTree = "<group>"; };
+		B1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatLocomotionEngine.swift"; sourceTree = "<group>"; };
+		B1000000000000000bp /* CatCompanion/CatBehaviorManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatBehaviorManager.swift"; sourceTree = "<group>"; };
 		B1000000000000000bk /* CatAvatar3DView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatAvatar3DView.swift; sourceTree = "<group>"; };
 		B1000000000000000000000C /* AmbientVisuals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientVisuals.swift; sourceTree = "<group>"; };
 		B1000000000000000000000D /* Artwork/art-sleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/Scenes/art-sleep.png"; sourceTree = "<group>"; };
@@ -283,6 +292,11 @@
 				B10000000000000500 /* PetHome.swift */,
 				B10000000000000600 /* PetRoom.swift */,
 				B1000000000000000e /* PetSpaceView.swift */,
+				B1000000000000000bl /* CatCompanion/CatStageView.swift */,
+				B1000000000000000bm /* CatCompanion/CatShader.metal */,
+				B1000000000000000bn /* CatCompanion/RoomNavigation.swift */,
+				B1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift */,
+				B1000000000000000bp /* CatCompanion/CatBehaviorManager.swift */,
 				B1000000000000000bk /* CatAvatar3DView.swift */,
 				B1000000000000000000000C /* AmbientVisuals.swift */,
 				B1000000000000000000000D /* Artwork/art-sleep.png */,
@@ -556,6 +570,10 @@
 				A10000000000000500 /* PetHome.swift in Sources */,
 				A10000000000000600 /* PetRoom.swift in Sources */,
 				A1000000000000000e /* PetSpaceView.swift in Sources */,
+				A1000000000000000bl /* CatCompanion/CatStageView.swift in Sources */,
+				A1000000000000000bn /* CatCompanion/RoomNavigation.swift in Sources */,
+				A1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift in Sources */,
+				A1000000000000000bp /* CatCompanion/CatBehaviorManager.swift in Sources */,
 				A1000000000000000bk /* CatAvatar3DView.swift in Sources */,
 				A1000000000000000000000A /* AmbientVisuals.swift in Sources */,
 				A1000000000000000000000F /* ScienceLibrary.swift in Sources */,
