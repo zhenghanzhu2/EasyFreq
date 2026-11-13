@@ -59,6 +59,33 @@ final class CatLocomotionEngine {
     }
 
     func setTarget(_ p: SIMD3<Float>?) { target = p }
+    /// 是否已停稳（无目标且速度耗尽）——行为状态机用
+    var hasArrived: Bool { target == nil && speed <= 0.02 }
+    var catPosition: SIMD3<Float> { root?.position ?? .zero }
+    var rootEntity: Entity? { root }
+    /// 原地转向看向某点（respondToTap 的"先转头"）
+    func faceTowards(_ p: SIMD3<Float>) {
+        let d = p - catPosition
+        desiredHeading = atan2(d.x, d.z)
+        target = nil
+    }
+    /// 当前移动速度（wander 距离校验用）
+    var currentSpeed: Float { speed }
+
+    // MARK: 一次性动作片段（paw_play）：触点回调 + 结束回 idle
+    private var oneShot: (stopAt: Float, contactAt: Float?, fired: Bool, onContact: (() -> Void)?, onComplete: (() -> Void)?)?
+
+    func playAction(duration: Float, contactAt: Float? = nil,
+                    onContact: (() -> Void)? = nil, onComplete: (() -> Void)? = nil,
+                    clipName: String = "paw_play") {
+        guard let root else { return }
+        walkController?.stop(); walkController = nil
+        idleController?.stop(); idleController = nil
+        if let clip = root.availableAnimations.first(where: { $0.name == clipName }) ?? root.availableAnimations.first {
+            idleController = root.playAnimation(clip, transitionDuration: 0.12)
+        }
+        oneShot = (now + duration, contactAt.map { now + $0 }, false, onContact, onComplete)
+    }
 
     private func playWalk() {
         guard let root, walkController == nil else { return }
@@ -202,6 +229,20 @@ final class CatLocomotionEngine {
             guard let e = bones[name] else { continue }
             let q = simd_quatf(angle: roll * Float.pi / 180, axis: SIMD3<Float>(0, 0, 1))
             e.orientation = q
+        }
+        // 一次性动作：触点回调与结束处理
+        if var shot = oneShot {
+            if let ca = shot.contactAt, !shot.fired, now >= ca {
+                shot.fired = true; oneShot = shot
+                shot.onContact?()
+            }
+            if now >= shot.stopAt {
+                oneShot = nil
+                idleController?.stop(); idleController = nil
+                shot.onComplete?()
+            } else if shot.fired {
+                oneShot = shot
+            }
         }
         StylizedCatMaterial.updateLightingForPosition(root.position)
     }

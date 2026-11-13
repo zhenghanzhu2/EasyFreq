@@ -1,0 +1,135 @@
+import Foundation
+import RealityKit
+import simd
+
+// MARK: - 3D 宠物自主行为状态机（串联 Stage/Material/Locomotion）
+// 注：类名 CatBehaviorManager3D 因现网 2D 已占用 CatBehaviorManager；2D 退役后统一改名。
+
+final class CatBehaviorManager3D {
+    enum State {
+        case idleSit, wander, interactToy, respondToTap, companion
+    }
+
+    private let engine: CatLocomotionEngine
+    private var state: State = .idleSit
+    private var stateTimer: Float = 0
+    private var nextDecision: Float = 0
+
+    /// 玩具实体（毛线球/小老鼠）
+    private var toys: [String: Entity] = [:]
+    private var rolling: (entity: Entity, dir: SIMD3<Float>, v: Float)?
+
+    /// 陪伴听音模式
+    private var companion = false
+    /// 阳光区中心（世界坐标，来自 StylizedCatMaterial.sunbeamPolygon 中心换算）
+    /// 阳光区中心（世界坐标；单位(0.48,0.68) → 世界，与 StylizedCatMaterial.sunbeamPolygon 一致）
+    private let sunspot = SIMD3<Float>(-0.08, 0, 0.84)
+
+    init(engine: CatLocomotionEngine) { self.engine = engine }
+
+    func registerToy(_ entity: Entity, name: String) { toys[name] = entity }
+
+    /// 每帧驱动（挂在 SceneEvents.Update 同一订阅里，先于 engine.update 或后均可）
+    func update(_ dt: Float) {
+        nowTick += dt
+        updateRolling(dt)
+        switch state {
+        case .idleSit:
+            if nowTick >= nextDecision { decide() }
+        case .wander:
+            if engine.hasArrived { enter(.idleSit) }
+        case .interactToy:
+            if engine.hasArrived { startPawPlay() }
+        case .respondToTap:
+            if engine.hasArrived { enter(.idleSit) }
+        case .companion:
+            if engine.hasArrived { /* 已趴好，仅呼吸/转头由引擎 idle 细节负责 */ }
+        }
+    }
+
+    private var nowTick: Float = 0
+
+    // MARK: 状态入口
+
+    private func enter(_ s: State) {
+        state = s
+        switch s {
+        case .idleSit:
+            stateTimer = Float.random(in: 5...12)   // 停留 5~12s
+            nextDecision = nowTick + stateTimer
+        case .wander:
+            // 多边形内随机目标，距当前 >0.4m
+            for _ in 0..<24 {
+                let u = CGFloat.random(in: 0.2...0.8), w = CGFloat.random(in: 0.5...0.82)
+                let world = SIMD3<Float>(RoomNavigation.worldX(u), 0, RoomNavigation.worldZ(w))
+                if simd_distance(world, engine.catPosition) > 0.4 {
+                    engine.setTarget(world)
+                    return
+                }
+            }
+            engine.setTarget(SIMD3<Float>(0, 0, 0.3))
+        case .interactToy:
+            guard let toy = toys.randomElement()?.value else { enter(.idleSit); return }
+            let dir = simd_normalize(engine.catPosition - toy.position)
+            let stopAt = toy.position + dir * 0.15     // 距玩具 0.15m 停下
+            engine.setTarget(stopAt)
+        case .respondToTap:
+            break // 目标已由 respondToTap 设置
+        case .companion:
+            engine.setTarget(sunspot)
+        }
+    }
+
+    private func decide() {
+        if companion { enter(.companion); return }
+        if Bool.random() { enter(.wander) } else { enter(.interactToy) }
+    }
+
+    // MARK: 交互
+
+    /// 用户点击地板：中断闲置，先转头看向点击处，再走过去坐下
+    func respondToTap(worldPos: SIMD3<Float>) {
+        engine.faceTowards(worldPos)          // 头先转（脊柱链延迟跟上）
+        state = .respondToTap
+        // 走近后在点附近停下（不精确落点，保持自然）
+        let dir = simd_normalize(worldPos - engine.catPosition)
+        let stopAt = worldPos - dir * 0.08
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
+            self?.engine.setTarget(stopAt)
+        }
+    }
+
+    /// 陪伴听音：true → 走到阳光区趴下（idle_loaf），减少走动
+    func companionMode(isListening: Bool) {
+        companion = isListening
+        if isListening { enter(.companion) }
+        else { enter(.idleSit) }
+    }
+
+    // MARK: 拨弄玩具
+
+    private func startPawPlay() {
+        guard let (name, toy) = toys.randomElement() else { enter(.idleSit); return }
+        engine.faceTowards(toy.position)
+        engine.playAction(
+            duration: 1.2, contactAt: 0.35,
+            onContact: { [weak self] in self?.rollToy(name) },
+            onComplete: { [weak self] in self?.enter(.idleSit) }
+        )
+    }
+
+    /// 玩具滚动：沿地板方向给初速，指数阻尼停下
+    private func rollToy(_ name: String) {
+        guard let toy = toys[name] else { return }
+        let dir = simd_normalize(toy.position - engine.catPosition)
+        rolling = (toy, SIMD3<Float>(dir.x, 0, dir.z), 1.4)
+    }
+
+    private func updateRolling(_ dt: Float) {
+        guard var r = rolling else { return }
+        r.entity.position = r.entity.position + r.dir * (r.v * dt)
+        r.v *= Float(Foundation.exp(Double(-3.2 * dt)))   // 阻尼
+        if r.v < 0.05 { rolling = nil; return }
+        rolling = r
+    }
+}

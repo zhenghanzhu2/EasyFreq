@@ -11,7 +11,16 @@ struct CatStageView<Overlay: View>: View {
     /// 3D 猫实体（模型未接入时可传 nil，仅看灯光/网格校准）
     var catEntity: Entity? = nil
     /// 运动学引擎（骨骼覆盖 + 步态同步，Update 每帧驱动）
-    let locomotion = CatLocomotionEngine()
+    let locomotion: CatLocomotionEngine
+    /// 3D 行为状态机（自主行为 + 点击响应 + 陪伴听音）
+    let behavior: CatBehaviorManager3D
+
+    init(overlay: @escaping () -> Overlay) {
+        self.overlay = overlay
+        let engine = CatLocomotionEngine()
+        self.locomotion = engine
+        self.behavior = CatBehaviorManager3D(engine: engine)
+    }
 
     /// 虚拟相机参数：在模拟器里微调这三项使透视与木地板重合
     var cameraPitchDegrees: Float = 58      // 俯角（值越大越俯视）
@@ -70,7 +79,8 @@ struct CatStageView<Overlay: View>: View {
                 }
 
                 // 订阅每帧更新：动画求值后写骨骼，实现 Post-Animation Override
-                _ = content.subscribe(to: SceneEvents.Update.self) { [locomotion] event in
+                _ = content.subscribe(to: SceneEvents.Update.self) { [locomotion, behavior] event in
+                    behavior.update(Float(event.deltaTime))
                     locomotion.update(event)
                 }
 
@@ -84,10 +94,31 @@ struct CatStageView<Overlay: View>: View {
                 }
             }
             .background(Color.clear)
-            .allowsHitTesting(false)
 
             // 上层：悬浮 UI
             overlay()
         }
+        // 点击地板：屏幕 2D 点 → 虚拟相机射线 → 与 y=0 平面求交 → 行为状态机
+        .gesture(SpatialTapGesture().onEnded { value in
+            let bounds = UIScreen.main.bounds
+            let ndcX = Float(value.location.x / bounds.width) * 2 - 1
+            let ndcY = 1 - Float(value.location.y / bounds.height) * 2
+            let tanV = tanf(cameraFieldOfView * .pi / 360)
+            let aspect = Float(bounds.width / bounds.height)
+            let dirCam = SIMD3<Float>(ndcX * tanV * aspect, ndcY * tanV, -1)
+            // 相机世界变换：由 pitch/高度重建（与 make 闭包里一致）
+            let pitch = -cameraPitchDegrees * .pi / 180
+            let cy = cosf(pitch), sy = sinf(pitch)
+            let fwd = SIMD3<Float>(0, sy, -cy) * -1
+            let right = SIMD3<Float>(1, 0, 0)
+            let up = SIMD3<Float>(0, cy, sy)
+            let camPos = SIMD3<Float>(0, cameraHeight, cameraHeight * tanf(cameraPitchDegrees * .pi / 180))
+            let dirWorld = right * dirCam.x + up * dirCam.y + fwd * (-dirCam.z)
+            guard abs(dirWorld.y) > 0.001 else { return }
+            let t = -camPos.y / dirWorld.y
+            guard t > 0 else { return }
+            let hit = camPos + dirWorld * t
+            behavior.respondToTap(worldPos: hit)
+        })
     }
 }
