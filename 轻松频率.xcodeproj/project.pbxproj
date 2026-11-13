@@ -83,6 +83,9 @@
 		A10000000000000000000010 /* SettingsFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* SettingsFeatures.swift */; };
 		A10000000000000000000011 /* Science in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* Science */; };
 		A10000000000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* Assets.xcassets */; };
+		74DD792EDEF84E9CB70F3943 /* PhotorealCatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 074EEB6BA2FF4DF8A66699C5 /* PhotorealCatView.swift */; };
+		891769372D484BC1BA1D213E /* PhotorealPetRoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAED505E9E11486B9E5F40CE /* PhotorealPetRoomView.swift */; };
+		B8C9C20D3EB145DFBAC6BB67 /* Photoreal in Resources */ = {isa = PBXBuildFile; fileRef = 96878254F895433A817DE115 /* Photoreal */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
@@ -165,6 +168,9 @@
 		B10000000000000000000016 /* AudioLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioLibrary.swift; sourceTree = "<group>"; };
 		B10000000000000000000017 /* AudioFormatSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFormatSelfTest.swift; sourceTree = "<group>"; };
 		B10000000000000000000018 /* FormatChecks */ = {isa = PBXFileReference; lastKnownFileType = folder; path = FormatChecks; sourceTree = "<group>"; };
+		074EEB6BA2FF4DF8A66699C5 /* PhotorealCatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/PhotorealCatView.swift"; sourceTree = "<group>"; };
+		EAED505E9E11486B9E5F40CE /* PhotorealPetRoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/PhotorealPetRoomView.swift"; sourceTree = "<group>"; };
+		96878254F895433A817DE115 /* Photoreal */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "CatCompanion/Assets/Photoreal"; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -189,6 +195,9 @@
 		D10000000000000000000002 /* 轻松频率 */ = {
 			isa = PBXGroup;
 			children = (
+				96878254F895433A817DE115 /* Photoreal */,
+				EAED505E9E11486B9E5F40CE /* PhotorealPetRoomView.swift */,
+				074EEB6BA2FF4DF8A66699C5 /* PhotorealCatView.swift */,
 				B10000000000000000000001 /* EasyFreqApp.swift */,
 				B10000000000000000000002 /* RootView.swift */,
 				C10000000000000000A001 /* Artwork */,
@@ -378,6 +387,7 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B8C9C20D3EB145DFBAC6BB67 /* Photoreal in Resources */,
 				A10000000000000000000013 /* Audio in Resources */,
 				A10000000000000000000016 /* FormatChecks in Resources */,
 				A1000000000000000000000B /* Artwork/art-sleep.png in Resources */,
@@ -428,6 +438,8 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				891769372D484BC1BA1D213E /* PhotorealPetRoomView.swift in Sources */,
+				74DD792EDEF84E9CB70F3943 /* PhotorealCatView.swift in Sources */,
 				A10000000000000000000001 /* EasyFreqApp.swift in Sources */,
 				A10000000000000000000002 /* RootView.swift in Sources */,
 				A10000000000000000000003 /* CalmPlayer.swift in Sources */,

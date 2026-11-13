@@ -25,11 +25,20 @@ struct PetSpaceView: View {
         .background(Palette.background)
     }
 
+    // 与首页使用同一模型的静帧，头像无需再运行一套动画。
+    private static let catPortrait: Image = {
+        if let url = Bundle.main.url(forResource: "kitten_poster", withExtension: "png", subdirectory: "Photoreal"),
+           let photo = UIImage(contentsOfFile: url.path) {
+            return Image(uiImage: photo)
+        }
+        return bundleArtwork("KittenHero")
+    }()
+
     // MARK: 宠物卡
 
     private var petCard: some View {
         HStack(spacing: 14) {
-            bundleArtwork("KittenHero")
+            Self.catPortrait
                 .resizable()
                 .scaledToFit()
                 .frame(width: 72, height: 72)
