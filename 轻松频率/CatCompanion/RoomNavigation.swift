@@ -1,8 +1,54 @@
 import CoreGraphics
+import RealityKit
+import simd
 
 // MARK: - 房间导航：可行走多边形 + 家具障碍 + 寻路约束（CatCompanion 模块）
 
 struct RoomNavigation {
+    /// 透视校准开关：开启后在 y=0.001 渲染红色网格 + 可行走多边形（模拟器里调相机用）
+    static var debugGridEnabled = false
+
+    /// 单位坐标 → 3D 世界坐标（x 同向，y 为深度，地板 y=0）
+    static func worldX(_ u: CGFloat) -> Float { Float(u * 4 - 2) }   // 0...1 → -2...2 米
+    static func worldZ(_ v: CGFloat) -> Float { Float(v * 3 - 1.2) } // 0...1 → -1.2...1.8 米
+
+    /// 校准网格实体组：10×10 红线 + 可行走多边形描边，全部贴地 y=0.001
+    static func makeDebugGrid() -> [Entity] {
+        var out: [Entity] = []
+        let mat = SimpleMaterial(color: .red.withAlphaComponent(0.35), isMetallic: false)
+        let y: Float = 0.001
+        // 网格线：沿 x/z 各 11 条，覆盖多边形外接范围
+        let xRange: [Float] = stride(from: -2.0, through: 2.01, by: 0.4).map { $0 }
+        let zRange: [Float] = stride(from: -1.2, through: 1.81, by: 0.3).map { $0 }
+        for x in xRange {
+            let bar = ModelEntity(mesh: .generateBox(size: [0.005, 0.001, 3.0]), materials: [mat])
+            bar.position = [x, y, 0.3]
+            out.append(bar)
+        }
+        for z in zRange {
+            let bar = ModelEntity(mesh: .generateBox(size: [4.0, 0.001, 0.005]), materials: [mat])
+            bar.position = [0, y, z]
+            out.append(bar)
+        }
+        // 可行走多边形描边（红线加粗）
+        let poly = walkablePolygon
+        for i in 0..<poly.count {
+            let a = poly[i], b = poly[(i + 1) % poly.count]
+            let ax = worldX(a.x), az = worldZ(a.y)
+            let bx = worldX(b.x), bz = worldZ(b.y)
+            let len = hypot(bx - ax, bz - az)
+            let bar = ModelEntity(mesh: .generateBox(size: [len, 0.002, 0.02]), materials: [
+                SimpleMaterial(color: .red.withAlphaComponent(0.8), isMetallic: false)
+            ])
+            bar.position = [(ax + bx) / 2, y, (az + bz) / 2]
+            bar.orientation = simd_quatf(angle: -atan2(bz - az, bx - ax), axis: [0, 1, 0])
+            out.append(bar)
+        }
+        let anchor = AnchorEntity(world: [0, 0, 0])
+        for e in out { anchor.addChild(e) }
+        return [anchor]
+    }
+
     /// 可行走地板多边形（单位坐标，按房间场景图标定；猫爪可落区域）
     static let walkablePolygon: [CGPoint] = [
         CGPoint(x: 0.16, y: 0.46), CGPoint(x: 0.88, y: 0.44),

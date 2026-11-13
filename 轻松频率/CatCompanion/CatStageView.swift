@@ -1,56 +1,84 @@
 import SwiftUI
+import RealityKit
 
-// MARK: - 舞台容器：背景 + 猫层(2D现网/3D插槽) + UI 叠加（CatCompanion 模块）
+// MARK: - CatStageView（技术规范见 docs/资产契约.md 附录）
+// 结构：Image(room_bg) 底层 → 透明 RealityView（3D 猫 + 隐形阴影地板 + 窗光）→ 上层悬浮 UI。
+// 不使用 ARView / SceneKit；iOS 18+（RealityView）。
 
-struct CatStageView<CatLayer: View, Overlay: View>: View {
-    let backgroundName: String
-    @ViewBuilder let catLayer: () -> CatLayer
+struct CatStageView<Overlay: View>: View {
+    /// 上层悬浮 UI（天气/设置/底部抽屉等），由调用方传入
     @ViewBuilder let overlay: () -> Overlay
-    /// 透视校准调试网格（开发期开，上架关）
-    var showDebugGrid = false
+    /// 3D 猫实体（模型未接入时可传 nil，仅看灯光/网格校准）
+    var catEntity: Entity? = nil
+
+    /// 虚拟相机参数：在模拟器里微调这三项使透视与木地板重合
+    var cameraPitchDegrees: Float = 58      // 俯角（值越大越俯视）
+    var cameraHeight: Float = 2.2         // 相机高度（米）
+    var cameraFieldOfView: Float = 50     // 垂直视场角
 
     var body: some View {
         ZStack(alignment: .top) {
-            bundleArtwork(backgroundName)
-                .resizable().scaledToFill()
+            // 底层：2.5D 房间背景
+            bundleArtwork("art-room")
+                .resizable()
+                .scaledToFill()
                 .allowsHitTesting(false)
-                .ignoresSafeArea(edges: .top)
-            catLayer()
-            overlay()
-            if showDebugGrid {
-                RoomDebugGrid()
-                    .allowsHitTesting(false)
-            }
-        }
-    }
-}
 
-/// 透视校准网格 + 锚点/障碍/玩具标记（对接 RoomNavigation）
-struct RoomDebugGrid: View {
-    var body: some View {
-        GeometryReader { geo in
-            Path { p in
-                // 可行走多边形
-                let pts = RoomNavigation.walkablePolygon.map {
-                    CGPoint(x: $0.x * geo.size.width, y: $0.y * geo.size.height)
+            // 中层：透明 RealityView（3D 内容层）
+            RealityView { content in
+                // 虚拟相机：放在房间中轴后方上方，俯角朝向地板
+                let camera = PerspectiveCamera()
+                camera.camera.fieldOfViewInDegrees = cameraFieldOfView
+                camera.orientation = simd_quatf(angle: -cameraPitchDegrees * .pi / 180, axis: [1, 0, 0])
+                camera.position = [0, cameraHeight, cameraHeight * tan(cameraPitchDegrees * .pi / 180)]
+                let camAnchor = AnchorEntity(world: .zero)
+                camAnchor.addChild(camera)
+                content.add(camAnchor)
+
+                // 隐形阴影接收地面：y=0，透明但接收动态阴影（透出底层木地板）
+                let floor = ModelEntity(
+                    mesh: .generatePlane(width: 20, depth: 20),
+                    materials: [OcclusionMaterial(receivesDynamicLighting: true)]
+                )
+                floor.position = [0, 0, 0]
+                floor.generateCollisionShapes(recursive: false)
+                let floorAnchor = AnchorEntity(world: [0, 0, 0])
+                floorAnchor.addChild(floor)
+                content.add(floorAnchor)
+
+                // 窗边斜射光：左上方暖白 DirectionalLight + 阴影
+                let light = DirectionalLight()
+                light.light.intensity = 1.2
+                light.light.color = .init(red: 1.0, green: 0.95, blue: 0.86, alpha: 1.0) // 暖白
+                light.shadow = DirectionalLightComponent.Shadow() // 实体级阴影，默认即柔和投影
+                let lightEntity = Entity()
+                lightEntity.components.set(light.light)
+                // 与房间左侧窗户入射角一致：从左上前方斜向右下后方
+                lightEntity.orientation = simd_quatf(angle: -50 * .pi / 180, axis: [1, 0, 0])
+                    * simd_quatf(angle: -35 * .pi / 180, axis: [0, 1, 0])
+                let lightAnchor = AnchorEntity(world: [-3, 4, 2])
+                lightAnchor.addChild(lightEntity)
+                content.add(lightAnchor)
+
+                // 透视校准辅助（开发期）
+                if RoomNavigation.debugGridEnabled {
+                    for e in RoomNavigation.makeDebugGrid() {
+                        content.add(e)
+                    }
                 }
-                p.addLines(pts); p.closeSubpath()
-            }
-            .stroke(Color.green.opacity(0.7), lineWidth: 1.5)
 
-            ForEach(RoomNavigation.obstacles.indices, id: \.self) { i in
-                Circle()
-                    .stroke(Color.red.opacity(0.6), lineWidth: 1)
-                    .frame(width: RoomNavigation.obstacles[i].radius * 2 * geo.size.width,
-                           height: RoomNavigation.obstacles[i].radius * 2 * geo.size.width)
-                    .position(x: RoomNavigation.obstacles[i].center.x * geo.size.width,
-                              y: RoomNavigation.obstacles[i].center.y * geo.size.height)
+                // 3D 猫（契约见 docs/资产契约.md；模型缺失时跳过，2D 层继续兜底）
+                if let catEntity {
+                    let catAnchor = AnchorEntity(world: [0, 0, 0])
+                    catAnchor.addChild(catEntity)
+                    content.add(catAnchor)
+                }
             }
-            ForEach(RoomNavigation.toys.indices, id: \.self) { i in
-                Circle().fill(Color.blue.opacity(0.7)).frame(width: 8, height: 8)
-                    .position(x: RoomNavigation.toys[i].x * geo.size.width,
-                              y: RoomNavigation.toys[i].y * geo.size.height)
-            }
+            .background(Color.clear)
+            .allowsHitTesting(false)
+
+            // 上层：悬浮 UI
+            overlay()
         }
     }
 }
