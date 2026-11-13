@@ -1,29 +1,35 @@
-// CatShader.metal — 毛绒逆光边缘高光（Fresnel Rim Light），契约见 docs/资产契约.md
-// 用法（3D 模型到位后）：对 cat_rigged 的材质替换 custom Material，applyRimLight 参数由 CatStageView 光照状态驱动。
-// 当前未挂到渲染路径（无模型），先行纳入编译，避免后续增量引入构建风险。
+// CatShader.metal — 3D 奶猫风格化表面着色器（CustomMaterial Surface Shader）
+// 目标：融入暖调插画风房间，消除 3D 塑料感。
+// 注意：本机缺 MetalToolchain，文件暂不编入 Xcode Target；在有 Xcode Metal 组件的机器上
+// 将 CatShader.metal 加入 Target 即可随默认 Metal Library 编译，函数名 catSurfaceShader。
 
-#include <metal_stdlib>
-using namespace metal;
+#include <RealityKit/RealityKit.h>
+using namespace realitykit;
 
-struct RimParams {
-    float intensity;      // 边缘光强度 0..1
-    float3 rimColor;      // 窗光色（暖白偏金）
-    float power;          // Fresnel 指数（越大边缘越窄）
-};
+/// sunlightBoost 经 material.custom.value.x 传入（Swift: StylizedCatMaterial），范围 0.2 ~ 1.2
+[[visible]] void catSurfaceShader(surface_parameters params)
+{
+    surface_data_t surface = params.surface();
 
-/// 标准 Fresnel 边缘光：视线与法线夹角越大（轮廓）越亮，模拟逆光下的毛绒勾边
-float3 applyRimLight(float3 baseColor, float3 normal, float3 viewDir, constant RimParams &params) {
-    float fresnel = pow(1.0 - saturate(dot(normalize(normal), normalize(viewDir))), params.power);
-    return baseColor + params.rimColor * fresnel * params.intensity;
-}
+    // 1) 保留原手绘纹理：base_color() 已含贴图采样与 tint，直接在其上加成
+    half3 base = surface.base_color();
 
-/// 完整 lambert + rim 片段着色（RealityKit custom material 的 modifySurface 等价实现参考）
-fragment float4 catFurFragment(float4 position [[position]],
-                               float3 normal [[user(normal)]],
-                               float3 viewDir [[user(viewDir)]],
-                               constant RimParams &params [[buffer(0)]],
-                               texture2d<float> baseTex [[texture(0)]]) {
-    constexpr sampler linearSampler(coord::normalized, filter::linear);
-    float3 base = baseTex.sample(linearSampler, position.xy * 0.0).rgb; // 采样坐标由调用方传入，此处占位
-    return float4(applyRimLight(base, normal, viewDir, params), 1.0);
+    // 2) 哑光手绘质感：极低高光 + 高粗糙度（覆盖材质原值）
+    surface.set_specular(half(0.02));
+    surface.set_roughness(half(0.88));
+
+    // 3) Fresnel 边缘高光：暖白微金，只在轮廓出现，模拟逆光绒毛
+    float boost = surface.custom_parameter().x;            // sunlightBoost
+    float3 V = surface.view_direction();                   // 视线方向
+    float3 N = surface.normal();                           // 法线
+    float fresnel = pow(1.0 - saturate(dot(normalize(N), normalize(V))), 3.0);
+    half3 rimColor = half3(1.0, 0.96, 0.88);               // 暖白微金
+    half3 rim = rimColor * half(fresnel * 0.55 * boost);   // boost 越高轮廓光越亮
+    surface.set_base_color(saturate(base + rim));
+
+    // 4) 阳光联动：走入光区整体微暖暖化（与房间光色温一致）
+    half warmth = half(0.03 * boost);
+    surface.set_base_color(half3(surface.base_color().r + warmth,
+                                 surface.base_color().g + warmth * half(0.7),
+                                 surface.base_color().b));
 }
