@@ -10,6 +10,8 @@ struct CatStageView<Overlay: View>: View {
     @ViewBuilder let overlay: () -> Overlay
     /// 3D 猫实体（模型未接入时可传 nil，仅看灯光/网格校准）
     var catEntity: Entity? = nil
+    /// 运动学引擎（骨骼覆盖 + 步态同步，Update 每帧驱动）
+    let locomotion = CatLocomotionEngine()
 
     /// 虚拟相机参数：在模拟器里微调这三项使透视与木地板重合
     var cameraPitchDegrees: Float = 58      // 俯角（值越大越俯视）
@@ -67,11 +69,18 @@ struct CatStageView<Overlay: View>: View {
                     }
                 }
 
+                // 订阅每帧更新：动画求值后写骨骼，实现 Post-Animation Override
+                _ = content.subscribe(to: SceneEvents.Update.self) { [locomotion] event in
+                    locomotion.update(event)
+                }
+
                 // 3D 猫（契约见 docs/资产契约.md；模型缺失时跳过，2D 层继续兜底）
                 if let catEntity {
                     let catAnchor = AnchorEntity(world: [0, 0, 0])
                     catAnchor.addChild(catEntity)
                     content.add(catAnchor)
+                    locomotion.attach(to: catEntity)
+                    StylizedCatMaterial.apply(to: catEntity)
                 }
             }
             .background(Color.clear)

@@ -1,37 +1,220 @@
 import Foundation
-import CoreGraphics
+import RealityKit
+import simd
 
-// MARK: - 运动学引擎：步速同步防滑步 + 3D 程序化脊柱/尾巴参数（CatCompanion 模块）
+// MARK: - CatLocomotionEngine（SceneEvents.Update 每帧驱动；骨骼覆盖在动画求值后生效）
+// 前提（已写入 docs/资产契约.md）：walk_normal 循环时长须为 1.0s，Root 位移不烘进动画。
 
-struct CatLocomotionEngine {
-    /// 一个完整步态循环的位移（单位坐标）。2D：10 帧画面走完这段距离，帧由位移驱动 → 任意移速都不滑步
-    static let strideLength: CGFloat = 0.115
+// Swift 的 sin/cos 对 Float 会提升为 Double，这里提供确定返回 Float 的三角函数
+private func fsin(_ x: Float) -> Float { Float(Foundation.sin(Double(x))) }
+private func fcos(_ x: Float) -> Float { Float(Foundation.cos(Double(x))) }
 
-    /// 2D：由累计位移算帧号（防滑步核心）
+final class CatLocomotionEngine {
+    // MARK: 可调参数
+    var baseWalkSpeed: Float = 0.55          // m/s，与 walk_normal 自然步幅匹配（契约值）
+    var turnSpring: Float = 10               // 转弯弹簧刚度
+    var turnDamping: Float = 6               // 转弯阻尼
+    var boneSpring: Float = 14               // 骨骼旋转弹簧
+
+    // MARK: 骨骼
+    private weak var root: Entity?
+    private var bones: [String: Entity] = [:]
+    private var walkController: AnimationPlaybackController?
+    private var idleController: AnimationPlaybackController?
+
+    // MARK: 运动状态
+    private var target: SIMD3<Float>?
+    private var heading: Float = 0           // 当前朝向（弧度，绕Y）
+    private var desiredHeading: Float = 0
+    private var turnVelocity: Float = 0
+    private var speed: Float = 0
+    private var stridePhase: Float = 0       // 步态相位（锚定 clip 1s 循环）
+    private var headingHistory: [(t: Float, h: Float)] = []  // 尾巴延迟用
+    private var now: Float = 0
+
+    // 转弯链弹簧状态（头/颈/腰1/腰2），权重 45/30/15/10
+    private let chain: [(name: String, weight: Float)] = [
+        ("Head", 0.45), ("Neck", 0.30), ("Spine2", 0.15), ("Spine1", 0.10)
+    ]
+    private var chainAngle: [String: Float] = [:]
+    private var chainVelocity: [String: Float] = [:]
+
+    // 耳朵雷达
+    private var earTimer: Float = 3
+    private var earActive: (name: String, t: Float)?
+
+    /// 骨骼覆盖值（欧拉，绕Y为主 + 少量Z弯曲）
+    private var boneYaw: [String: Float] = [:]
+    private var boneRoll: [String: Float] = [:]
+
+    // MARK: 安装
+
+    func attach(to cat: Entity) {
+        root = cat
+        for name in ["Root","Pelvis","Spine1","Spine2","Chest","Neck","Head","L_Ear","R_Ear",
+                     "Tail1","Tail2","Tail3","Tail4","Tail5"] {
+            bones[name] = cat.findEntity(named: name)
+        }
+        playIdle()
+    }
+
+    func setTarget(_ p: SIMD3<Float>?) { target = p }
+
+    private func playWalk() {
+        guard let root, walkController == nil else { return }
+        idleController?.stop(); idleController = nil
+        if let clip = root.availableAnimations.first(where: { $0.name == "walk_normal" }) ?? root.availableAnimations.first {
+            walkController = root.playAnimation(clip, transitionDuration: 0.15)
+        }
+    }
+
+    private func playIdle() {
+        guard let root, idleController == nil else { return }
+        walkController?.stop(); walkController = nil
+        if let clip = root.availableAnimations.first(where: { $0.name == "idle_sit" }) ?? root.availableAnimations.first {
+            idleController = root.playAnimation(clip, transitionDuration: 0.25)
+        }
+    }
+
+    // MARK: 每帧回调（RealityView content.subscribe(to: SceneEvents.Update) 注入）
+
+    func update(_ event: SceneEvents.Update) {
+        guard let root else { return }
+        let dt = Float(event.deltaTime)
+        now += dt
+        stridePhase = (stridePhase + dt).truncatingRemainder(dividingBy: 1.0) // walk_normal 契约 1s 循环
+
+        // 1) 速度曲线：SmoothDamp 起步/到达减速 + 步态支撑相速度剖面（duty≈0.6，真实猫步）
+        let moving = target != nil
+        var targetSpeed: Float = 0
+        if moving, let t = target {
+            let dist = simd_distance(t, root.position)
+            targetSpeed = dist > 0.35 ? baseWalkSpeed : baseWalkSpeed * max(dist / 0.35, 0.12) // 到达减速
+            if dist < 0.04 { target = nil }
+        }
+        // SmoothDamp 近似（指数趋近 + 限速，起步平滑）
+        let accel = (targetSpeed - speed) * min(1, dt * 5)
+        speed += accel
+        // 支撑相微速剖面：触地相身体越过支撑爪时减速、摆动相加速（防滑的生物力学来源）
+        let dutyWave: Float = Float(1.0) + Float(0.18) * fsin(stridePhase * 2 * Float.pi - Float(0.9))
+        let v = speed * dutyWave
+        /// 等效播放速率（RealityKit 公开 API 无 rate 控制；以速度锚定步态相位实现同一效果，
+        /// 若后续系统提供 rate，可直接用此值）
+        let playbackSpeed = speed / baseWalkSpeed
+
+        // 位移 + 平滑转弯
+        if moving, let t = target {
+            let dir = t - root.position
+            desiredHeading = atan2(dir.x, dir.z)
+            // 角度差 → 弹簧阻尼角速度
+            var delta = desiredHeading - heading
+            while delta > .pi { delta -= 2 * Float.pi }
+            while delta < -.pi { delta += 2 * Float.pi }
+            let angularAccel = delta * turnSpring - turnVelocity * turnDamping
+            turnVelocity += angularAccel * dt
+            heading += turnVelocity * dt
+            root.orientation = simd_quatf(angle: heading, axis: SIMD3<Float>(0, 1, 0)) // Root 只随整体航向，微分权给脊柱链
+            let sh: Float = fsin(heading)
+            let ch: Float = fcos(heading)
+            let step = SIMD3<Float>(sh, 0, ch) * SIMD3<Float>(v * dt, v * dt, v * dt)
+            root.position = root.position + step
+        } else if speed > 0.01 {
+            speed = max(0, speed - dt * 1.5)
+            let sh2: Float = fsin(heading); let ch2: Float = fcos(heading); let sv: Float = speed * dutyWave * dt; root.position = root.position + SIMD3<Float>(sh2 * sv, 0, ch2 * sv)
+        } else if idleController == nil {
+            playIdle()
+        }
+        let isWalking = (moving ?? false) || speed > 0.02
+        if isWalking && walkController == nil { playWalk() }
+
+        // 记录航向历史（尾巴延迟 0.08s/节）
+        headingHistory.append((now, heading))
+        while let first = headingHistory.first, now - first.t > 0.5 { headingHistory.removeFirst() }
+        func headingAt(_ ago: Float) -> Float {
+            let t = now - ago
+            for i in stride(from: headingHistory.count - 1, through: 1, by: -1) {
+                let a = headingHistory[i-1], b = headingHistory[i]
+                if a.t <= t && t <= b.t {
+                    let f = (t - a.t) / max(b.t - a.t, 0.0001)
+                    return a.h + (b.h - a.h) * f
+                }
+            }
+            return headingHistory.first?.h ?? heading
+        }
+
+        // 2) 程序化脊柱链：头先转 45% → 颈 30% → 腰 15% → 后腰 10%，弹簧阻尼
+        let chainDelta = { () -> Float in
+            var d = desiredHeading - heading
+            while d > .pi { d -= 2 * Float.pi }
+            while d < -.pi { d += 2 * Float.pi }
+            return d
+        }()
+        for (name, weight) in chain {
+            let goal = chainDelta * weight
+            let cur = chainAngle[name, default: 0]
+            let vel = chainVelocity[name, default: 0]
+            let a = (goal - cur) * boneSpring - vel * 8
+            let nv = vel + a * dt
+            chainVelocity[name] = nv
+            chainAngle[name] = cur + nv * dt
+            boneYaw[name] = chainAngle[name] ?? 0
+        }
+        // Root 补偿：链已分担大部分转角，Root 最终对齐航向（由上面 heading 驱动，无突变）
+
+        // 3) 尾巴：每节 0.08s 相位延迟的正弦 + 转弯离心情性反向偏移
+        let wag: Float = isWalking ? Float(1.0) : Float(0.35)
+        for i in 1...5 {
+            let name = "Tail\(i)"
+            let past = headingAt(Float(i) * 0.08)
+            let phaseArg: Float = stridePhase * 2 * Float.pi - Float(i) * Float(0.75)
+            let waveAmp: Float = (Float(4.0) + Float(i)) * wag
+            var bend: Float = fsin(phaseArg) * waveAmp
+            let inertialGain: Float = min(Float(1), abs(turnVelocity) * 6 + Float(0.3))
+            let inertial: Float = (heading - past) * Float(55) / Float(i) * inertialGain * Float(-1)
+            bend += inertial // 反向离心惯性
+            boneRoll[name] = bend
+        }
+
+        // 4) Idle 耳朵雷达：3~6s 随机单耳抖动 0.25s
+        earTimer -= dt
+        if earTimer <= 0 {
+            earTimer = Float.random(in: 3...6)
+            earActive = (Bool.random() ? "L_Ear" : "R_Ear", 0.25)
+        }
+        if var (name, t) = earActive {
+            t -= dt
+            let env = fsin((0.25 - t) / 0.25 * Float.pi)          // 回弹包络
+            boneRoll[name] = (boneRoll[name] ?? 0) + fsin(now * 55) * 14 * env
+            earActive = t > 0 ? (name, t) : nil
+        }
+
+        // MARK: Post-Animation 骨骼覆盖（Update 在动画求值后触发，直接写关节实体变换）
+        // 写相对父关节的局部旋转：yaw（水平）与 roll（侧弯）合成
+        for (name, yaw) in boneYaw {
+            guard let e = bones[name] else { continue }
+            let roll = boneRoll[name] ?? 0
+            let q = simd_quatf(angle: yaw * Float.pi / 180, axis: SIMD3<Float>(0, 1, 0))
+                * simd_quatf(angle: roll * Float.pi / 180, axis: SIMD3<Float>(0, 0, 1))
+            e.orientation = q
+        }
+        for (name, roll) in boneRoll {
+            if boneYaw[name] != nil { continue }
+            guard let e = bones[name] else { continue }
+            let q = simd_quatf(angle: roll * Float.pi / 180, axis: SIMD3<Float>(0, 0, 1))
+            e.orientation = q
+        }
+        StylizedCatMaterial.updateLightingForPosition(root.position)
+    }
+}
+
+// MARK: - 兼容接口（2D 行为管理器仍在使用）
+
+extension CatLocomotionEngine {
+    /// 2D：由累计位移算帧号（防滑步）
     static func frameIndex(distance: CGFloat) -> Int {
-        Int((distance / strideLength) * 10.0) % 10
+        Int((distance / 0.115) * 10.0) % 10
     }
-
-    // MARK: 3D 程序化参数（契约骨骼 Tail1-5 / Spine1-2 / Neck，模型到位后接 CatAvatar3DView）
-
-    /// 尾巴惯性延迟摆动：每节相位滞后、振幅递增（真实猫尾巴从根部到尖端逐渐放大）
-    static func tailSwing(phase: Double, segment: Int, speed: Double) -> Double {
-        let lag = Double(segment) * 0.55
-        let amp = 6.0 + Double(segment) * 2.5
-        return sin(phase - lag) * amp * min(1.0, speed * 8 + 0.4)
-    }
-
-    /// 脊柱随步态的侧向弯曲（每节相位微差，形成波浪）
-    static func spineBend(phase: Double, segment: Int) -> Double {
-        sin(phase - Double(segment) * 0.35) * 2.2
-    }
-
-    /// 颈部水平稳定补偿（头保持水平，罗小黑式；与身体起伏反相）
-    static func neckStabilize(phase: Double) -> Double {
-        -sin(phase) * 1.6
-    }
-
-    /// 步频对齐：给定移速（单位/秒），返回动画应播放的速率倍率（walk_normal 用）
+    /// 给定移速（单位/秒）求 walk_normal 播放速率倍率（3D 用）
     static func playbackRate(speed: CGFloat, stride: CGFloat) -> Double {
         guard stride > 0 else { return 1 }
         return Double(speed / stride)

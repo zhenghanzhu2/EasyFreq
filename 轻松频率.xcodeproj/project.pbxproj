@@ -34,6 +34,7 @@
 		A10000000000000500 /* PetHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000500 /* PetHome.swift */; };
 		A10000000000000600 /* PetRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000600 /* PetRoom.swift */; };
 		A1000000000000000e /* PetSpaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000e /* PetSpaceView.swift */; };
+		A1000000000000000br /* CatCompanion/CatLocomotionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000br /* CatCompanion/CatLocomotionEngine.swift */; };
 		A1000000000000000bq /* CatCompanion/CatMaterialBindings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bq /* CatCompanion/CatMaterialBindings.swift */; };
 		A1000000000000000bl /* CatCompanion/CatStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bl /* CatCompanion/CatStageView.swift */; };
 		A1000000000000000bn /* CatCompanion/RoomNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bn /* CatCompanion/RoomNavigation.swift */; };
@@ -154,6 +155,7 @@
 		B10000000000000500 /* PetHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetHome.swift; sourceTree = "<group>"; };
 		B10000000000000600 /* PetRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetRoom.swift; sourceTree = "<group>"; };
 		B1000000000000000e /* PetSpaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSpaceView.swift; sourceTree = "<group>"; };
+		B1000000000000000br /* CatCompanion/CatLocomotionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatLocomotionEngine.swift"; sourceTree = "<group>"; };
 		B1000000000000000bq /* CatCompanion/CatMaterialBindings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatMaterialBindings.swift"; sourceTree = "<group>"; };
 		B1000000000000000bl /* CatCompanion/CatStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatStageView.swift"; sourceTree = "<group>"; };
 		B1000000000000000bm /* CatCompanion/CatShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = "CatCompanion/CatShader.metal"; sourceTree = "<group>"; };
@@ -294,6 +296,7 @@
 				B10000000000000500 /* PetHome.swift */,
 				B10000000000000600 /* PetRoom.swift */,
 				B1000000000000000e /* PetSpaceView.swift */,
+				B1000000000000000br /* CatCompanion/CatLocomotionEngine.swift */,
 				B1000000000000000bq /* CatCompanion/CatMaterialBindings.swift */,
 				B1000000000000000bl /* CatCompanion/CatStageView.swift */,
 				B1000000000000000bm /* CatCompanion/CatShader.metal */,
@@ -573,6 +576,7 @@
 				A10000000000000500 /* PetHome.swift in Sources */,
 				A10000000000000600 /* PetRoom.swift in Sources */,
 				A1000000000000000e /* PetSpaceView.swift in Sources */,
+				A1000000000000000br /* CatCompanion/CatLocomotionEngine.swift in Sources */,
 				A1000000000000000bq /* CatCompanion/CatMaterialBindings.swift in Sources */,
 				A1000000000000000bl /* CatCompanion/CatStageView.swift in Sources */,
 				A1000000000000000bn /* CatCompanion/RoomNavigation.swift in Sources */,
