@@ -219,14 +219,9 @@ final class CatBrain: ObservableObject {
         walkTimer = Timer.scheduledTimer(withTimeInterval: tick, repeats: true) { [weak self] t in
             guard let self else { t.invalidate(); return }
             i += 1
-            self.gaitPhase += 2 * .pi / 60 / 0.55 // 步态周期 0.55s
-            if i % 12 == 0 {
-                self.walkFrame = (self.walkFrame + 1) % 4 // 步态周期：每 0.2s 推进一帧
-                // 走路中随机眨眼（罗小黑 f_022 式闭眼帧，约每 7 步一次）
-                if self.walkFrame == 1 && Double.random(in: 0...1) < 0.14 && !self.walkBlink {
-                    self.walkBlink = true
-                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.22) { self.walkBlink = false }
-                }
+            if i % 4 == 0 {
+                // 真实猫步态循环（真猫视频驱动重绘，10帧@15fps）
+                self.walkFrame = (self.walkFrame + 1) % 10
             }
             var p = min(1, CGFloat(i) / CGFloat(steps))
             p = p < 0.5 ? 2 * p * p : 1 - pow(-2 * p + 2, 2) / 2 // easeInOut
@@ -361,7 +356,11 @@ struct PetRoomView: View {
                 // 猫（占位素材：坐姿；移动时上下小弹跳模拟步伐）
                 Group {
                     if brain.action == .walk {
-                        CatPuppetView(facingRight: brain.facingRight, phase: brain.gaitPhase, blink: brain.walkBlink)
+                        bundleArtwork("wc_\(brain.facingRight ? "R" : "L")_\(String(format: "%02d", brain.walkFrame))")
+                            .resizable()
+                            .scaledToFit()
+                            .frame(width: catSize)
+                            .id("walk\(brain.walkFrame)") // 硬切
                     } else {
                         bundleArtwork(catImage)
                             .resizable()

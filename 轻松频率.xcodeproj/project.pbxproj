@@ -34,6 +34,7 @@
 		A10000000000000500 /* PetHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000500 /* PetHome.swift */; };
 		A10000000000000600 /* PetRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000600 /* PetRoom.swift */; };
 		A1000000000000000e /* PetSpaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000e /* PetSpaceView.swift */; };
+		A1000000000000000bk /* CatAvatar3DView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bk /* CatAvatar3DView.swift */; };
 		A1000000000000000000000A /* AmbientVisuals.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* AmbientVisuals.swift */; };
 		A1000000000000000000000B /* Artwork/art-sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* Artwork/art-sleep.png */; };
 		A1000000000000000000000P /* Artwork/KittenHero.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000P /* Artwork/KittenHero.png */; };
@@ -77,6 +78,27 @@
 		A1000000000000000000000v /* Artwork/p_torso_L.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000v /* Artwork/p_torso_L.png */; };
 		A1000000000000000000000w /* Artwork/KittenPassBlink.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000w /* Artwork/KittenPassBlink.png */; };
 		A1000000000000000000000x /* Artwork/KittenPassBlinkL.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000x /* Artwork/KittenPassBlinkL.png */; };
+		A1000000000000000000000ap /* Artwork/wc_R_00.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ap /* Artwork/wc_R_00.png */; };
+		A1000000000000000000000aq /* Artwork/wc_R_01.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000aq /* Artwork/wc_R_01.png */; };
+		A1000000000000000000000ar /* Artwork/wc_R_02.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ar /* Artwork/wc_R_02.png */; };
+		A1000000000000000000000as /* Artwork/wc_R_03.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000as /* Artwork/wc_R_03.png */; };
+		A1000000000000000000000at /* Artwork/wc_R_04.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000at /* Artwork/wc_R_04.png */; };
+		A1000000000000000000000au /* Artwork/wc_R_05.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000au /* Artwork/wc_R_05.png */; };
+		A1000000000000000000000av /* Artwork/wc_R_06.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000av /* Artwork/wc_R_06.png */; };
+		A1000000000000000000000aw /* Artwork/wc_R_07.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000aw /* Artwork/wc_R_07.png */; };
+		A1000000000000000000000ax /* Artwork/wc_R_08.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ax /* Artwork/wc_R_08.png */; };
+		A1000000000000000000000ay /* Artwork/wc_R_09.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ay /* Artwork/wc_R_09.png */; };
+		A1000000000000000000000az /* Artwork/wc_L_00.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000az /* Artwork/wc_L_00.png */; };
+		A1000000000000000000000ba /* Artwork/wc_L_01.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ba /* Artwork/wc_L_01.png */; };
+		A1000000000000000000000bb /* Artwork/wc_L_02.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bb /* Artwork/wc_L_02.png */; };
+		A1000000000000000000000bc /* Artwork/wc_L_03.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bc /* Artwork/wc_L_03.png */; };
+		A1000000000000000000000bd /* Artwork/wc_L_04.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bd /* Artwork/wc_L_04.png */; };
+		A1000000000000000000000be /* Artwork/wc_L_05.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000be /* Artwork/wc_L_05.png */; };
+		A1000000000000000000000bf /* Artwork/wc_L_06.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bf /* Artwork/wc_L_06.png */; };
+		A1000000000000000000000bg /* Artwork/wc_L_07.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bg /* Artwork/wc_L_07.png */; };
+		A1000000000000000000000bh /* Artwork/wc_L_08.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bh /* Artwork/wc_L_08.png */; };
+		A1000000000000000000000bi /* Artwork/wc_L_09.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bi /* Artwork/wc_L_09.png */; };
+		A1000000000000000000000bj /* Artwork/walkcycle.json in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bj /* Artwork/walkcycle.json */; };
 		A1000000000000000000000aa /* Artwork/pp_rearLeg_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000aa /* Artwork/pp_rearLeg_R.png */; };
 		A1000000000000000000000ab /* Artwork/pp_frontLeg_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ab /* Artwork/pp_frontLeg_R.png */; };
 		A1000000000000000000000ac /* Artwork/pp_tail_R.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ac /* Artwork/pp_tail_R.png */; };
@@ -127,6 +149,7 @@
 		B10000000000000500 /* PetHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetHome.swift; sourceTree = "<group>"; };
 		B10000000000000600 /* PetRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetRoom.swift; sourceTree = "<group>"; };
 		B1000000000000000e /* PetSpaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSpaceView.swift; sourceTree = "<group>"; };
+		B1000000000000000bk /* CatAvatar3DView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatAvatar3DView.swift; sourceTree = "<group>"; };
 		B1000000000000000000000C /* AmbientVisuals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientVisuals.swift; sourceTree = "<group>"; };
 		B1000000000000000000000D /* Artwork/art-sleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/art-sleep.png"; sourceTree = "<group>"; };
 		B1000000000000000000000P /* Artwork/KittenHero.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenHero.png"; sourceTree = "<group>"; };
@@ -170,6 +193,27 @@
 		B1000000000000000000000v /* Artwork/p_torso_L.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/p_torso_L.png"; sourceTree = "<group>"; };
 		B1000000000000000000000w /* Artwork/KittenPassBlink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenPassBlink.png"; sourceTree = "<group>"; };
 		B1000000000000000000000x /* Artwork/KittenPassBlinkL.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/KittenPassBlinkL.png"; sourceTree = "<group>"; };
+		B1000000000000000000000ap /* Artwork/wc_R_00.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_00.png"; sourceTree = "<group>"; };
+		B1000000000000000000000aq /* Artwork/wc_R_01.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_01.png"; sourceTree = "<group>"; };
+		B1000000000000000000000ar /* Artwork/wc_R_02.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_02.png"; sourceTree = "<group>"; };
+		B1000000000000000000000as /* Artwork/wc_R_03.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_03.png"; sourceTree = "<group>"; };
+		B1000000000000000000000at /* Artwork/wc_R_04.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_04.png"; sourceTree = "<group>"; };
+		B1000000000000000000000au /* Artwork/wc_R_05.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_05.png"; sourceTree = "<group>"; };
+		B1000000000000000000000av /* Artwork/wc_R_06.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_06.png"; sourceTree = "<group>"; };
+		B1000000000000000000000aw /* Artwork/wc_R_07.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_07.png"; sourceTree = "<group>"; };
+		B1000000000000000000000ax /* Artwork/wc_R_08.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_08.png"; sourceTree = "<group>"; };
+		B1000000000000000000000ay /* Artwork/wc_R_09.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_R_09.png"; sourceTree = "<group>"; };
+		B1000000000000000000000az /* Artwork/wc_L_00.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_00.png"; sourceTree = "<group>"; };
+		B1000000000000000000000ba /* Artwork/wc_L_01.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_01.png"; sourceTree = "<group>"; };
+		B1000000000000000000000bb /* Artwork/wc_L_02.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_02.png"; sourceTree = "<group>"; };
+		B1000000000000000000000bc /* Artwork/wc_L_03.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_03.png"; sourceTree = "<group>"; };
+		B1000000000000000000000bd /* Artwork/wc_L_04.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_04.png"; sourceTree = "<group>"; };
+		B1000000000000000000000be /* Artwork/wc_L_05.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_05.png"; sourceTree = "<group>"; };
+		B1000000000000000000000bf /* Artwork/wc_L_06.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_06.png"; sourceTree = "<group>"; };
+		B1000000000000000000000bg /* Artwork/wc_L_07.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_07.png"; sourceTree = "<group>"; };
+		B1000000000000000000000bh /* Artwork/wc_L_08.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_08.png"; sourceTree = "<group>"; };
+		B1000000000000000000000bi /* Artwork/wc_L_09.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/wc_L_09.png"; sourceTree = "<group>"; };
+		B1000000000000000000000bj /* Artwork/walkcycle.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "Artwork/walkcycle.json"; sourceTree = "<group>"; };
 		B1000000000000000000000aa /* Artwork/pp_rearLeg_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/pp_rearLeg_R.png"; sourceTree = "<group>"; };
 		B1000000000000000000000ab /* Artwork/pp_frontLeg_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/pp_frontLeg_R.png"; sourceTree = "<group>"; };
 		B1000000000000000000000ac /* Artwork/pp_tail_R.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "Artwork/pp_tail_R.png"; sourceTree = "<group>"; };
@@ -239,6 +283,7 @@
 				B10000000000000500 /* PetHome.swift */,
 				B10000000000000600 /* PetRoom.swift */,
 				B1000000000000000e /* PetSpaceView.swift */,
+				B1000000000000000bk /* CatAvatar3DView.swift */,
 				B1000000000000000000000C /* AmbientVisuals.swift */,
 				B1000000000000000000000D /* Artwork/art-sleep.png */,
 				B1000000000000000000000P /* Artwork/KittenHero.png */,
@@ -282,6 +327,27 @@
 				B1000000000000000000000v /* Artwork/p_torso_L.png */,
 				B1000000000000000000000w /* Artwork/KittenPassBlink.png */,
 				B1000000000000000000000x /* Artwork/KittenPassBlinkL.png */,
+				B1000000000000000000000ap /* Artwork/wc_R_00.png */,
+				B1000000000000000000000aq /* Artwork/wc_R_01.png */,
+				B1000000000000000000000ar /* Artwork/wc_R_02.png */,
+				B1000000000000000000000as /* Artwork/wc_R_03.png */,
+				B1000000000000000000000at /* Artwork/wc_R_04.png */,
+				B1000000000000000000000au /* Artwork/wc_R_05.png */,
+				B1000000000000000000000av /* Artwork/wc_R_06.png */,
+				B1000000000000000000000aw /* Artwork/wc_R_07.png */,
+				B1000000000000000000000ax /* Artwork/wc_R_08.png */,
+				B1000000000000000000000ay /* Artwork/wc_R_09.png */,
+				B1000000000000000000000az /* Artwork/wc_L_00.png */,
+				B1000000000000000000000ba /* Artwork/wc_L_01.png */,
+				B1000000000000000000000bb /* Artwork/wc_L_02.png */,
+				B1000000000000000000000bc /* Artwork/wc_L_03.png */,
+				B1000000000000000000000bd /* Artwork/wc_L_04.png */,
+				B1000000000000000000000be /* Artwork/wc_L_05.png */,
+				B1000000000000000000000bf /* Artwork/wc_L_06.png */,
+				B1000000000000000000000bg /* Artwork/wc_L_07.png */,
+				B1000000000000000000000bh /* Artwork/wc_L_08.png */,
+				B1000000000000000000000bi /* Artwork/wc_L_09.png */,
+				B1000000000000000000000bj /* Artwork/walkcycle.json */,
 				B1000000000000000000000aa /* Artwork/pp_rearLeg_R.png */,
 				B1000000000000000000000ab /* Artwork/pp_frontLeg_R.png */,
 				B1000000000000000000000ac /* Artwork/pp_tail_R.png */,
@@ -420,6 +486,27 @@
 				A1000000000000000000000v /* Artwork/p_torso_L.png in Resources */,
 				A1000000000000000000000w /* Artwork/KittenPassBlink.png in Resources */,
 				A1000000000000000000000x /* Artwork/KittenPassBlinkL.png in Resources */,
+				A1000000000000000000000ap /* Artwork/wc_R_00.png in Resources */,
+				A1000000000000000000000aq /* Artwork/wc_R_01.png in Resources */,
+				A1000000000000000000000ar /* Artwork/wc_R_02.png in Resources */,
+				A1000000000000000000000as /* Artwork/wc_R_03.png in Resources */,
+				A1000000000000000000000at /* Artwork/wc_R_04.png in Resources */,
+				A1000000000000000000000au /* Artwork/wc_R_05.png in Resources */,
+				A1000000000000000000000av /* Artwork/wc_R_06.png in Resources */,
+				A1000000000000000000000aw /* Artwork/wc_R_07.png in Resources */,
+				A1000000000000000000000ax /* Artwork/wc_R_08.png in Resources */,
+				A1000000000000000000000ay /* Artwork/wc_R_09.png in Resources */,
+				A1000000000000000000000az /* Artwork/wc_L_00.png in Resources */,
+				A1000000000000000000000ba /* Artwork/wc_L_01.png in Resources */,
+				A1000000000000000000000bb /* Artwork/wc_L_02.png in Resources */,
+				A1000000000000000000000bc /* Artwork/wc_L_03.png in Resources */,
+				A1000000000000000000000bd /* Artwork/wc_L_04.png in Resources */,
+				A1000000000000000000000be /* Artwork/wc_L_05.png in Resources */,
+				A1000000000000000000000bf /* Artwork/wc_L_06.png in Resources */,
+				A1000000000000000000000bg /* Artwork/wc_L_07.png in Resources */,
+				A1000000000000000000000bh /* Artwork/wc_L_08.png in Resources */,
+				A1000000000000000000000bi /* Artwork/wc_L_09.png in Resources */,
+				A1000000000000000000000bj /* Artwork/walkcycle.json in Resources */,
 				A1000000000000000000000aa /* Artwork/pp_rearLeg_R.png in Resources */,
 				A1000000000000000000000ab /* Artwork/pp_frontLeg_R.png in Resources */,
 				A1000000000000000000000ac /* Artwork/pp_tail_R.png in Resources */,
@@ -469,6 +556,7 @@
 				A10000000000000500 /* PetHome.swift in Sources */,
 				A10000000000000600 /* PetRoom.swift in Sources */,
 				A1000000000000000e /* PetSpaceView.swift in Sources */,
+				A1000000000000000bk /* CatAvatar3DView.swift in Sources */,
 				A1000000000000000000000A /* AmbientVisuals.swift in Sources */,
 				A1000000000000000000000F /* ScienceLibrary.swift in Sources */,
 				A10000000000000000000010 /* SettingsFeatures.swift in Sources */,
