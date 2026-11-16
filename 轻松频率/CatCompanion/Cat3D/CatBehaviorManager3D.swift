@@ -86,10 +86,10 @@ final class CatBehaviorManager3D {
         let target = SIMD3<Float>(RoomNavigation.worldX(p.x), 0, RoomNavigation.worldZ(p.y))
         let dist = simd_distance(target, cur)
         guard dist > 0.12 else { return }   // 点在自己脚下=摸摸，不挪窝
-        // 立即下发目标（引擎转向弹簧约 0.1s 内把身体转到目标方向），
-        // 状态锁为 respondToTap，期间的 decide() 不会触发，随机漫步无法劫持
-        engine.setTarget(target - simd_normalize(target - cur) * 0.08)
+        // 先朝向（faceTowards 会清空 target），再下发走路目标；状态锁为 respondToTap，
+        // 期间的 decide() 不会触发，随机漫步无法劫持
         engine.faceTowards(target)
+        engine.setTarget(target - simd_normalize(target - cur) * 0.08)
         state = .respondToTap
         #if DEBUG
         CatDebugLog.tap.log("respondToTap 立即下发 target=\(target) cur=\(cur) dist=\(dist)")

@@ -48,21 +48,21 @@ struct CatStageView<Overlay: View>: View {
     /// 点击落点提示：0.7 秒双层放大涟漪，确保用户明确感知点击生效
     private func spawnTapMarker(at worldPos: SIMD3<Float>) {
         guard let anchor = stageRef?.markerAnchor else { return }
-        var mat = UnlitMaterial(color: .init(white: 1.0, alpha: 0.6))
+        var mat = UnlitMaterial(color: .init(white: 1.0, alpha: 0.45))
         mat.blending = .transparent(opacity: .init(scale: 1.0))
-        // 外圈
-        let outer = ModelEntity(mesh: .generateSphere(radius: 0.07), materials: [mat])
-        outer.position = [worldPos.x, 0.012, worldPos.z]
-        outer.transform.scale = [0.3, 0.08, 0.3]
+        // 外圈（压扁的环，不是球）
+        let outer = ModelEntity(mesh: .generateSphere(radius: 0.09), materials: [mat])
+        outer.position = [worldPos.x, 0.010, worldPos.z]
+        outer.transform.scale = [0.3, 0.045, 0.3]
         anchor.addChild(outer)
-        outer.move(to: Transform(scale: [2.2, 0.22, 2.2]), relativeTo: anchor,
+        outer.move(to: Transform(scale: [2.4, 0.08, 2.4]), relativeTo: anchor,
                    duration: 0.7, timingFunction: .easeOut)
         // 内圈（延迟一点跟上，形成双环）
-        let inner = ModelEntity(mesh: .generateSphere(radius: 0.05), materials: [mat])
-        inner.position = [worldPos.x, 0.014, worldPos.z]
-        inner.transform.scale = [0.2, 0.06, 0.2]
+        let inner = ModelEntity(mesh: .generateSphere(radius: 0.06), materials: [mat])
+        inner.position = [worldPos.x, 0.012, worldPos.z]
+        inner.transform.scale = [0.2, 0.035, 0.2]
         anchor.addChild(inner)
-        inner.move(to: Transform(scale: [1.5, 0.15, 1.5]), relativeTo: anchor,
+        inner.move(to: Transform(scale: [1.6, 0.06, 1.6]), relativeTo: anchor,
                    duration: 0.55, timingFunction: .easeOut)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.72) {
             outer.removeFromParent()
