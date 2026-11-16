@@ -45,19 +45,28 @@ struct CatStageView<Overlay: View>: View {
     var cameraTarget: SIMD3<Float> = [0, 0, 0.3]       // 视线落点（房间中部地板）
     var cameraFieldOfView: Float = 55                  // 垂直视场角
 
-    /// 点击落点提示：0.3 秒放大的扁圆片涟漪，到点自动移除
+    /// 点击落点提示：0.7 秒双层放大涟漪，确保用户明确感知点击生效
     private func spawnTapMarker(at worldPos: SIMD3<Float>) {
         guard let anchor = stageRef?.markerAnchor else { return }
-        var mat = UnlitMaterial(color: .init(white: 1.0, alpha: 0.55))
+        var mat = UnlitMaterial(color: .init(white: 1.0, alpha: 0.6))
         mat.blending = .transparent(opacity: .init(scale: 1.0))
-        let marker = ModelEntity(mesh: .generateSphere(radius: 0.06), materials: [mat])
-        marker.position = [worldPos.x, 0.012, worldPos.z]
-        marker.transform.scale = [0.35, 0.1, 0.35]
-        anchor.addChild(marker)
-        marker.move(to: Transform(scale: [1.6, 0.28, 1.6]), relativeTo: anchor,
-                    duration: 0.3, timingFunction: .easeOut)
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
-            marker.removeFromParent()
+        // 外圈
+        let outer = ModelEntity(mesh: .generateSphere(radius: 0.07), materials: [mat])
+        outer.position = [worldPos.x, 0.012, worldPos.z]
+        outer.transform.scale = [0.3, 0.08, 0.3]
+        anchor.addChild(outer)
+        outer.move(to: Transform(scale: [2.2, 0.22, 2.2]), relativeTo: anchor,
+                   duration: 0.7, timingFunction: .easeOut)
+        // 内圈（延迟一点跟上，形成双环）
+        let inner = ModelEntity(mesh: .generateSphere(radius: 0.05), materials: [mat])
+        inner.position = [worldPos.x, 0.014, worldPos.z]
+        inner.transform.scale = [0.2, 0.06, 0.2]
+        anchor.addChild(inner)
+        inner.move(to: Transform(scale: [1.5, 0.15, 1.5]), relativeTo: anchor,
+                   duration: 0.55, timingFunction: .easeOut)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.72) {
+            outer.removeFromParent()
+            inner.removeFromParent()
         }
     }
 
@@ -172,6 +181,9 @@ struct CatStageView<Overlay: View>: View {
                 SpatialTapGesture()
                     .targetedToAnyEntity()
                     .onEnded { value in
+                        #if DEBUG
+                        CatDebugLog.tap.log("gesture fired entity=\(value.entity.name)")
+                        #endif
                         guard value.entity.name == "cat_floor" else { return }
                         let size = geo.size
                         let loc = value.location          // RealityView 本地坐标

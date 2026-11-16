@@ -271,8 +271,8 @@ final class CatRig: ObservableObject {
     init() {
         let e = CatLocomotionEngine()
         e.idleClipName = Cat3DClip.idle.rawValue
-        // 移动速度（m/s）：与走路动画迈步节奏的视觉匹配靠微调这个值（当前模型步幅未知，0.25 起步）
-        e.baseWalkSpeed = 0.25
+        // 移动速度（m/s）：与走路动画迈步节奏的视觉匹配靠微调这个值
+        e.baseWalkSpeed = 0.32
         self.engine = e
         self.behavior = CatBehaviorManager3D(engine: e)
         RoomNavigation.debugGridEnabled = false
