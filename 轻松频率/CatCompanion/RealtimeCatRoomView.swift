@@ -8,22 +8,16 @@ import simd
 // 结构复用 CatStageView：art-room 背景 → 透明 RealityView → 上层 UI 由 HomeView 叠加。
 
 enum Cat3DClip: String, CaseIterable {
-    case idleStand = "idle_stand"
-    case idleSit = "idle_sit"
-    case idleLoaf = "idle_loaf"
-    case walkNormal = "walk_normal"
-    case walkStart = "walk_start"
-    case walkStop = "walk_stop"
-    case sitDown = "sit_down"
-    case lieDown = "lie_down"
+    case idle = "Idle"
+    case walk = "Walk"
+    case sneak = "Sneak"
 
-    /// Blender 24fps 帧数换算时长（秒）
+    /// 循环片段时长（秒，24fps 帧数换算）， Sneak 较长可作长时间巡逻表演
     var duration: Float {
         switch self {
-        case .idleStand, .idleSit, .idleLoaf: return 6.0
-        case .walkNormal: return 1.54
-        case .walkStart, .walkStop: return 1.05
-        case .sitDown, .lieDown: return 3.05
+        case .idle: return 1.96   // 47f
+        case .walk: return 1.38   // 33f
+        case .sneak: return 2.25  // 54f
         }
     }
 }
@@ -54,8 +48,8 @@ final class Cat3DClipLibrary: ObservableObject {
             }
             do {
                 let entity = try await Entity.load(contentsOf: url)
-                // 选中动作名的所有轨道（Blender 导出会把骨骼/形态键/对象拆成多个同名轨道），
-                // 漏一个就会出现"部分动画"的假雕像；匹配不到再回退到全部轨道
+                // 选中真实动画轨道：USD 导出忽略动作名，真实轨道名以 "/Anim[" 结尾，
+                // 其余 "default subtree/global scene animation" 是空壳噪声必须排除
                 var matched: [AnimationResource] = []
                 func collect(_ e: Entity, _ filter: (String) -> Bool) {
                     for a in e.availableAnimations where filter("\(a.name)") {
@@ -63,7 +57,7 @@ final class Cat3DClipLibrary: ObservableObject {
                     }
                     for c in e.children { collect(c, filter) }
                 }
-                collect(entity) { $0.contains(clip.rawValue) }
+                collect(entity) { $0.contains("/Anim[") }
                 if matched.isEmpty {
                     collect(entity) { _ in true }
                 }
@@ -72,7 +66,7 @@ final class Cat3DClipLibrary: ObservableObject {
                     return
                 }
                 loaded[clip.rawValue] = matched
-                if clip == .idleStand { masterEntity = entity }
+                if clip == .idle { masterEntity = entity }
                 #if DEBUG
                 // 完整打印该文件匹配到的轨道名（不过滤），供控制台核对模型内部动作
                 let names = matched.map { "\($0.name)" }.joined(separator: " | ")
@@ -167,12 +161,9 @@ final class CatRig: ObservableObject {
 
     init() {
         let e = CatLocomotionEngine()
-        e.idleClipName = Cat3DClip.idleStand.rawValue
-        e.proceduralOverridesEnabled = false
-        // 移动速度 0.25 m/s（可调）；注意：与烘焙步幅(0.066 m/s)差约4倍，速度快时脚底会有可见滑动，
-        // 要完全不滑步就把这个值降到 0.066 或回 Blender 加速重烘走路动画
+        e.idleClipName = Cat3DClip.idle.rawValue
+        // 移动速度（m/s）：与走路动画迈步节奏的视觉匹配靠微调这个值（当前模型步幅未知，0.25 起步）
         e.baseWalkSpeed = 0.25
-        e.dutyWaveAmplitude = 0
         self.engine = e
         self.behavior = CatBehaviorManager3D(engine: e)
         RoomNavigation.debugGridEnabled = false

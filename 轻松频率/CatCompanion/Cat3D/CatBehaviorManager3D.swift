@@ -2,58 +2,38 @@ import Foundation
 import RealityKit
 import simd
 
-// MARK: - 3D 宠物自主行为状态机（串联 Stage/Material/Locomotion）
-// 注：类名 CatBehaviorManager3D 因现网 2D 已占用 CatBehaviorManager；2D 退役后统一改名。
+// MARK: - 3D 宠物自主行为状态机（串联 Stage/Locomotion）
+// 新模型（munchkin_cat）可用动作：Idle / Walk / Sneak（Blender 从单条时间轴分割）。
 
 final class CatBehaviorManager3D {
     enum State {
-        case idleSit, wander, interactToy, respondToTap, companion
+        case idle, wander, respondToTap, companion
     }
 
     private let engine: CatLocomotionEngine
-    private var state: State = .idleSit
-    private var stateTimer: Float = 0
+    private var state: State = .idle
     private var nextDecision: Float = 0
-
-    /// 玩具实体（毛线球/小老鼠）
-    private var toys: [String: Entity] = [:]
-    private var rolling: (entity: Entity, dir: SIMD3<Float>, v: Float)?
 
     /// 陪伴听音模式
     private var companion = false
-    /// 趴卧/坐姿保持的起身时刻（到点切回 idle_stand）
-    private var pendingStandAt: Float?
-    /// 阳光区中心（世界坐标，来自 StylizedCatMaterial.sunbeamPolygon 中心换算）
     /// 阳光区中心（世界坐标；单位(0.48,0.68) → 世界，与 StylizedCatMaterial.sunbeamPolygon 一致）
     private let sunspot = SIMD3<Float>(-0.08, 0, 0.84)
 
     init(engine: CatLocomotionEngine) { self.engine = engine }
 
-    func registerToy(_ entity: Entity, name: String) { toys[name] = entity }
-
     /// 每帧驱动（挂在 SceneEvents.Update 同一订阅里，先于 engine.update 或后均可）
     func update(_ dt: Float) {
         nowTick += dt
-        updateRolling(dt)
         switch state {
-        case .idleSit:
-            if let t = pendingStandAt, nowTick >= t {
-                pendingStandAt = nil
-                engine.idleClipName = Cat3DClip.idleStand.rawValue
-                engine.resumeIdle()
-                stateTimer = Float.random(in: 5...12)
-                nextDecision = nowTick + stateTimer
-            }
+        case .idle:
             if nowTick >= nextDecision { decide() }
         case .wander:
-            if engine.hasArrived { enter(.idleSit) }
-        case .interactToy:
-            if engine.hasArrived { startPawPlay() }
+            if engine.hasArrived { enter(.idle) }
         case .respondToTap:
             // 目标已立即下发，走到后回闲置
-            if engine.hasArrived { enter(.idleSit) }
+            if engine.hasArrived { enter(.idle) }
         case .companion:
-            if engine.hasArrived { /* 已趴好，仅呼吸/转头由引擎 idle 细节负责 */ }
+            if engine.hasArrived { /* 已到位陪伴 */ }
         }
     }
 
@@ -64,9 +44,9 @@ final class CatBehaviorManager3D {
     private func enter(_ s: State) {
         state = s
         switch s {
-        case .idleSit:
-            stateTimer = Float.random(in: 5...12)   // 停留 5~12s
-            nextDecision = nowTick + stateTimer
+        case .idle:
+            // 停留 5~12s 后重新决策
+            nextDecision = nowTick + Float.random(in: 5...12)
         case .wander:
             // 多边形内随机目标，距当前 >0.4m
             for _ in 0..<24 {
@@ -78,11 +58,6 @@ final class CatBehaviorManager3D {
                 }
             }
             engine.setTarget(SIMD3<Float>(0, 0, 0.3))
-        case .interactToy:
-            guard let toy = toys.randomElement()?.value else { enter(.idleSit); return }
-            let dir = simd_normalize(engine.catPosition - toy.position)
-            let stopAt = toy.position + dir * 0.15     // 距玩具 0.15m 停下
-            engine.setTarget(stopAt)
         case .respondToTap:
             break // 目标已由 respondToTap 设置
         case .companion:
@@ -92,21 +67,9 @@ final class CatBehaviorManager3D {
 
     private func decide() {
         if companion { enter(.companion); return }
-        let r = Float.random(in: 0...1)
-        if r < 0.5 { enter(.wander) }
-        else if r < 0.75 { rest(down: Cat3DClip.sitDown.rawValue, idle: Cat3DClip.idleSit.rawValue) }
-        else { rest(down: Cat3DClip.lieDown.rawValue, idle: Cat3DClip.idleLoaf.rawValue) }
-    }
-
-    /// 趴下/坐下：先播一次性 down 片段，再循环对应 idle；保持 6~14s 后起身回站立
-    private func rest(down: String, idle: String) {
-        engine.idleClipName = idle
-        let downDur = Cat3DClip(rawValue: down)?.duration ?? 3.0
-        engine.playAction(duration: downDur, onComplete: { [weak self] in
-            self?.engine.resumeIdle()
-        }, clipName: down)
-        pendingStandAt = nowTick + downDur + Float.random(in: 6...14)
-        nextDecision = nowTick + downDur + 60   // 保底，防 pendingStandAt 漏触发卡死
+        // 60% 随机散步，40% 继续待着（新模型暂只有 Idle/Walk/Sneak 三个动作）
+        if Float.random(in: 0...1) < 0.6 { enter(.wander) }
+        else { nextDecision = nowTick + Float.random(in: 3...6) }
     }
 
     // MARK: 交互
@@ -133,37 +96,10 @@ final class CatBehaviorManager3D {
         #endif
     }
 
-    /// 陪伴听音：true → 走到阳光区趴下（idle_loaf），减少走动
+    /// 陪伴听音：true → 走到阳光区停下陪伴，减少走动
     func companionMode(isListening: Bool) {
         companion = isListening
         if isListening { enter(.companion) }
-        else { enter(.idleSit) }
-    }
-
-    // MARK: 拨弄玩具
-
-    private func startPawPlay() {
-        guard let (name, toy) = toys.randomElement() else { enter(.idleSit); return }
-        engine.faceTowards(toy.position)
-        engine.playAction(
-            duration: 1.2, contactAt: 0.35,
-            onContact: { [weak self] in self?.rollToy(name) },
-            onComplete: { [weak self] in self?.enter(.idleSit) }
-        )
-    }
-
-    /// 玩具滚动：沿地板方向给初速，指数阻尼停下
-    private func rollToy(_ name: String) {
-        guard let toy = toys[name] else { return }
-        let dir = simd_normalize(toy.position - engine.catPosition)
-        rolling = (toy, SIMD3<Float>(dir.x, 0, dir.z), 1.4)
-    }
-
-    private func updateRolling(_ dt: Float) {
-        guard var r = rolling else { return }
-        r.entity.position = r.entity.position + r.dir * (r.v * dt)
-        r.v *= Float(Foundation.exp(Double(-3.2 * dt)))   // 阻尼
-        if r.v < 0.05 { rolling = nil; return }
-        rolling = r
+        else { enter(.idle) }
     }
 }
