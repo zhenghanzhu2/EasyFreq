@@ -1,6 +1,11 @@
 import SwiftUI
 import RealityKit
 
+// MARK: - 点击落点标记的桥接引用（RealityView make 闭包创建锚点，手势闭包往里放标记）
+final class CatStageRef {
+    var markerAnchor: AnchorEntity?
+}
+
 // MARK: - CatStageView（技术规范见 docs/资产契约.md 附录）
 // 结构：Image(room_bg) 底层 → 透明 RealityView（3D 猫 + 隐形阴影地板 + 窗光）→ 上层悬浮 UI。
 // 不使用 ARView / SceneKit；iOS 18+（RealityView）。
@@ -14,6 +19,8 @@ struct CatStageView<Overlay: View>: View {
     let locomotion: CatLocomotionEngine
     /// 3D 行为状态机（自主行为 + 点击响应 + 陪伴听音）
     let behavior: CatBehaviorManager3D
+    /// 点击落点标记锚点的桥接（由 RealtimeCatRoomView 持有，保证跨视图重建唯一）
+    var stageRef: CatStageRef?
 
     init(overlay: @escaping () -> Overlay) {
         self.overlay = overlay
@@ -24,17 +31,35 @@ struct CatStageView<Overlay: View>: View {
 
     /// 实时 3D：外部注入已加载的猫实体与引擎/行为（模型异步加载完成后才创建本视图）
     init(overlay: @escaping () -> Overlay, catEntity: Entity?,
-         locomotion: CatLocomotionEngine, behavior: CatBehaviorManager3D) {
+         locomotion: CatLocomotionEngine, behavior: CatBehaviorManager3D,
+         stageRef: CatStageRef? = nil) {
         self.overlay = overlay
         self.catEntity = catEntity
         self.locomotion = locomotion
         self.behavior = behavior
+        self.stageRef = stageRef
     }
 
     /// 虚拟相机参数：在模拟器里微调这三项使透视与木地板重合
     var cameraPosition: SIMD3<Float> = [0, 3.2, 2.6]   // 相机位置（米）
     var cameraTarget: SIMD3<Float> = [0, 0, 0.3]       // 视线落点（房间中部地板）
     var cameraFieldOfView: Float = 55                  // 垂直视场角
+
+    /// 点击落点提示：0.3 秒放大的扁圆片涟漪，到点自动移除
+    private func spawnTapMarker(at worldPos: SIMD3<Float>) {
+        guard let anchor = stageRef?.markerAnchor else { return }
+        var mat = UnlitMaterial(color: .init(white: 1.0, alpha: 0.55))
+        mat.blending = .transparent(opacity: .init(scale: 1.0))
+        let marker = ModelEntity(mesh: .generateSphere(radius: 0.06), materials: [mat])
+        marker.position = [worldPos.x, 0.012, worldPos.z]
+        marker.transform.scale = [0.35, 0.1, 0.35]
+        anchor.addChild(marker)
+        marker.move(to: Transform(scale: [1.6, 0.28, 1.6]), relativeTo: anchor,
+                    duration: 0.3, timingFunction: .easeOut)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.32) {
+            marker.removeFromParent()
+        }
+    }
 
     /// 相机朝向：标准 lookAt（前向 = -Z 局部；right = fwd × worldUp 保证右手系）
     private var cameraOrientation: simd_quatf {
@@ -100,6 +125,12 @@ struct CatStageView<Overlay: View>: View {
                 lightAnchor.addChild(lightEntity)
                 content.add(lightAnchor)
 
+                // 点击落点标记锚点（手势闭包经 stageRef 访问）
+                let markerAnchor = AnchorEntity(world: [0, 0, 0])
+                markerAnchor.name = "cat_tap_marker_anchor"
+                content.add(markerAnchor)
+                stageRef?.markerAnchor = markerAnchor
+
                 // 透视校准辅助（开发期）
                 if RoomNavigation.debugGridEnabled {
                     for e in RoomNavigation.makeDebugGrid() {
@@ -156,6 +187,7 @@ struct CatStageView<Overlay: View>: View {
                         let t = -camPos.y / dirWorld.y
                         guard t > 0, t < 50 else { return }
                         let hit = camPos + dirWorld * t
+                        spawnTapMarker(at: hit)
                         behavior.respondToTap(worldPos: hit)
                     }
             )

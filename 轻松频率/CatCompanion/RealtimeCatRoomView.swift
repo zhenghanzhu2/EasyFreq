@@ -33,15 +33,18 @@ enum Cat3DClip: String, CaseIterable {
 final class Cat3DClipLibrary: ObservableObject {
     @Published private(set) var status: String = "loading"
     private(set) var master: Entity?
-    private(set) var clips: [String: AnimationResource] = [:]
+    /// 每个动作对应一组动画轨道（骨骼/形态键/对象分开导出，必须整组播放）
+    private(set) var clips: [String: [AnimationResource]] = [:]
 
     var isReady: Bool { master != nil && !clips.isEmpty }
 
     /// 目标肩高（米）：房间地板坐标系约 4m×3m，奶猫站高 0.435m（0.30 基准 × 1.45）比例合适
     static let targetHeight: Float = 0.30 * 1.45
+    /// 模型烘焙朝向与引擎 +Z 前向相差 180° 时设为 .pi（横着/倒着走就调这个）
+    static let yawOffset: Float = .pi
 
     func load() async {
-        var loaded: [String: AnimationResource] = [:]
+        var loaded: [String: [AnimationResource]] = [:]
         var masterEntity: Entity?
         for clip in Cat3DClip.allCases {
             guard let url = Bundle.main.url(forResource: "cat_\(clip.rawValue)",
@@ -51,15 +54,27 @@ final class Cat3DClipLibrary: ObservableObject {
             }
             do {
                 let entity = try await Entity.load(contentsOf: url)
-                guard let anim = entity.availableAnimations.first else {
+                // 选中动作名的所有轨道（Blender 导出会把骨骼/形态键/对象拆成多个同名轨道），
+                // 漏一个就会出现"部分动画"的假雕像；匹配不到再回退到全部轨道
+                var matched: [AnimationResource] = []
+                func collect(_ e: Entity, _ filter: (String) -> Bool) {
+                    for a in e.availableAnimations where filter("\(a.name)") {
+                        matched.append(a)
+                    }
+                    for c in e.children { collect(c, filter) }
+                }
+                collect(entity) { $0.contains(clip.rawValue) }
+                if matched.isEmpty {
+                    collect(entity) { _ in true }
+                }
+                guard !matched.isEmpty else {
                     status = "NO_ANIM: \(clip.rawValue)"
                     return
                 }
-                // 片段带导出时的前缀名；引擎按 clips 字典键查找，无需改名
-                loaded[clip.rawValue] = anim
+                loaded[clip.rawValue] = matched
                 if clip == .idleStand { masterEntity = entity }
                 #if DEBUG
-                print("[Cat3D] loaded \(clip.rawValue) dur=\(anim.definition.duration)")
+                print("[Cat3D] loaded \(clip.rawValue) tracks=\(matched.count)")
                 #endif
             } catch {
                 status = "LOAD_ERROR \(clip.rawValue): \(error.localizedDescription)"
@@ -67,7 +82,12 @@ final class Cat3DClipLibrary: ObservableObject {
             }
         }
         guard let masterEntity else { status = "NO_MASTER"; return }
+        // 朝向修正：模型烘焙前向与引擎 +Z 前向相反（倒着走），先转正再算包围盒归一化
+        masterEntity.orientation = simd_quatf(angle: Self.yawOffset, axis: [0, 1, 0]) * masterEntity.orientation
         normalizeScale(of: masterEntity)
+        #if DEBUG
+        dumpAnimations(masterEntity)
+        #endif
         // 包一层容器：引擎每帧写容器的位移/航向（绕Y），
         // 避免覆盖模型根节点自身带的校正旋转（Blender 导出轴向），走路时猫翻背的问题
         let container = Entity()
@@ -103,6 +123,20 @@ final class Cat3DClipLibrary: ObservableObject {
         return ModelEntity(mesh: .generatePlane(width: 0.62, depth: 0.44), materials: [mat])
     }
 
+    /// 递归打印整个层级的动画轨道（Xcode 控制台 + 统一日志），排查"雕像"（没绑定/没循环）
+    private func dumpAnimations(_ entity: Entity, depth: Int = 0) {
+        let names = entity.availableAnimations.map { "\($0.name)" }
+        let pad = String(repeating: "  ", count: depth)
+        let msg = "[\(entity.name)] anims=\(entity.availableAnimations.count): \(names.joined(separator: ", "))"
+        print("[Cat3DAnim] \(pad)\(msg)")
+        #if DEBUG
+        CatDebugLog.walk.log("\(pad)\(msg)")
+        #endif
+        for child in entity.children {
+            dumpAnimations(child, depth: depth + 1)
+        }
+    }
+
     /// 归一化到目标站高，脚底落在 y=0、水平中心对齐实体原点（包围盒推算，动画位移不受影响）
     private func normalizeScale(of entity: Entity) {
         let bounds = entity.visualBounds(relativeTo: nil)
@@ -125,14 +159,16 @@ final class Cat3DClipLibrary: ObservableObject {
 final class CatRig: ObservableObject {
     let engine: CatLocomotionEngine
     let behavior: CatBehaviorManager3D
+    /// 点击落点标记锚点桥接（RealityView make 时填充）
+    let stageRef = CatStageRef()
 
     init() {
         let e = CatLocomotionEngine()
         e.idleClipName = Cat3DClip.idleStand.rawValue
         e.proceduralOverridesEnabled = false
-        // 防滑步：步幅对齐 Blender 烘焙的 walk 循环（0.14m/1.5s × 归一化比例 0.703 ≈ 0.066 m/s），
-        // 烘焙动画自带支撑相变化，关掉程序化速度剖面
-        e.baseWalkSpeed = 0.066
+        // 移动速度 0.25 m/s（可调）；注意：与烘焙步幅(0.066 m/s)差约4倍，速度快时脚底会有可见滑动，
+        // 要完全不滑步就把这个值降到 0.066 或回 Blender 加速重烘走路动画
+        e.baseWalkSpeed = 0.25
         e.dutyWaveAmplitude = 0
         self.engine = e
         self.behavior = CatBehaviorManager3D(engine: e)
@@ -150,7 +186,8 @@ struct RealtimeCatRoomView: View {
         Group {
             if library.isReady, let cat = library.master {
                 CatStageView(overlay: { EmptyView() }, catEntity: cat,
-                             locomotion: rig.engine, behavior: rig.behavior)
+                             locomotion: rig.engine, behavior: rig.behavior,
+                             stageRef: rig.stageRef)
             } else {
                 // 加载中：只铺背景，不挡上层 UI
                 Color.clear

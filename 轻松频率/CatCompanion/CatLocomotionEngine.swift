@@ -25,8 +25,8 @@ final class CatLocomotionEngine {
     var turnDamping: Float = 6               // 转弯阻尼
     var boneSpring: Float = 14               // 骨骼旋转弹簧
 
-    /// 实时 3D：跨文件动画片段库（Blender 每动作导一个 usdz，加载后注入；键为动作名）
-    var clips: [String: AnimationResource] = [:]
+    /// 实时 3D：跨文件动画片段库（Blender 每动作导一个 usdz；每个动作是一组轨道，键为动作名）
+    var clips: [String: [AnimationResource]] = [:]
     /// 闲置时播放的片段名（默认坐姿；实时 3D 线路通常用 "idle_stand"）
     var idleClipName = "idle_sit"
     /// 程序化骨骼覆盖（脊柱链/尾巴/耳朵）总开关。
@@ -38,8 +38,8 @@ final class CatLocomotionEngine {
     // MARK: 骨骼
     private weak var root: Entity?
     private var bones: [String: Entity] = [:]
-    private var walkController: AnimationPlaybackController?
-    private var idleController: AnimationPlaybackController?
+    private var walkControllers: [AnimationPlaybackController] = []
+    private var idleControllers: [AnimationPlaybackController] = []
 
     // MARK: 运动状态
     private var target: SIMD3<Float>?
@@ -50,6 +50,9 @@ final class CatLocomotionEngine {
     private var stridePhase: Float = 0       // 步态相位（锚定 clip 1s 循环）
     private var headingHistory: [(t: Float, h: Float)] = []  // 尾巴延迟用
     private var now: Float = 0
+    #if DEBUG
+    private var debugTick: Float = 0
+    #endif
 
     // 转弯链弹簧状态（头/颈/腰1/腰2），权重 45/30/15/10
     private let chain: [(name: String, weight: Float)] = [
@@ -96,41 +99,56 @@ final class CatLocomotionEngine {
     /// 当前移动速度（wander 距离校验用）
     var currentSpeed: Float { speed }
 
-    // MARK: 一次性动作片段（paw_play）：触点回调 + 结束回 idle
+    // MARK: 一次性动作片段（sit_down/lie_down）：整组轨道单次播放，触点回调 + 结束回 idle
     private var oneShot: (stopAt: Float, contactAt: Float?, fired: Bool, onContact: (() -> Void)?, onComplete: (() -> Void)?)?
+
+    /// 取动作名对应的整组轨道（无匹配时回退主实体上的全部轨道）
+    private func trackSet(_ name: String) -> [AnimationResource] {
+        if let set = clips[name], !set.isEmpty { return set }
+        guard let root else { return [] }
+        var out: [AnimationResource] = []
+        func collect(_ e: Entity) {
+            out.append(contentsOf: e.availableAnimations)
+            for c in e.children { collect(c) }
+        }
+        collect(root)
+        return out
+    }
+
+    private func stopWalk() { walkControllers.forEach { $0.stop() }; walkControllers = [] }
+    private func stopIdle() { idleControllers.forEach { $0.stop() }; idleControllers = [] }
 
     func playAction(duration: Float, contactAt: Float? = nil,
                     onContact: (() -> Void)? = nil, onComplete: (() -> Void)? = nil,
                     clipName: String = "paw_play") {
         guard let root else { return }
-        walkController?.stop(); walkController = nil
-        idleController?.stop(); idleController = nil
-        if let clip = clips[clipName] ?? root.availableAnimations.first(where: { $0.name == clipName }) ?? root.availableAnimations.first {
-            idleController = root.playAnimation(clip, transitionDuration: 0.12)
+        stopWalk(); stopIdle()
+        for anim in trackSet(clipName) {
+            idleControllers.append(root.playAnimation(anim, transitionDuration: 0.12))
         }
         oneShot = (now + duration, contactAt.map { now + $0 }, false, onContact, onComplete)
     }
 
     private func playWalk() {
-        guard let root, walkController == nil else { return }
-        idleController?.stop(); idleController = nil
-        if let clip = clips["walk_normal"] ?? root.availableAnimations.first(where: { $0.name == "walk_normal" }) ?? root.availableAnimations.first {
-            walkController = root.playAnimation(clip, transitionDuration: 0.15)
+        guard let root, walkControllers.isEmpty else { return }
+        stopIdle()
+        // 显式 .repeat()：.default 模式只播一遍就定格（雕像 bug 的根源）
+        for anim in trackSet("walk_normal") {
+            walkControllers.append(root.playAnimation(anim.repeat(), transitionDuration: 0.15))
         }
     }
 
     private func playIdle() {
-        guard let root, idleController == nil else { return }
-        walkController?.stop(); walkController = nil
-        if let clip = clips[idleClipName] ?? root.availableAnimations.first(where: { $0.name == idleClipName }) ?? root.availableAnimations.first {
-            idleController = root.playAnimation(clip, transitionDuration: 0.25)
+        guard let root, idleControllers.isEmpty else { return }
+        stopWalk()
+        for anim in trackSet(idleClipName) {
+            idleControllers.append(root.playAnimation(anim.repeat(), transitionDuration: 0.25))
         }
     }
 
     /// 立即按当前 idleClipName 恢复闲置片段（一次性动作结束/趴卧起身时调用）
     func resumeIdle() {
-        walkController?.stop(); walkController = nil
-        idleController?.stop(); idleController = nil
+        stopWalk(); stopIdle()
         playIdle()
     }
 
@@ -140,6 +158,13 @@ final class CatLocomotionEngine {
         guard let root else { return }
         let dt = Float(event.deltaTime)
         now += dt
+        #if DEBUG
+        debugTick += dt
+        if debugTick > 1 {
+            debugTick = 0
+            CatDebugLog.walk.log("pos=\(root.position) speed=\(self.speed) idleN=\(self.idleControllers.count) walkN=\(self.walkControllers.count)")
+        }
+        #endif
         stridePhase = (stridePhase + dt).truncatingRemainder(dividingBy: 1.0) // walk_normal 契约 1s 循环
 
         // 1) 速度曲线：SmoothDamp 起步/到达减速 + 步态支撑相速度剖面（duty≈0.6，真实猫步）
@@ -179,11 +204,11 @@ final class CatLocomotionEngine {
         } else if speed > 0.01 {
             speed = max(0, speed - dt * 1.5)
             let sh2: Float = fsin(heading); let ch2: Float = fcos(heading); let sv: Float = speed * dutyWave * dt; root.position = root.position + SIMD3<Float>(sh2 * sv, 0, ch2 * sv)
-        } else if idleController == nil {
+        } else if idleControllers.isEmpty {
             playIdle()
         }
         let isWalking = (moving ?? false) || speed > 0.02
-        if isWalking && walkController == nil { playWalk() }
+        if isWalking && walkControllers.isEmpty { playWalk() }
 
         if proceduralOverridesEnabled {
         // 记录航向历史（尾巴延迟 0.08s/节）
@@ -271,7 +296,7 @@ final class CatLocomotionEngine {
             }
             if now >= shot.stopAt {
                 oneShot = nil
-                idleController?.stop(); idleController = nil
+                stopIdle()
                 shot.onComplete?()
             } else if shot.fired {
                 oneShot = shot
