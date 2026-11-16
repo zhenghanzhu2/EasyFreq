@@ -119,13 +119,12 @@ final class Cat3DClipLibrary: ObservableObject {
     }
 }
 
-// MARK: - 实时 3D 房间视图（只负责 3D 层；上层 UI 由调用方叠加）
-
-struct RealtimeCatRoomView: View {
-    @StateObject private var library = Cat3DClipLibrary()
-    /// 运动学引擎（移动/朝向/片段切换）；程序化骨骼覆盖关闭，保留烘焙动画的完整质感
-    private let engine: CatLocomotionEngine
-    private let behavior: CatBehaviorManager3D
+/// 引擎+行为状态机的唯一持有者（@StateObject 保证视图重建时不新建实例，
+/// 否则点击手势拿到的新引擎没attach猫、每帧订阅还是旧引擎，点击必然失灵）
+@MainActor
+final class CatRig: ObservableObject {
+    let engine: CatLocomotionEngine
+    let behavior: CatBehaviorManager3D
 
     init() {
         let e = CatLocomotionEngine()
@@ -139,12 +138,19 @@ struct RealtimeCatRoomView: View {
         self.behavior = CatBehaviorManager3D(engine: e)
         RoomNavigation.debugGridEnabled = false
     }
+}
+
+// MARK: - 实时 3D 房间视图（只负责 3D 层；上层 UI 由调用方叠加）
+
+struct RealtimeCatRoomView: View {
+    @StateObject private var library = Cat3DClipLibrary()
+    @StateObject private var rig = CatRig()
 
     var body: some View {
         Group {
             if library.isReady, let cat = library.master {
                 CatStageView(overlay: { EmptyView() }, catEntity: cat,
-                             locomotion: engine, behavior: behavior)
+                             locomotion: rig.engine, behavior: rig.behavior)
             } else {
                 // 加载中：只铺背景，不挡上层 UI
                 Color.clear
@@ -152,7 +158,7 @@ struct RealtimeCatRoomView: View {
         }
         .task {
             if !library.isReady { await library.load() }
-            engine.clips = library.clips
+            rig.engine.clips = library.clips
         }
     }
 }

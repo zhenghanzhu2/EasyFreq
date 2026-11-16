@@ -50,6 +50,7 @@ struct CatStageView<Overlay: View>: View {
     }
 
     var body: some View {
+        GeometryReader { geo in
         ZStack(alignment: .top) {
             // 底层：2.5D 房间背景
             bundleArtwork("art-room")
@@ -135,12 +136,13 @@ struct CatStageView<Overlay: View>: View {
             overlay()
         }
         // 点击地板：屏幕 2D 点 → 虚拟相机射线 → 与 y=0 平面求交 → 行为状态机
+        // 注意：value.location 与 geo.size 同为本地坐标系（禁用 UIScreen，安全区偏移会导致上半屏射线打不到地板）
         .gesture(SpatialTapGesture().onEnded { value in
-            let bounds = UIScreen.main.bounds
-            let ndcX = Float(value.location.x / bounds.width) * 2 - 1
-            let ndcY = 1 - Float(value.location.y / bounds.height) * 2
+            let size = geo.size
+            let ndcX = Float(value.location.x / size.width) * 2 - 1
+            let ndcY = 1 - Float(value.location.y / size.height) * 2
             let tanV = tanf(cameraFieldOfView * .pi / 360)
-            let aspect = Float(bounds.width / bounds.height)
+            let aspect = Float(size.width / size.height)
             let dirCam = SIMD3<Float>(ndcX * tanV * aspect, ndcY * tanV, -1)
             // 相机世界变换：与 make 闭包同一组常量重建（局部 -Z 前向）
             let q = cameraOrientation
@@ -148,9 +150,10 @@ struct CatStageView<Overlay: View>: View {
             let camPos = cameraPosition
             guard abs(dirWorld.y) > 0.001 else { return }
             let t = -camPos.y / dirWorld.y
-            guard t > 0 else { return }
+            guard t > 0, t < 50 else { return }   // 打不到地板（点在视平线以上/太远处）则忽略
             let hit = camPos + dirWorld * t
             behavior.respondToTap(worldPos: hit)
         })
+        }
     }
 }

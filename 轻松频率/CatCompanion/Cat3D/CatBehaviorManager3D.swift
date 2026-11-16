@@ -23,6 +23,8 @@ final class CatBehaviorManager3D {
     private var companion = false
     /// 趴卧/坐姿保持的起身时刻（到点切回 idle_stand）
     private var pendingStandAt: Float?
+    /// 点击响应的两阶段：先原地看向（setAt 之前），到点后下发走路目标
+    private var respondPhase: (target: SIMD3<Float>, setAt: Float)?
     /// 阳光区中心（世界坐标，来自 StylizedCatMaterial.sunbeamPolygon 中心换算）
     /// 阳光区中心（世界坐标；单位(0.48,0.68) → 世界，与 StylizedCatMaterial.sunbeamPolygon 一致）
     private let sunspot = SIMD3<Float>(-0.08, 0, 0.84)
@@ -50,7 +52,15 @@ final class CatBehaviorManager3D {
         case .interactToy:
             if engine.hasArrived { startPawPlay() }
         case .respondToTap:
-            if engine.hasArrived { enter(.idleSit) }
+            if let rp = respondPhase {
+                // 看向阶段结束，正式下发走路目标
+                if nowTick >= rp.setAt {
+                    respondPhase = nil
+                    engine.setTarget(rp.target)
+                }
+            } else if engine.hasArrived {
+                enter(.idleSit)
+            }
         case .companion:
             if engine.hasArrived { /* 已趴好，仅呼吸/转头由引擎 idle 细节负责 */ }
         }
@@ -62,6 +72,7 @@ final class CatBehaviorManager3D {
 
     private func enter(_ s: State) {
         state = s
+        respondPhase = nil   // 离开点击响应时清掉未下发的目标
         switch s {
         case .idleSit:
             stateTimer = Float.random(in: 5...12)   // 停留 5~12s
@@ -111,15 +122,27 @@ final class CatBehaviorManager3D {
     // MARK: 交互
 
     /// 用户点击地板：中断闲置，先转头看向点击处，再走过去坐下
+    /// 落点先约束回可行走多边形（点在墙上/房间外时收向区域内，不会指令猫撞墙）
     func respondToTap(worldPos: SIMD3<Float>) {
-        engine.faceTowards(worldPos)          // 头先转（脊柱链延迟跟上）
+        let cur = engine.catPosition
+        var u = CGFloat((worldPos.x + 2) / 4), v = CGFloat((worldPos.z + 1.2) / 3)
+        u = min(1, max(0, u)); v = min(1, max(0, v))
+        let p = RoomNavigation.clamp(CGPoint(x: u, y: v),
+                                      from: CGPoint(x: CGFloat((cur.x + 2) / 4),
+                                                    y: CGFloat((cur.z + 1.2) / 3)))
+        let target = SIMD3<Float>(RoomNavigation.worldX(p.x), 0, RoomNavigation.worldZ(p.y))
+        let dist = simd_distance(target, cur)
+        guard dist > 0.12 else { return }   // 点在自己脚下=摸摸，不挪窝
+        engine.faceTowards(target)          // 头先转（看向阶段）
         state = .respondToTap
         // 走近后在点附近停下（不精确落点，保持自然）
-        let dir = simd_normalize(worldPos - engine.catPosition)
-        let stopAt = worldPos - dir * 0.08
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.45) { [weak self] in
-            self?.engine.setTarget(stopAt)
-        }
+        let dir = simd_normalize(target - cur)
+        let stopAt = target - dir * 0.08
+        // 0.45s 看向后再走过去（两阶段在 update 里推进，不能被 idleSit 判定打断）
+        respondPhase = (stopAt, nowTick + 0.45)
+        #if DEBUG
+        CatDebugLog.tap.log("respondToTap target=\(target) cur=\(cur) dist=\(dist)")
+        #endif
     }
 
     /// 陪伴听音：true → 走到阳光区趴下（idle_loaf），减少走动

@@ -5,6 +5,15 @@ import simd
 // MARK: - CatLocomotionEngine（SceneEvents.Update 每帧驱动；骨骼覆盖在动画求值后生效）
 // 前提（已写入 docs/资产契约.md）：walk_normal 循环时长须为 1.0s，Root 位移不烘进动画。
 
+#if DEBUG
+import os.log
+/// 调试日志（统一日志系统，模拟器里 log show --predicate 'subsystem == "catdbg"' 可见）
+enum CatDebugLog {
+    static let tap = Logger(subsystem: "catdbg", category: "tap")
+    static let walk = Logger(subsystem: "catdbg", category: "walk")
+}
+#endif
+
 // Swift 的 sin/cos 对 Float 会提升为 Double，这里提供确定返回 Float 的三角函数
 private func fsin(_ x: Float) -> Float { Float(Foundation.sin(Double(x))) }
 private func fcos(_ x: Float) -> Float { Float(Foundation.cos(Double(x))) }
@@ -68,7 +77,12 @@ final class CatLocomotionEngine {
         playIdle()
     }
 
-    func setTarget(_ p: SIMD3<Float>?) { target = p }
+    func setTarget(_ p: SIMD3<Float>?) {
+        target = p
+        #if DEBUG
+        if let p { CatDebugLog.walk.log("setTarget \(p) rootNil=\(self.root == nil)") }
+        #endif
+    }
     /// 是否已停稳（无目标且速度耗尽）——行为状态机用
     var hasArrived: Bool { target == nil && speed <= 0.02 }
     var catPosition: SIMD3<Float> { root?.position ?? .zero }
