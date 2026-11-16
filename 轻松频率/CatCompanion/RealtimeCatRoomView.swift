@@ -38,6 +38,74 @@ final class Cat3DClipLibrary: ObservableObject {
     static let yawOffset: Float = .pi
 
     func load() async {
+        // 优先：单文件低模骨骼猫（Cat_Low_Poly.usdz，自带动作按名映射）
+        if let url = Bundle.main.url(forResource: "Cat_Low_Poly",
+                                     withExtension: "usdz", subdirectory: "Cat3D") {
+            await loadSingleFile(url)
+            if isReady { return }
+        }
+        // 回退：munchkin morph 三段库
+        await loadMunchkinClips()
+    }
+
+    /// 单文件加载：收集全部真实动画轨道（排除空壳默认轨道），按关键词做语义映射
+    private func loadSingleFile(_ url: URL) async {
+        let entity: Entity
+        do {
+            entity = try await Entity.load(contentsOf: url)
+        } catch {
+            status = "LOAD_ERROR: \(error.localizedDescription)"
+            return
+        }
+        var byName: [String: [AnimationResource]] = [:]
+        var seen = Set<ObjectIdentifier>()
+        func collect(_ e: Entity) {
+            for a in e.availableAnimations {
+                guard seen.insert(ObjectIdentifier(a)).inserted else { continue }   // 层级聚合会产生重复引用
+                let full = "\(a.name)"
+                let short = full.split(separator: "/").last.map(String.init) ?? full
+                // 排除空壳默认轨道（default subtree / global scene 等无实际数据）
+                let low = short.lowercased()
+                guard !low.contains("default"), !low.contains("global") else { continue }
+                let key = short.replacingOccurrences(of: #"\[\d+\]$"#, with: "",
+                                                     options: .regularExpression)
+                byName[key, default: []].append(a)
+            }
+            for c in e.children { collect(c) }
+        }
+        collect(entity)
+
+        #if DEBUG
+        let allNames = byName.keys.sorted().joined(separator: ", ")
+        print("[Cat3D] 模型自带动画（\(byName.count) 个）: \(allNames)")
+        CatDebugLog.walk.log("模型自带动画（\(byName.count) 个）: \(allNames)")
+        #endif
+        guard !byName.isEmpty else {
+            status = "NO_ANIM in Cat_Low_Poly.usdz"
+            return
+        }
+
+        func pick(_ keywords: [String]) -> [AnimationResource] {
+            for kw in keywords {
+                if let set = byName.first(where: { $0.key.lowercased().contains(kw) })?.value,
+                   !set.isEmpty { return set }
+            }
+            return []
+        }
+        let allFlat = byName.sorted { $0.key < $1.key }.flatMap { $0.value }
+        var mapped = byName
+        let idlePick = pick(["idle"])
+        mapped["Idle"] = idlePick.isEmpty ? allFlat : idlePick
+        let walkPick = pick(["walk"])
+        mapped["Walk"] = walkPick.isEmpty ? mapped["Idle"]! : walkPick
+        let sneakPick = pick(["sneak", "run", "prowl"])
+        mapped["Sneak"] = sneakPick.isEmpty ? mapped["Walk"]! : sneakPick
+
+        finishSetup(entity: entity, clips: mapped, statusNote: "single clips=\(byName.count)", manualScale: Self.manualScale)
+    }
+
+    /// munchkin 三段库（旧资产回退）
+    private func loadMunchkinClips() async {
         var loaded: [String: [AnimationResource]] = [:]
         var masterEntity: Entity?
         for clip in Cat3DClip.allCases {
@@ -68,7 +136,6 @@ final class Cat3DClipLibrary: ObservableObject {
                 loaded[clip.rawValue] = matched
                 if clip == .idle { masterEntity = entity }
                 #if DEBUG
-                // 完整打印该文件匹配到的轨道名（不过滤），供控制台核对模型内部动作
                 let names = matched.map { "\($0.name)" }.joined(separator: " | ")
                 print("[Cat3D] \(clip.rawValue) tracks=\(matched.count): \(names)")
                 CatDebugLog.walk.log("[Cat3D] \(clip.rawValue) tracks=\(matched.count): \(names)")
@@ -79,10 +146,25 @@ final class Cat3DClipLibrary: ObservableObject {
             }
         }
         guard let masterEntity else { status = "NO_MASTER"; return }
-        // 朝向修正：模型烘焙前向与引擎 +Z 前向相反（倒着走），先转正再算包围盒归一化
+        finishSetup(entity: masterEntity, clips: loaded, statusNote: "munchkin clips=\(loaded.count)")
+    }
+
+    /// 单文件低模骨骼猫：visualBounds 会把骨架节点 spread 算进去（量出 2.26m 谎报），
+    /// 该文件用固定缩放（按首次实测网格高 0.82m 标定），绕过 bounds
+    static let manualScale: Float = 0.53
+
+    /// 共用收尾：朝向修正 → 归一化 → 打印 → 容器+阴影
+    private func finishSetup(entity masterEntity: Entity, clips loaded: [String: [AnimationResource]], statusNote: String, manualScale: Float? = nil) {
+        // 朝向修正：模型烘焙前向与引擎 +Z 前向相反（倒着走），先转正再归一化
         masterEntity.orientation = simd_quatf(angle: Self.yawOffset, axis: [0, 1, 0]) * masterEntity.orientation
-        normalizeScale(of: masterEntity)
+        if let ms = manualScale {
+            masterEntity.scale = [ms, ms, ms]
+            masterEntity.position = [0, 0, 0]
+        } else {
+            normalizeScale(of: masterEntity)
+        }
         #if DEBUG
+        CatDebugLog.walk.log("scale mode: \(manualScale != nil ? "manual \(manualScale!)" : "auto bounds")")
         dumpAnimations(masterEntity)
         #endif
         // 包一层容器：引擎每帧写容器的位移/航向（绕Y），
@@ -91,13 +173,15 @@ final class Cat3DClipLibrary: ObservableObject {
         container.name = "cat_rt_model"
         container.addChild(masterEntity)
         // 接触阴影：径向渐变贴片贴地跟随，弥补模拟器上方向光阴影不落地的问题
-        if let shadow = try? await Self.makeContactShadow() {
-            shadow.position = [0, 0.004, 0]
-            container.addChild(shadow)
+        Task {
+            if let shadow = try? await Self.makeContactShadow() {
+                shadow.position = [0, 0.004, 0]
+                container.addChild(shadow)
+            }
         }
         clips = loaded
         master = container
-        status = "OK clips=\(loaded.count)"
+        status = "OK \(statusNote)"
     }
 
     /// 接触阴影：128px 径向渐变（中心 #3A2618 30% → 边缘全透），贴地平面薄片跟随猫
@@ -146,6 +230,7 @@ final class Cat3DClipLibrary: ObservableObject {
         entity.position = [-cx * s, -bounds.min.y * s, -cz * s]
         #if DEBUG
         print("[Cat3D] rawHeight=\(h) scale=\(s) min=\(bounds.min) max=\(bounds.max) pos=\(entity.position)")
+        CatDebugLog.walk.log("rawHeight=\(h) scale=\(s) min=\(bounds.min) max=\(bounds.max)")
         #endif
     }
 }
