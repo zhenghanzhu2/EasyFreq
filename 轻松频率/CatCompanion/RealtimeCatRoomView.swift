@@ -34,8 +34,9 @@ final class Cat3DClipLibrary: ObservableObject {
 
     /// 目标肩高（米）：房间地板坐标系约 4m×3m，奶猫站高 0.435m（0.30 基准 × 1.45）比例合适
     static let targetHeight: Float = 0.30 * 1.45
-    /// 模型烘焙朝向与引擎 +Z 前向相差 180° 时设为 .pi（横着/倒着走就调这个）
-    static let yawOffset: Float = .pi
+    /// 模型烘焙朝向与引擎 +Z 前向相差 180° 时设为 .pi（munchkin 模型出厂前向即 +Z，故为 0；
+    /// 换新模型如果倒着走就调这个）
+    static let yawOffset: Float = 0
 
     func load() async {
         // 优先：单文件低模骨骼猫（Cat_Low_Poly.usdz，自带动作按名映射）
@@ -271,8 +272,9 @@ final class CatRig: ObservableObject {
     init() {
         let e = CatLocomotionEngine()
         e.idleClipName = Cat3DClip.idle.rawValue
-        // 移动速度（m/s）：与走路动画迈步节奏的视觉匹配靠微调这个值
-        e.baseWalkSpeed = 0.32
+        // 移动速度：munchkin 的走路是原地烘焙（脚在任何速度下都会相对地面滑），
+        // 取接近自然步幅的 0.18 m/s 让滑动感最小；要更快会明显滑冰
+        e.baseWalkSpeed = 0.18
         self.engine = e
         self.behavior = CatBehaviorManager3D(engine: e)
         RoomNavigation.debugGridEnabled = false
