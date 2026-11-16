@@ -73,19 +73,46 @@ final class Cat3DClipLibrary: ObservableObject {
         let container = Entity()
         container.name = "cat_rt_model"
         container.addChild(masterEntity)
+        // 接触阴影：径向渐变贴片贴地跟随，弥补模拟器上方向光阴影不落地的问题
+        if let shadow = try? await Self.makeContactShadow() {
+            shadow.position = [0, 0.004, 0]
+            container.addChild(shadow)
+        }
         clips = loaded
         master = container
         status = "OK clips=\(loaded.count)"
     }
 
-    /// 归一化到目标站高，脚底落在 y=0（绑定姿态包围盒推算，动画位移不受影响）
+    /// 接触阴影：128px 径向渐变（中心黑 38% → 边缘全透），贴地平面贴片
+    private static func makeContactShadow() async throws -> ModelEntity {
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { ctx in
+            let center = CGPoint(x: 64, y: 64)
+            let colors = [UIColor.black.withAlphaComponent(0.38).cgColor,
+                          UIColor.black.withAlphaComponent(0).cgColor] as CFArray
+            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                     colors: colors, locations: [0, 1]) {
+                ctx.cgContext.drawRadialGradient(grad, startCenter: center, startRadius: 6,
+                                                 endCenter: center, endRadius: 60, options: [])
+            }
+        }
+        guard let cg = img.cgImage else { throw NSError(domain: "cat3d", code: 1) }
+        let tex = try await TextureResource(image: cg, options: .init(semantic: .color))
+        var mat = UnlitMaterial(texture: tex)
+        // 真·透明混合（opacityThreshold 是剪裁测试，会出抖动网点）
+        mat.blending = .transparent(opacity: .init(scale: 1.0))
+        return ModelEntity(mesh: .generatePlane(width: 0.62, depth: 0.44), materials: [mat])
+    }
+
+    /// 归一化到目标站高，脚底落在 y=0、水平中心对齐实体原点（包围盒推算，动画位移不受影响）
     private func normalizeScale(of entity: Entity) {
         let bounds = entity.visualBounds(relativeTo: nil)
         let h = bounds.extents.y
         guard h > 0.0001 else { return }
         let s = Self.targetHeight / h
         entity.scale = [s, s, s]
-        entity.position.y = -bounds.min.y * s
+        let cx = (bounds.min.x + bounds.max.x) / 2
+        let cz = (bounds.min.z + bounds.max.z) / 2
+        entity.position = [-cx * s, -bounds.min.y * s, -cz * s]
         #if DEBUG
         print("[Cat3D] rawHeight=\(h) scale=\(s) min=\(bounds.min) max=\(bounds.max) pos=\(entity.position)")
         #endif
@@ -104,6 +131,10 @@ struct RealtimeCatRoomView: View {
         let e = CatLocomotionEngine()
         e.idleClipName = Cat3DClip.idleStand.rawValue
         e.proceduralOverridesEnabled = false
+        // 防滑步：步幅对齐 Blender 烘焙的 walk 循环（0.14m/1.5s × 归一化比例 0.485 ≈ 0.045 m/s），
+        // 烘焙动画自带支撑相变化，关掉程序化速度剖面
+        e.baseWalkSpeed = 0.045
+        e.dutyWaveAmplitude = 0
         self.engine = e
         self.behavior = CatBehaviorManager3D(engine: e)
         RoomNavigation.debugGridEnabled = false

@@ -23,6 +23,8 @@ final class CatLocomotionEngine {
     /// 程序化骨骼覆盖（脊柱链/尾巴/耳朵）总开关。
     /// 实时 3D 使用 Blender 烘焙的高质量动作时须关闭，否则每帧覆盖会破坏烘焙动画。
     var proceduralOverridesEnabled = false
+    /// 支撑相速度剖面幅度（烘焙动画自带支撑相变化时设为 0 防滑步）
+    var dutyWaveAmplitude: Float = 0.18
 
     // MARK: 骨骼
     private weak var root: Entity?
@@ -138,7 +140,7 @@ final class CatLocomotionEngine {
         let accel = (targetSpeed - speed) * min(1, dt * 5)
         speed += accel
         // 支撑相微速剖面：触地相身体越过支撑爪时减速、摆动相加速（防滑的生物力学来源）
-        let dutyWave: Float = Float(1.0) + Float(0.18) * fsin(stridePhase * 2 * Float.pi - Float(0.9))
+        let dutyWave: Float = Float(1.0) + dutyWaveAmplitude * fsin(stridePhase * 2 * Float.pi - Float(0.9))
         let v = speed * dutyWave
         /// 等效播放速率（RealityKit 公开 API 无 rate 控制；以速度锚定步态相位实现同一效果，
         /// 若后续系统提供 rate，可直接用此值）
