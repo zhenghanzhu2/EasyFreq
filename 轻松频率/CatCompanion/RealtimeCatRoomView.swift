@@ -37,8 +37,8 @@ final class Cat3DClipLibrary: ObservableObject {
 
     var isReady: Bool { master != nil && !clips.isEmpty }
 
-    /// 目标肩高（米）：房间地板坐标系约 4m×3m，奶猫站高 0.30m 左右比例合适
-    static let targetHeight: Float = 0.30
+    /// 目标肩高（米）：房间地板坐标系约 4m×3m，奶猫站高 0.435m（0.30 基准 × 1.45）比例合适
+    static let targetHeight: Float = 0.30 * 1.45
 
     func load() async {
         var loaded: [String: AnimationResource] = [:]
@@ -83,12 +83,12 @@ final class Cat3DClipLibrary: ObservableObject {
         status = "OK clips=\(loaded.count)"
     }
 
-    /// 接触阴影：128px 径向渐变（中心黑 38% → 边缘全透），贴地平面贴片
+    /// 接触阴影：128px 径向渐变（中心 #3A2618 30% → 边缘全透），贴地平面薄片跟随猫
     private static func makeContactShadow() async throws -> ModelEntity {
         let img = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { ctx in
             let center = CGPoint(x: 64, y: 64)
-            let colors = [UIColor.black.withAlphaComponent(0.38).cgColor,
-                          UIColor.black.withAlphaComponent(0).cgColor] as CFArray
+            let colors = [UIColor(red: 0x3A / 255, green: 0x26 / 255, blue: 0x18 / 255, alpha: 0.30).cgColor,
+                          UIColor(red: 0x3A / 255, green: 0x26 / 255, blue: 0x18 / 255, alpha: 0).cgColor] as CFArray
             if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
                                      colors: colors, locations: [0, 1]) {
                 ctx.cgContext.drawRadialGradient(grad, startCenter: center, startRadius: 6,
@@ -130,9 +130,9 @@ final class CatRig: ObservableObject {
         let e = CatLocomotionEngine()
         e.idleClipName = Cat3DClip.idleStand.rawValue
         e.proceduralOverridesEnabled = false
-        // 防滑步：步幅对齐 Blender 烘焙的 walk 循环（0.14m/1.5s × 归一化比例 0.485 ≈ 0.045 m/s），
+        // 防滑步：步幅对齐 Blender 烘焙的 walk 循环（0.14m/1.5s × 归一化比例 0.703 ≈ 0.066 m/s），
         // 烘焙动画自带支撑相变化，关掉程序化速度剖面
-        e.baseWalkSpeed = 0.045
+        e.baseWalkSpeed = 0.066
         e.dutyWaveAmplitude = 0
         self.engine = e
         self.behavior = CatBehaviorManager3D(engine: e)

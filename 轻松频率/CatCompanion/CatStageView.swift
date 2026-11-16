@@ -75,16 +75,21 @@ struct CatStageView<Overlay: View>: View {
                     mesh: .generatePlane(width: 20, depth: 20),
                     materials: [OcclusionMaterial(receivesDynamicLighting: true)]
                 )
+                floor.name = "cat_floor"
                 floor.position = [0, 0, 0]
-                floor.generateCollisionShapes(recursive: false)
+                // 供 targetedToAnyEntity 点击射线检测（碰撞盒 + 输入目标）
+                floor.components.set(CollisionComponent(shapes: [
+                    .generateBox(width: 10, height: 0.01, depth: 10)
+                ]))
+                floor.components.set(InputTargetComponent())
                 let floorAnchor = AnchorEntity(world: [0, 0, 0])
                 floorAnchor.addChild(floor)
                 content.add(floorAnchor)
 
                 // 窗边斜射光：左上方暖白 DirectionalLight + 阴影
                 let light = DirectionalLight()
-                light.light.intensity = 1.2
-                light.light.color = .init(red: 1.0, green: 0.95, blue: 0.86, alpha: 1.0) // 暖白
+                light.light.intensity = 1.35
+                light.light.color = .init(red: 1.0, green: 0.957, blue: 0.878, alpha: 1.0) // #FFF4E0 暖阳光
                 light.shadow = DirectionalLightComponent.Shadow() // 实体级阴影，默认即柔和投影
                 let lightEntity = Entity()
                 lightEntity.components.set(light.light)
@@ -130,30 +135,35 @@ struct CatStageView<Overlay: View>: View {
                     StylizedCatMaterial.apply(to: catEntity)
                 }
             }
+            // 点击地板：RealityKit 实体靶向射线（地板带碰撞盒+输入目标才会命中），
+            // 命中后把屏幕点换算成 y=0 平面的精确世界坐标
+            .gesture(
+                SpatialTapGesture()
+                    .targetedToAnyEntity()
+                    .onEnded { value in
+                        guard value.entity.name == "cat_floor" else { return }
+                        let size = geo.size
+                        let loc = value.location          // RealityView 本地坐标
+                        let ndcX = Float(loc.x / size.width) * 2 - 1
+                        let ndcY = 1 - Float(loc.y / size.height) * 2
+                        let tanV = tanf(cameraFieldOfView * .pi / 360)
+                        let aspect = Float(size.width / size.height)
+                        let dirCam = SIMD3<Float>(ndcX * tanV * aspect, ndcY * tanV, -1)
+                        // 相机世界变换：与 make 闭包同一组常量（局部 -Z 前向）
+                        let dirWorld = simd_normalize(cameraOrientation.act(dirCam))
+                        let camPos = cameraPosition
+                        guard abs(dirWorld.y) > 0.001 else { return }
+                        let t = -camPos.y / dirWorld.y
+                        guard t > 0, t < 50 else { return }
+                        let hit = camPos + dirWorld * t
+                        behavior.respondToTap(worldPos: hit)
+                    }
+            )
             .background(Color.clear)
 
             // 上层：悬浮 UI
             overlay()
         }
-        // 点击地板：屏幕 2D 点 → 虚拟相机射线 → 与 y=0 平面求交 → 行为状态机
-        // 注意：value.location 与 geo.size 同为本地坐标系（禁用 UIScreen，安全区偏移会导致上半屏射线打不到地板）
-        .gesture(SpatialTapGesture().onEnded { value in
-            let size = geo.size
-            let ndcX = Float(value.location.x / size.width) * 2 - 1
-            let ndcY = 1 - Float(value.location.y / size.height) * 2
-            let tanV = tanf(cameraFieldOfView * .pi / 360)
-            let aspect = Float(size.width / size.height)
-            let dirCam = SIMD3<Float>(ndcX * tanV * aspect, ndcY * tanV, -1)
-            // 相机世界变换：与 make 闭包同一组常量重建（局部 -Z 前向）
-            let q = cameraOrientation
-            let dirWorld = simd_normalize(q.act(dirCam))
-            let camPos = cameraPosition
-            guard abs(dirWorld.y) > 0.001 else { return }
-            let t = -camPos.y / dirWorld.y
-            guard t > 0, t < 50 else { return }   // 打不到地板（点在视平线以上/太远处）则忽略
-            let hit = camPos + dirWorld * t
-            behavior.respondToTap(worldPos: hit)
-        })
         }
     }
 }
