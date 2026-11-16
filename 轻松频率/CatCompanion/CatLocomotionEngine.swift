@@ -32,11 +32,16 @@ final class CatLocomotionEngine {
     /// 程序化骨骼覆盖（脊柱链/尾巴/耳朵）总开关。
     /// 实时 3D 使用 Blender 烘焙的高质量动作时须关闭，否则每帧覆盖会破坏烘焙动画。
     var proceduralOverridesEnabled = false
+    /// 锁死俯仰/侧翻：每帧把模型节点（含 MikanRig 对象层）的旋转投影为纯 Yaw，
+    /// 杜绝"跷跷板"式的 X 轴 Pitch / Z 轴 Roll 翻动
+    var lockPitchRoll = true
     /// 支撑相速度剖面幅度（烘焙动画自带支撑相变化时设为 0 防滑步）
     var dutyWaveAmplitude: Float = 0.18
 
     // MARK: 骨骼
     private weak var root: Entity?
+    /// 动画宿主实体（MikanRig），轨道从它播放保证绑定
+    private var animationHost: Entity?
     private var bones: [String: Entity] = [:]
     private var walkControllers: [AnimationPlaybackController] = []
     private var idleControllers: [AnimationPlaybackController] = []
@@ -73,6 +78,8 @@ final class CatLocomotionEngine {
 
     func attach(to cat: Entity) {
         root = cat
+        // 动画宿主：轨道挂在 MikanRig 对象上，从该实体播放绑定最可靠
+        animationHost = cat.findEntity(named: "MikanRig") ?? cat
         for name in ["Root","Pelvis","Spine1","Spine2","Chest","Neck","Head","L_Ear","R_Ear",
                      "Tail1","Tail2","Tail3","Tail4","Tail5"] {
             bones[name] = cat.findEntity(named: name)
@@ -102,16 +109,16 @@ final class CatLocomotionEngine {
     // MARK: 一次性动作片段（sit_down/lie_down）：整组轨道单次播放，触点回调 + 结束回 idle
     private var oneShot: (stopAt: Float, contactAt: Float?, fired: Bool, onContact: (() -> Void)?, onComplete: (() -> Void)?)?
 
-    /// 取动作名对应的整组轨道（无匹配时回退主实体上的全部轨道）
+    /// 取动作名对应的整组轨道（无匹配时回退宿主实体上的全部轨道）
     private func trackSet(_ name: String) -> [AnimationResource] {
         if let set = clips[name], !set.isEmpty { return set }
-        guard let root else { return [] }
+        guard let host = animationHost else { return [] }
         var out: [AnimationResource] = []
         func collect(_ e: Entity) {
             out.append(contentsOf: e.availableAnimations)
             for c in e.children { collect(c) }
         }
-        collect(root)
+        collect(host)
         return out
     }
 
@@ -121,28 +128,28 @@ final class CatLocomotionEngine {
     func playAction(duration: Float, contactAt: Float? = nil,
                     onContact: (() -> Void)? = nil, onComplete: (() -> Void)? = nil,
                     clipName: String = "paw_play") {
-        guard let root else { return }
+        guard let host = animationHost else { return }
         stopWalk(); stopIdle()
         for anim in trackSet(clipName) {
-            idleControllers.append(root.playAnimation(anim, transitionDuration: 0.12))
+            idleControllers.append(host.playAnimation(anim, transitionDuration: 0.12))
         }
         oneShot = (now + duration, contactAt.map { now + $0 }, false, onContact, onComplete)
     }
 
     private func playWalk() {
-        guard let root, walkControllers.isEmpty else { return }
+        guard let host = animationHost, walkControllers.isEmpty else { return }
         stopIdle()
         // 显式 .repeat()：.default 模式只播一遍就定格（雕像 bug 的根源）
         for anim in trackSet("walk_normal") {
-            walkControllers.append(root.playAnimation(anim.repeat(), transitionDuration: 0.15))
+            walkControllers.append(host.playAnimation(anim.repeat(), transitionDuration: 0.15))
         }
     }
 
     private func playIdle() {
-        guard let root, idleControllers.isEmpty else { return }
+        guard let host = animationHost, idleControllers.isEmpty else { return }
         stopWalk()
         for anim in trackSet(idleClipName) {
-            idleControllers.append(root.playAnimation(anim.repeat(), transitionDuration: 0.25))
+            idleControllers.append(host.playAnimation(anim.repeat(), transitionDuration: 0.25))
         }
     }
 
@@ -303,6 +310,33 @@ final class CatLocomotionEngine {
             }
         }
         StylizedCatMaterial.updateLightingForPosition(root.position)
+
+        // 锁死俯仰/侧翻：把模型文件根节点与 MikanRig 对象层的旋转每帧投影为纯 Yaw，
+        // 只剥离动画引入的 Pitch/Roll 增量，不动静态基准（含 Blender 轴向补偿），根治"跷跷板"
+        if lockPitchRoll {
+            for node in root.children { stripPitchRoll(node) }
+            if let rigObj = root.findEntity(named: "MikanRig") { stripPitchRoll(rigObj) }
+        }
+    }
+
+    /// 各锁定节点的基准朝向（attach 后首帧记录），只剥离相对基准的俯仰/侧翻增量
+    private var pitchRollBaseline: [ObjectIdentifier: simd_quatf] = [:]
+
+    /// 提取四元数的纯偏航分量（X/Z 旋转清零）；simd_quatf 分量走 .vector
+    private func yawOnly(_ q: simd_quatf) -> simd_quatf {
+        let v = q.vector
+        let yaw = atan2f(2 * (v.w * v.y + v.x * v.z), 1 - 2 * (v.y * v.y + v.x * v.x))
+        return simd_quatf(angle: yaw, axis: SIMD3<Float>(0, 1, 0))
+    }
+
+    private func stripPitchRoll(_ e: Entity) {
+        let id = ObjectIdentifier(e)
+        guard let base = pitchRollBaseline[id] else {
+            pitchRollBaseline[id] = e.orientation
+            return
+        }
+        let delta = e.orientation * base.inverse
+        e.orientation = yawOnly(delta) * base
     }
 }
 

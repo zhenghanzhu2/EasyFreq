@@ -74,7 +74,10 @@ final class Cat3DClipLibrary: ObservableObject {
                 loaded[clip.rawValue] = matched
                 if clip == .idleStand { masterEntity = entity }
                 #if DEBUG
-                print("[Cat3D] loaded \(clip.rawValue) tracks=\(matched.count)")
+                // 完整打印该文件匹配到的轨道名（不过滤），供控制台核对模型内部动作
+                let names = matched.map { "\($0.name)" }.joined(separator: " | ")
+                print("[Cat3D] \(clip.rawValue) tracks=\(matched.count): \(names)")
+                CatDebugLog.walk.log("[Cat3D] \(clip.rawValue) tracks=\(matched.count): \(names)")
                 #endif
             } catch {
                 status = "LOAD_ERROR \(clip.rawValue): \(error.localizedDescription)"
