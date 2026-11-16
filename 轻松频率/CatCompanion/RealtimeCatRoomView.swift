@@ -101,7 +101,31 @@ final class Cat3DClipLibrary: ObservableObject {
         let sneakPick = pick(["sneak", "run", "prowl"])
         mapped["Sneak"] = sneakPick.isEmpty ? mapped["Walk"]! : sneakPick
 
-        finishSetup(entity: entity, clips: mapped, statusNote: "single clips=\(byName.count)", manualScale: Self.manualScale)
+        // 伴生 _Idle 文件：其绑定动画覆盖 Idle 语义（骨骼模型单文件只能绑一个动画源）
+        if let idleURL = Bundle.main.url(forResource: "Cat_Low_Poly_Idle",
+                                         withExtension: "usdz", subdirectory: "Cat3D"),
+           let idleEntity = try? await Entity.load(contentsOf: idleURL) {
+            var idleTracks: [AnimationResource] = []
+            func collectReal(_ e: Entity) {
+                for a in e.availableAnimations {
+                    let short = "\(a.name)".split(separator: "/").last.map(String.init) ?? ""
+                    let low = short.lowercased()
+                    if !low.contains("default"), !low.contains("global") {
+                        idleTracks.append(a)
+                    }
+                }
+                for c in e.children { collectReal(c) }
+            }
+            collectReal(idleEntity)
+            if !idleTracks.isEmpty {
+                mapped["Idle"] = idleTracks
+                #if DEBUG
+                CatDebugLog.walk.log("Idle 轨道来自 Cat_Low_Poly_Idle.usdz：\(idleTracks.count) 条")
+                #endif
+            }
+        }
+
+        finishSetup(entity: entity, clips: mapped, statusNote: "single clips=\(byName.count)")
     }
 
     /// munchkin 三段库（旧资产回退）
