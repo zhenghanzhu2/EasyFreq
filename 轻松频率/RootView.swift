@@ -2,6 +2,13 @@ import SwiftUI
 
 // MARK: - 应用外壳
 
+private enum HomeChromeLayout {
+    static let navigationHeight: CGFloat = 72
+    static let navigationBottomPadding: CGFloat = 4
+    static let navigationReserve: CGFloat = navigationHeight + navigationBottomPadding + 14
+    static let drawerHeaderHeight: CGFloat = 64
+}
+
 struct RootView: View {
     @EnvironmentObject private var player: CalmPlayer
     @EnvironmentObject private var petStore: PetStore
@@ -56,7 +63,8 @@ struct RootView: View {
                                 sceneVisible: !showingSettings && !showingScenes && activeLibraryPage == nil,
                                 onOpenPlayer: { showingPlayer = true },
                                 onGoScenes: { showingScenes = true },
-                                onOpenSettings: { showingSettings = true }
+                                onOpenSettings: { showingSettings = true },
+                                onOpenPet: { selectedTab = 1 }
                             )
                         }
                     }
@@ -72,8 +80,7 @@ struct RootView: View {
                         }
                         bottomNav
                     }
-                    .offset(y: 16)
-                    .padding(.bottom, selectedTab == 0 ? 16 : 0)
+                    .offset(y: selectedTab == 0 ? 0 : 16)
 
                         // 新首页中心已有松松（圆环内），不再叠加散步松松，避免遮挡
                     }
@@ -206,10 +213,10 @@ struct RootView: View {
             tabItem(icon: "person.fill", label: "我的", index: 2)
         }
         .padding(6)
-        .frame(height: 72)
+        .frame(height: HomeChromeLayout.navigationHeight)
         .background(navMaterial(cornerRadius: 26))
         .padding(.horizontal, 16)
-        .padding(.bottom, 4)
+        .padding(.bottom, HomeChromeLayout.navigationBottomPadding)
     }
 
     private func tabItem(icon: String, label: String, index: Int) -> some View {
@@ -327,6 +334,7 @@ struct HomeView: View {
     let onOpenPlayer: () -> Void
     let onGoScenes: () -> Void
     let onOpenSettings: () -> Void
+    let onOpenPet: () -> Void
 
     @State private var showWeatherDetail = false
     @State private var sheetExpanded = false
@@ -344,27 +352,10 @@ struct HomeView: View {
     var body: some View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
-                // 全屏猫咪生活场景（整页都是猫咪）
-                bundleArtwork("art-room")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
-                    .allowsHitTesting(false)
-                    .overlay(alignment: .top) {
-                        LinearGradient(
-                            colors: [Color.black.opacity(0.35), Color.black.opacity(0)],
-                            startPoint: .top, endPoint: .bottom
-                        )
-                        .frame(height: 170)
-                        .allowsHitTesting(false)
-                    }
-                    .ignoresSafeArea(edges: .top)
-
                 // 小猫在控件下方。优先级：实时 3D（RealityKit 渲染）→ 离线渲染视频 → 2D 兜底。
                 if Bundle.main.url(forResource: "Cat_Low_Poly", withExtension: "usdz", subdirectory: "Cat3D") != nil
                     || Bundle.main.url(forResource: "cat_Idle", withExtension: "usdz", subdirectory: "Cat3D") != nil {
-                    RealtimeCatRoomView()
+                    RealtimeCatRoomView(isActive: sceneVisible && scenePhase == .active && !sheetExpanded && !showWeatherDetail)
                         .frame(width: geo.size.width, height: geo.size.height)
                 } else if Bundle.main.url(forResource: "kitten_idle", withExtension: "mov", subdirectory: "Photoreal") != nil {
                     PhotorealPetRoomView(
@@ -411,9 +402,13 @@ struct HomeView: View {
 
                 // 名牌（右上）
                 .overlay(alignment: .topTrailing) {
-                    PetNamePlate()
-                        .padding(.top, 148)
-                        .padding(.trailing, 22)
+                    Button(action: onOpenPet) {
+                        PetNamePlate()
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityHint("打开宠物空间")
+                    .padding(.top, 148)
+                    .padding(.trailing, 22)
                 }
 
             }
@@ -422,6 +417,25 @@ struct HomeView: View {
                 bottomSheet(geo: geo)
             }
             .frame(width: geo.size.width, height: geo.size.height)
+            .background {
+                // 背景单独使用全屏坐标；猫、抽屉和顶部控件仍使用安全区坐标。
+                GeometryReader { backdrop in
+                    bundleArtwork("art-room")
+                        .resizable()
+                        .scaledToFill()
+                        .frame(width: backdrop.size.width, height: backdrop.size.height)
+                        .clipped()
+                        .overlay(alignment: .top) {
+                            LinearGradient(
+                                colors: [Color.black.opacity(0.35), .clear],
+                                startPoint: .top, endPoint: .bottom
+                            )
+                            .frame(height: 170)
+                        }
+                }
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            }
         }
         .onAppear {
             mood = HomeGreeting.autoMood
@@ -438,63 +452,65 @@ struct HomeView: View {
 
     // MARK: 底部可拉抽屉
 
-    /// 半隐藏时露出的高度（把手 + 今日分钟一行）
-    private let sheetPeek: CGFloat = 112
+    private func toggleSheet() {
+        withAnimation(.spring(response: 0.38, dampingFraction: 1)) {
+            sheetExpanded.toggle()
+        }
+    }
 
     private func bottomSheet(geo: GeometryProxy) -> some View {
-        // GeometryReader 位于安全区内；顶部至少留 12 点，底边始终固定。
-        let expandedHeight = min(500, max(0, geo.size.height - 12))
-        let collapsedHeight = min(sheetPeek, expandedHeight)
+        // 把手、摘要和导航分别占位，不让悬浮导航覆盖抽屉的正文。
+        let collapsedHeight = HomeChromeLayout.drawerHeaderHeight + HomeChromeLayout.navigationReserve
+        let expandedHeight = max(collapsedHeight, min(540, geo.size.height - 12))
         let restingHeight = sheetExpanded ? expandedHeight : collapsedHeight
         let visibleHeight = min(expandedHeight, max(collapsedHeight, restingHeight - dragOffset))
         let shape = UnevenRoundedRectangle(topLeadingRadius: 26, topTrailingRadius: 26)
+        let headerDrag = DragGesture(coordinateSpace: .global)
+            .updating($dragOffset) { value, offset, transaction in
+                transaction.animation = nil
+                offset = value.translation.height
+            }
+            .onEnded { value in
+                let travel = expandedHeight - collapsedHeight
+                withAnimation(.spring(response: 0.38, dampingFraction: 1)) {
+                    if sheetExpanded {
+                        sheetExpanded = !(value.predictedEndTranslation.height > 140 || value.translation.height > travel * 0.35)
+                    } else {
+                        sheetExpanded = value.predictedEndTranslation.height < -140 || value.translation.height < -travel * 0.35
+                    }
+                }
+            }
 
-        return HomeBottomCard(
-            notice: $notice,
-            sceneTrack: sceneTrack,
-            onContinue: continueListening,
-            onGoScenes: onGoScenes,
-            onOpenPlayer: onOpenPlayer
-        )
-        .fixedSize(horizontal: false, vertical: true)
+        return VStack(spacing: 0) {
+            HomeBottomCardHeader(isExpanded: sheetExpanded, onToggle: toggleSheet)
+                .frame(height: HomeChromeLayout.drawerHeaderHeight)
+                .fixedSize(horizontal: false, vertical: true)
+                .simultaneousGesture(headerDrag)
+
+            ScrollView {
+                HomeBottomCard(
+                    notice: $notice,
+                    sceneTrack: sceneTrack,
+                    onContinue: continueListening,
+                    onGoScenes: onGoScenes,
+                    onOpenPlayer: onOpenPlayer
+                )
+                .padding(.top, 8)
+                .padding(.bottom, 16)
+            }
+            .scrollIndicators(.hidden)
+            .scrollDisabled(!sheetExpanded)
+            .allowsHitTesting(sheetExpanded)
+            .accessibilityHidden(!sheetExpanded)
+            .padding(.bottom, HomeChromeLayout.navigationReserve)
+        }
         .frame(height: visibleHeight, alignment: .top)
         .clipShape(shape)
-        // 只有背景延伸至物理底部，内容与手势仍使用安全区内的坐标。
         .background {
             shape.fill(Palette.surface)
                 .ignoresSafeArea(edges: .bottom)
         }
-        .overlay(alignment: .top) {
-            Capsule()
-                .fill(Palette.text.opacity(0.2))
-                .frame(width: 40, height: 4)
-                .padding(.top, 8)
-                .allowsHitTesting(false)
-        }
-        .contentShape(shape)
         .shadow(color: .black.opacity(0.22), radius: 24, y: -6)
-        .gesture(
-            DragGesture(coordinateSpace: .global)
-                .updating($dragOffset) { value, offset, transaction in
-                    transaction.animation = nil
-                    offset = value.translation.height
-                }
-                .onEnded { v in
-                    let travel = expandedHeight - collapsedHeight
-                    withAnimation(.spring(response: 0.38, dampingFraction: 1)) {
-                        if sheetExpanded {
-                            sheetExpanded = !(v.predictedEndTranslation.height > 140 || v.translation.height > travel * 0.35)
-                        } else {
-                            sheetExpanded = (v.predictedEndTranslation.height < -140 || v.translation.height < -travel * 0.35)
-                        }
-                    }
-                }
-        )
-        .onTapGesture {
-            if !sheetExpanded {
-                withAnimation(.spring(response: 0.38, dampingFraction: 1)) { sheetExpanded = true }
-            }
-        }
     }
 
     /// 顶栏天气胶囊

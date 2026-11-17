@@ -109,6 +109,54 @@ struct PetMoodBadge: View {
 
 // MARK: 首页底部信息卡
 
+/// 抽屉摘要独立于滚动正文，始终位于导航上方。
+struct HomeBottomCardHeader: View {
+    @EnvironmentObject private var player: CalmPlayer
+    let isExpanded: Bool
+    let onToggle: () -> Void
+
+    private var minutesToday: Int {
+        let today = Calendar.current.startOfDay(for: Date())
+        let seconds = player.listeningHistory
+            .filter { $0.date >= today }
+            .reduce(0.0) { $0 + $1.seconds }
+        return Int(seconds / 60)
+    }
+
+    var body: some View {
+        Button(action: onToggle) {
+            VStack(spacing: 8) {
+                Capsule()
+                    .fill(Palette.text.opacity(0.2))
+                    .frame(width: 40, height: 4)
+                HStack(alignment: .lastTextBaseline, spacing: 4) {
+                    Text("今天陪它听了")
+                    Text("\(minutesToday)")
+                        .font(.bodyFont(22, weight: .bold))
+                        .foregroundStyle(Palette.sage)
+                    Text("分钟")
+                    Spacer(minLength: 8)
+                    Image(systemName: isExpanded ? "chevron.down" : "chevron.up")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(Palette.text.opacity(0.6))
+                }
+                .font(.bodyFont(16, weight: .medium))
+                .foregroundStyle(Palette.text)
+            }
+            .padding(.horizontal, 20)
+            .padding(.top, 8)
+            .padding(.bottom, 12)
+            .frame(maxWidth: .infinity)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("今天陪它听了\(minutesToday)分钟")
+        .accessibilityValue(isExpanded ? "已展开" : "已收起")
+        .accessibilityHint(isExpanded ? "轻点收起音乐面板" : "轻点展开音乐面板")
+    }
+}
+
 struct HomeBottomCard: View {
     @EnvironmentObject private var player: CalmPlayer
     @EnvironmentObject private var store: PetStore
@@ -119,29 +167,8 @@ struct HomeBottomCard: View {
     let onGoScenes: () -> Void
     let onOpenPlayer: () -> Void
 
-    /// 今天已听分钟数
-    private var minutesToday: Int {
-        let today = Calendar.current.startOfDay(for: Date())
-        let seconds = player.listeningHistory
-            .filter { $0.date >= today }
-            .reduce(0.0) { $0 + $1.seconds }
-        return Int(seconds / 60)
-    }
-
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            // 今日陪伴
-            HStack(alignment: .lastTextBaseline, spacing: 4) {
-                Text("今天陪它听了")
-                Text("\(minutesToday)")
-                    .font(.bodyFont(22, weight: .bold))
-                    .foregroundColor(Palette.sage)
-                Text("分钟")
-            }
-            .font(.bodyFont(16, weight: .medium))
-            .foregroundStyle(Palette.text)
-            .padding(.top, 4)
-
             // 成长进度
             HStack(spacing: 8) {
                 Text("成长进度")
@@ -194,46 +221,54 @@ struct HomeBottomCard: View {
             .buttonStyle(.plain)
             .padding(.top, 18)
 
-            // 迷你播放行
+            // 标题与播放控制各自拥有点击区域，暂停/切歌不会打开全屏播放器。
             HStack(spacing: 12) {
-                bundleArtwork("art-\(player.currentTrack.artworkID)")
-                    .resizable()
-                    .scaledToFill()
-                    .frame(width: 46, height: 46)
-                    .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(player.currentTrack.title)
-                        .font(.bodyFont(13, weight: .medium))
-                        .foregroundStyle(Palette.text)
-                        .lineLimit(1)
-                    Text(player.currentTrack.subtitle)
-                        .font(.bodyFont(11))
-                        .foregroundStyle(Palette.text.opacity(0.55))
-                        .lineLimit(1)
+                Button(action: onOpenPlayer) {
+                    HStack(spacing: 12) {
+                        bundleArtwork("art-\(player.currentTrack.artworkID)")
+                            .resizable()
+                            .scaledToFill()
+                            .frame(width: 46, height: 46)
+                            .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(player.currentTrack.title)
+                                .font(.bodyFont(13, weight: .medium))
+                                .foregroundStyle(Palette.text)
+                                .lineLimit(1)
+                            Text(player.currentTrack.subtitle)
+                                .font(.bodyFont(11))
+                                .foregroundStyle(Palette.text.opacity(0.55))
+                                .lineLimit(1)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    .contentShape(Rectangle())
                 }
-                Spacer(minLength: 8)
+                .buttonStyle(.plain)
+                .accessibilityLabel("打开播放界面，\(player.currentTrack.title)")
                 Button { player.playPause() } label: {
                     Image(systemName: player.isPlaying ? "pause.fill" : "play.fill")
                         .font(.system(size: 16))
                         .foregroundStyle(Palette.text)
-                        .frame(width: 38, height: 38)
-                        .background(Palette.surface.opacity(0.6), in: Circle())
+                        .frame(width: 38, height: 44)
+                        .background(Palette.surface.opacity(0.6), in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .accessibilityLabel(player.isPlaying ? "暂停" : "播放")
                 Button { player.nextTrack() } label: {
                     Image(systemName: "forward.fill")
                         .font(.system(size: 14))
-                        .foregroundStyle(Palette.text.opacity(0.8))
-                        .frame(width: 38, height: 38)
-                        .background(Palette.surface.opacity(0.6), in: Circle())
+                        .foregroundStyle(Palette.text.opacity(player.canSkipTrack ? 0.8 : 0.25))
+                        .frame(width: 38, height: 44)
+                        .background(Palette.surface.opacity(0.6), in: Capsule())
                 }
                 .buttonStyle(.plain)
+                .disabled(!player.canSkipTrack)
+                .accessibilityLabel("下一首")
             }
             .padding(12)
             .background(Palette.background.opacity(0.35), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
             .padding(.top, 16)
-            .contentShape(Rectangle())
-            .onTapGesture(perform: onOpenPlayer)
 
             // 次要与状态（紧凑排列）
             HStack(spacing: 14) {
@@ -253,8 +288,6 @@ struct HomeBottomCard: View {
                 .onLongPressGesture(minimumDuration: 0.4) {
                     store.useItem(.catFood)
                 }
-                // 底部导航悬浮在卡片上，留出它的位置
-                .padding(.bottom, 90)
         }
         .padding(.horizontal, 20)
     }
