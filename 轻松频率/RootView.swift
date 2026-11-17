@@ -5,7 +5,11 @@ import SwiftUI
 private enum HomeChromeLayout {
     static let navigationHeight: CGFloat = 72
     static let navigationBottomPadding: CGFloat = 4
-    static let navigationReserve: CGFloat = navigationHeight + navigationBottomPadding + 14
+    static let contentBottomSpacing: CGFloat = 14
+    static let navigationReserve: CGFloat = navigationHeight + navigationBottomPadding + contentBottomSpacing
+    static let miniPlayerHeight: CGFloat = 58
+    static let miniPlayerSpacing: CGFloat = 5
+    static let pageBottomReserve: CGFloat = navigationReserve + miniPlayerHeight + miniPlayerSpacing
     static let drawerHeaderHeight: CGFloat = 64
 }
 
@@ -70,8 +74,8 @@ struct RootView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity)
                     .safeAreaInset(edge: .bottom, spacing: 0) {
-                        // 首页底部信息卡自带导航占位，不再预留；其他页给迷你播放条留位
-                        Color.clear.frame(height: selectedTab == 0 ? 0 : 172)
+                        // 首页抽屉自带导航占位；其他页按同一底栏的实际高度预留内容空间。
+                        Color.clear.frame(height: selectedTab == 0 ? 0 : HomeChromeLayout.pageBottomReserve)
                     }
                     VStack(spacing: 0) {
                         // 首页底部卡自带播放行，不再叠全局迷你播放条
@@ -80,10 +84,8 @@ struct RootView: View {
                         }
                         bottomNav
                     }
-                    .offset(y: selectedTab == 0 ? 0 : 16)
-
-                        // 新首页中心已有松松（圆环内），不再叠加散步松松，避免遮挡
-                    }
+                    // 三个页面共用安全区底边，迷你播放条只向上增加高度。
+                }
                 .transition(.opacity)
             }
         }
@@ -198,10 +200,10 @@ struct RootView: View {
         }
         .foregroundStyle(Palette.text)
         .padding(.horizontal, 14)
-        .frame(height: 58)
+        .frame(height: HomeChromeLayout.miniPlayerHeight)
         .background(navMaterial(cornerRadius: 29))
         .padding(.horizontal, 16)
-        .padding(.bottom, 5)
+        .padding(.bottom, HomeChromeLayout.miniPlayerSpacing)
     }
 
     // MARK: 底部导航（首页 / 宠物空间 / 我的）
