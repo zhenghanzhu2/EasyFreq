@@ -9,14 +9,17 @@ from mathutils import Matrix
 parser=argparse.ArgumentParser()
 parser.add_argument('--source-dir', type=Path,
                     default=Path(__file__).resolve().parents[2] / '轻松频率/CatCompanion/Assets/Cat3D',
-                    help='Original cat_Idle.usdz and cat_Sneak.usdz directory (read only).')
+                    help='Original cat_Idle.usdz, cat_Sneak.usdz and cat_Walk.usdz directory (read only).')
 parser.add_argument('--output-dir', type=Path, required=True,
                     help='Separate staging directory; generated candidates may be replaced on a rerun.')
+parser.add_argument('--run-stride',type=float,default=.72,
+                    help='Authored run stride in source scene units; pooled measured fit is recorded separately.')
 args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
 W=args.output_dir.resolve();SRC=args.source_dir.resolve()
 if W == SRC:
  parser.error('--output-dir must differ from the read-only source directory')
-for name in ['cat_Idle.usdz', 'cat_Sneak.usdz']:
+if not math.isfinite(args.run_stride) or args.run_stride<=0:parser.error('--run-stride must be finite and positive')
+for name in ['cat_Idle.usdz', 'cat_Sneak.usdz', 'cat_Walk.usdz']:
  if not (SRC/name).is_file():parser.error('Missing source asset: '+str(SRC/name))
 W.mkdir(parents=True,exist_ok=True)
 FPS=24;N=28;STRIDE=.32
@@ -37,6 +40,10 @@ def capture(path,frames):
    e=bpy.data.objects[n].evaluated_get(dg);m=e.to_mesh();out[n].append(np.array([e.matrix_world@v.co for v in m.vertices],dtype=np.float64));e.to_mesh_clear()
  return {n:np.array(a) for n,a in out.items()}
 idle=capture(SRC/'cat_Idle.usdz',[1,24])
+# The original 16-frame fast cycle has a repeated hold: f15=f0 and f16=f0.
+# Use its 15 distinct poses plus an explicit closing endpoint, without that pause.
+RUN_N=15
+runSource=capture(SRC/'cat_Walk.usdz',range(1,RUN_N+1))
 source=capture(SRC/'cat_Sneak.usdz',range(1,N+1));p=source[BODY];avg=p.mean(0)
 edges=np.array([e.vertices[:] for e in bpy.data.objects[BODY].data.edges],dtype=np.int32)
 # Contact starts and durations, zero-based source frames. RH extends to phase 0
@@ -115,9 +122,9 @@ for name in feet:
  tpl-=np.array([c[0],c[1],z0]);sole=patch[tpl[patch,2]<.004]
  tpl[sole,2]=0.;canonical[name]=tpl;soles[name]=sole
  print('HARMONIC',name,'core',len(patch),'sole',len(sole),'iterations',iteration,'maxNeighborDelta',float(abs(w[ea]-w[eb]).max()))
-corrected=[]
+corrected=[];canonicalWalk=[]
 for f in range(N):
- frame=p[f].copy();fm={}
+ frame=p[f].copy();canonicalFrame=p[f].copy();fm={}
  for name,foot in feet.items():
   S=foot['duration'];phase=float(foot['phase'][f]);cx,y0=centers[name];w=weights[name];tpl=canonical[name]
   contact=phase<=S
@@ -136,15 +143,64 @@ for f in range(N):
    blend=math.sin(math.pi*swing)**2
    desired=tpl*(1-blend)+orig*blend+center
   frame += w[:,None]*(desired-p[f])
+  canonicalFrame += w[:,None]*(tpl+center-p[f])
   fm[name]={'center':center.tolist(),'contact':1 if contact else 0,'swingProgress':swing,'stancePhase':phase}
  for name in feet:
   fm[name]['minHeight']=float(frame[patches[name],2].min())
   fm[name]['minHeightOffset']=fm[name]['minHeight']-fm[name]['center'][2]
- corrected.append(frame);meta.append({'frame':f,'time':f/FPS,'rootDistance':STRIDE*f/N,'feet':fm})
+ corrected.append(frame);canonicalWalk.append(canonicalFrame);meta.append({'frame':f,'time':f/FPS,'rootDistance':STRIDE*f/N,'feet':fm})
 corrected=np.array(corrected);corrected=np.concatenate([corrected,corrected[:1]])
+canonicalWalk=np.array(canonicalWalk);canonicalWalk=np.concatenate([canonicalWalk,canonicalWalk[:1]])
 # Auxiliary tail detail retains source geometry/UV/materials and the original Sneak cycle.
 detailPoints=np.concatenate([source[DETAILS],source[DETAILS][:1]])
 meta.append({'frame':N,'time':N/FPS,'rootDistance':STRIDE,'feet':meta[0]['feet']})
+# Independently grounded run: original flight and torso bounce remain in the source.
+# All-phase rigid paw templates make run/walk transition contacts safe to lock.
+runRaw=runSource[BODY]
+runConfig={'LF':(5,3),'RF':(7,3),'RH':(12,3),'LH':(13,4)}
+runCenters={};numerator=0.;denominator=0.;runFits={}
+for name,(start,duration) in runConfig.items():
+ q=np.median(runRaw[:,soles[name],:],axis=1)-np.median(canonical[name][soles[name]],axis=0)
+ phases=np.array([(f-start)%RUN_N for f in range(RUN_N)])
+ stance=phases<=duration;x=phases[stance];y=q[stance,1]
+ dx=x-x.mean();dy=y-y.mean();numerator+=float(dx@dy);denominator+=float(dx@dx)
+ runCenters[name]=q
+ runFits[name]={'sourceStride':float((dx@dy)/(dx@dx)*RUN_N),'sourceFrames':np.where(stance)[0].tolist()}
+runMeasuredStride=numerator/denominator*RUN_N
+runStride=args.run_stride
+runPoints=[];runMeta=[]
+for f in range(RUN_N):
+ frame=runRaw[f].copy();fm={}
+ for name,(start,duration) in runConfig.items():
+  phases=np.array([(j-start)%RUN_N for j in range(RUN_N)])
+  phase=float(phases[f]);stance=phases<=duration;q=runCenters[name]
+  cx=float(q[stance,0].mean());y0=float((q[stance,1]-runStride*phases[stance]/RUN_N).mean())
+  contact=phase<=duration
+  if contact:
+   center=np.array([cx,y0+runStride*phase/RUN_N,0.]);swing=0.
+  else:
+   swing=(phase-duration)/(RUN_N-duration)
+   # Preserve measured swing trajectory; ease the stance-endpoint corrections to zero.
+   end=(start+duration)%RUN_N
+   touchdown=start
+   endTarget=np.array([cx,y0+runStride*duration/RUN_N,0.])
+   startTarget=np.array([cx,y0,0.])
+   center=q[f].copy()
+   h=smooth(swing)
+   center[:2]+=(endTarget-q[end])[:2]*(1-h)+(startTarget-q[touchdown])[:2]*h
+   # The whole canonical paw's lowest point is zero. Retain source clearance/flight.
+   center[2]=max(.001*math.sin(math.pi*swing)**2,float(runRaw[f,patches[name],2].min()))
+  frame+=weights[name][:,None]*(canonical[name]+center-runRaw[f])
+  fm[name]={'center':center.tolist(),'contact':int(contact),'swingProgress':swing,'stancePhase':phase}
+ for name in feet:
+  fm[name]['minHeight']=float(frame[patches[name],2].min());fm[name]['minHeightOffset']=fm[name]['minHeight']-fm[name]['center'][2]
+ runPoints.append(frame)
+ runMeta.append({'frame':f,'time':f/FPS,'rootDistance':runStride*f/RUN_N,'feet':fm,'flight':not any(v['contact'] for v in fm.values())})
+runPoints=np.array(runPoints);runPoints=np.concatenate([runPoints,runPoints[:1]])
+runDetails=np.concatenate([runSource[DETAILS],runSource[DETAILS][:1]])
+runMeta.append({'frame':RUN_N,'time':RUN_N/FPS,'rootDistance':runStride,'feet':runMeta[0]['feet'],'flight':runMeta[0]['flight']})
+np.savez_compressed(W/'run-geometry.npz',points=runPoints,referencePoints=np.concatenate([runRaw,runRaw[:1]]),
+                    canonicalWalkPoints=canonicalWalk,auxiliary=runDetails,edges=edges)
 # Rest pose uses the original Idle upper body, but feet match the stable phase-0 stance.
 rest=idle[BODY][0].copy()
 for name in feet:
@@ -218,6 +274,13 @@ for name,points,restPts,breathDelta in [(BODY,corrected,rest,breath),(DETAILS,de
   k=o.shape_key_add(name=key)
   k.data.foreach_set('co',(points[0]+delta).astype(np.float32).ravel())
   k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
+ # Optional transition variants keep every paw canonical even during swing.
+ # Existing normal-walk keys above are deliberately untouched.
+ for prefix,poses in [('canonical_walk_',canonicalWalk if name==BODY else detailPoints),
+                      ('run_',runPoints if name==BODY else runDetails)]:
+  for f,vertices in enumerate(poses):
+   k=o.shape_key_add(name=f'{prefix}{f:03d}');k.data.foreach_set('co',vertices.astype(np.float32).ravel())
+   k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
  # Blender 5 layered action channels; avoid Bezier overshoot between one-hot sample frames.
  action=o.data.shape_keys.animation_data.action
  for layer in action.layers:
@@ -232,19 +295,29 @@ s=bpy.context.scene;s.render.fps=FPS;s.frame_start=1;s.frame_end=N+1;s.frame_set
 for o in bpy.context.selected_objects:o.select_set(False)
 for name in [BODY,DETAILS]:bpy.data.objects[name].select_set(True)
 bpy.context.view_layer.objects.active=bpy.data.objects[BODY]
-for path in [SRC/'cat_Idle.usdz', SRC/'cat_Sneak.usdz']:
+for path in [SRC/'cat_Idle.usdz', SRC/'cat_Sneak.usdz', SRC/'cat_Walk.usdz']:
  dst=W/'originals'/path.name;dst.parent.mkdir(exist_ok=True)
  if not dst.exists():shutil.copy2(path,dst)
 minimum=np.minimum(corrected[0].min(0),detailPoints[0].min(0));maximum=np.maximum(corrected[0].max(0),detailPoints[0].max(0))
 keys=[f'grounded_{f:03d}' for f in range(N+1)]
 metadata={'version':1,'source':'cat_Sneak.usdz','sourceSHA256':hashlib.sha256((SRC/'cat_Sneak.usdz').read_bytes()).hexdigest(),
- 'sourceHashes':{name:hashlib.sha256((SRC/name).read_bytes()).hexdigest() for name in ['cat_Idle.usdz','cat_Sneak.usdz']},
+ 'sourceHashes':{name:hashlib.sha256((SRC/name).read_bytes()).hexdigest() for name in ['cat_Idle.usdz','cat_Sneak.usdz','cat_Walk.usdz']},
  'sourceCoordinateSystem':'Z_UP_FORWARD_NEGATIVE_Y','runtimeCoordinateTransform':'(x,z,-y)', 'sourceGround':0.,
  'fps':FPS,'cycleFrames':N,'sourceCycleSeconds':N/FPS,'sourceStride':STRIDE,'referenceHeight':float(maximum[2]),
  'referenceBounds':{'min':minimum.tolist(),'max':maximum.tolist()},'bodyMesh':BODY,'frameKeys':keys,'frames':meta,
  'restFrameIndex':0,'restKey':'ground_rest','restFeet':meta[0]['feet'],'breathKey':'ground_breathe','idleMorphTarget':'ground_breathe','idlePeriodSeconds':4.0,'breathAmplitude':.18,
  'accelerationForwardKey':'ground_lean_forward','accelerationBrakeKey':'ground_lean_back',
  'accelerationLeanDegrees':leanAngles,'accelerationPivot':leanPivot.tolist(),
+ 'canonicalWalkFrameKeys':[f'canonical_walk_{f:03d}' for f in range(N+1)],
+ 'canonicalWalkFrames':[{**f,'feet':{name:{**foot,'minHeight':float(canonicalWalk[f['frame'],patches[name],2].min()),
+    'minHeightOffset':float(canonicalWalk[f['frame'],patches[name],2].min())-foot['center'][2]} for name,foot in f['feet'].items()}} for f in meta],
+ 'run':{'frameKeys':[f'run_{f:03d}' for f in range(RUN_N+1)],'frames':runMeta,
+        'sourceStride':runStride,'sourceCycleSeconds':RUN_N/FPS,'cycleFrames':RUN_N,'fps':FPS,
+        'measuredSourceStride':runMeasuredStride,
+        'source':'cat_Walk.usdz','sourcePhaseCountBeforeHoldRemoval':16,'stanceFits':runFits,
+        'transitionSupportFeet':['LH','RH'],'entryPhases':[0.,13/RUN_N,14/RUN_N],
+        'walkStablePhases':[0.,12/N,26/N],
+        'pawShape':'canonical_at_all_phases','sourceFlightFrames':[f['frame'] for f in runMeta[:-1] if f['flight']]},
  'correctiveAxes':'Names X/Y/Z are runtime Y-up; 1 weight = 1 source length unit. yawSin weights=±sin(deltaYaw), yawCosMinusOne=1-cos(deltaYaw).',
  'correctiveNames':{name:{field:f'ground_{name}_{suffix}' for field,suffix in [('xPos','XPos'),('xNeg','XNeg'),('yPos','YPos'),('yNeg','YNeg'),('zPos','ZPos'),('zNeg','ZNeg'),('yawSinPos','SinPos'),('yawSinNeg','SinNeg'),('yawCosMinusOne','CosMinusOne')]} for name in feet},
  'soleIndices':{name:soles[name].tolist() for name in feet},'patchIndices':{name:patches[name].tolist() for name in feet}}

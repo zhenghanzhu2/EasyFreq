@@ -3,7 +3,7 @@ import RealityKit
 import simd
 
 // MARK: - 3D 宠物自主行为状态机（串联 Stage/Locomotion）
-// 新模型（munchkin_cat）可用动作：Idle / Walk / Sneak（Blender 从单条时间轴分割）。
+// 接地模型共用待机、步行和独立跑步；引擎根据距离与支撑相位选择步态。
 
 final class CatBehaviorManager3D {
     enum State {
@@ -72,7 +72,7 @@ final class CatBehaviorManager3D {
 
     private func decide() {
         if companion { enter(.companion); return }
-        // 60% 随机散步，40% 继续待着（新模型暂只有 Idle/Walk/Sneak 三个动作）
+        // 60% 随机移动，40% 继续待着；远近目标的走跑选择由引擎负责。
         if Float.random(in: 0...1) < 0.6 { enter(.wander) }
         else { nextDecision = nowTick + Float.random(in: 3...6) }
     }

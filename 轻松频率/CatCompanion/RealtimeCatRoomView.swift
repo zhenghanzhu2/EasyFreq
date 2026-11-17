@@ -44,7 +44,7 @@ final class Cat3DClipLibrary: ObservableObject {
     static let yawOffset: Float = 0
 
     func load() async {
-        // 修正版仅加载一份含慢步/休息/足部校正的网格，避免保留三份旧动作模型。
+        // 走、跑、休息和足部校正共用一份网格，避免同时加载多个动作模型。
         await loadGroundedGaitIfAvailable()
         if isReady { return }
         // 优先：单文件低模骨骼猫（Cat_Low_Poly.usdz，自带动作按名映射）
@@ -80,8 +80,24 @@ final class Cat3DClipLibrary: ObservableObject {
                 for child in node.children { collectKeys(child) }
             }
             collectKeys(entity)
-            let requiredKeys = motion.frameKeys + [motion.restKey]
+            var requiredKeys = motion.frameKeys + [motion.restKey]
                 + motion.correctiveNames.values.flatMap(\.all)
+            requiredKeys += [motion.idleMorphTarget, motion.accelerationForwardKey,
+                             motion.accelerationBrakeKey].compactMap { $0 }
+            if let run = motion.run {
+                guard run.sourceStride.isFinite, run.sourceStride > 0,
+                      run.sourceCycleSeconds.isFinite, run.sourceCycleSeconds > 0,
+                      run.cycleFrames > 1, run.frames.count == run.cycleFrames + 1,
+                      run.frameKeys.count == run.frames.count,
+                      let walkKeys = motion.canonicalWalkFrameKeys,
+                      let walkFrames = motion.canonicalWalkFrames,
+                      walkKeys.count == motion.frameKeys.count,
+                      walkFrames.count == motion.frames.count else {
+                    throw NSError(domain: "cat3d", code: 4,
+                        userInfo: [NSLocalizedDescriptionKey: "Incomplete walk/run transition metadata"])
+                }
+                requiredKeys += run.frameKeys + walkKeys
+            }
             guard motion.version == 1, motion.cycleFrames > 1,
                   motion.frames.count == motion.cycleFrames + 1,
                   motion.frameKeys.count == motion.frames.count,
@@ -92,12 +108,14 @@ final class Cat3DClipLibrary: ObservableObject {
             }
             let scale = Self.targetHeight / motion.referenceHeight
             entity.name = "grounded_cat_host"
-            finishSetup(entity: entity, clips: [:], statusNote: "grounded gait", manualScale: scale)
+            let gaitStatus = motion.run == nil ? "grounded walk" : "grounded walk + run"
+            finishSetup(entity: entity, clips: [:], statusNote: gaitStatus, manualScale: scale)
             clipHosts = ["Walk": entity, "Idle": entity]
+            if motion.run != nil { clipHosts["Run"] = entity }
             groundedMotion = motion
             groundedSourceScale = scale
             groundedSourceOffset = .zero
-            status = "OK grounded gait"
+            status = "OK \(gaitStatus)"
         } catch {
             status = "GROUNDED_LOAD_ERROR: \(error.localizedDescription)"
             #if DEBUG

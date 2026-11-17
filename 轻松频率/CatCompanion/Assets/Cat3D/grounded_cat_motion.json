@@ -4,7 +4,8 @@
   "sourceSHA256": "2a29bf89718b1b4493b3993c07655adf9b3adac98ae33a6e583b861da5355cfe",
   "sourceHashes": {
     "cat_Idle.usdz": "97f1c893c5121f5457626e143ba534e9d64ec0e40719754bfa472faf4e5c2e20",
-    "cat_Sneak.usdz": "2a29bf89718b1b4493b3993c07655adf9b3adac98ae33a6e583b861da5355cfe"
+    "cat_Sneak.usdz": "2a29bf89718b1b4493b3993c07655adf9b3adac98ae33a6e583b861da5355cfe",
+    "cat_Walk.usdz": "52f2d49774072a1c495c87aaec331c5e38d33f9187a37b82d62043788e2bd3c0"
   },
   "sourceCoordinateSystem": "Z_UP_FORWARD_NEGATIVE_Y",
   "runtimeCoordinateTransform": "(x,z,-y)",
@@ -1722,6 +1723,2618 @@
     0.0,
     0.1
   ],
+  "canonicalWalkFrameKeys": [
+    "canonical_walk_000",
+    "canonical_walk_001",
+    "canonical_walk_002",
+    "canonical_walk_003",
+    "canonical_walk_004",
+    "canonical_walk_005",
+    "canonical_walk_006",
+    "canonical_walk_007",
+    "canonical_walk_008",
+    "canonical_walk_009",
+    "canonical_walk_010",
+    "canonical_walk_011",
+    "canonical_walk_012",
+    "canonical_walk_013",
+    "canonical_walk_014",
+    "canonical_walk_015",
+    "canonical_walk_016",
+    "canonical_walk_017",
+    "canonical_walk_018",
+    "canonical_walk_019",
+    "canonical_walk_020",
+    "canonical_walk_021",
+    "canonical_walk_022",
+    "canonical_walk_023",
+    "canonical_walk_024",
+    "canonical_walk_025",
+    "canonical_walk_026",
+    "canonical_walk_027",
+    "canonical_walk_028"
+  ],
+  "canonicalWalkFrames": [
+    {
+      "frame": 0,
+      "time": 0.0,
+      "rootDistance": 0.0,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.07599377543266331,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 16.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.24795736566718135,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 2.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.2790877223724411,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 20.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.12123608521318861,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 7.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 1,
+      "time": 0.041666666666666664,
+      "rootDistance": 0.011428571428571429,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.06456520400409185,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 17.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.23652879423860992,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 3.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.27676629380101253,
+            0.005564971157455597
+          ],
+          "contact": 0,
+          "swingProgress": 0.125,
+          "stancePhase": 21.0,
+          "minHeight": 0.005564971157455599,
+          "minHeightOffset": 1.734723475976807e-18
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.13266465664176003,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 8.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 2,
+      "time": 0.08333333333333333,
+      "rootDistance": 0.022857142857142857,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.053136632575520454,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 18.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.2251002228100385,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 4.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.251944865229584,
+            0.018999999999999996
+          ],
+          "contact": 0,
+          "swingProgress": 0.25,
+          "stancePhase": 22.0,
+          "minHeight": 0.018999999999999996,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.14409322807033148,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 9.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 3,
+      "time": 0.125,
+      "rootDistance": 0.03428571428571429,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.04170806114694903,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 19.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.21367165138146704,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 5.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.21212343665815536,
+            0.0324350288425444
+          ],
+          "contact": 0,
+          "swingProgress": 0.375,
+          "stancePhase": 23.0,
+          "minHeight": 0.0324350288425444,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.1555217994989029,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 10.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 4,
+      "time": 0.16666666666666666,
+      "rootDistance": 0.045714285714285714,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.0412534266182404,
+            0.004445155580739417
+          ],
+          "contact": 0,
+          "swingProgress": 0.1111111111111111,
+          "stancePhase": 20.0,
+          "minHeight": 0.004445155580739414,
+          "minHeightOffset": -2.6020852139652106e-18
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.20224307995289564,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 6.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.16480200808672682,
+            0.038
+          ],
+          "contact": 0,
+          "swingProgress": 0.5,
+          "stancePhase": 24.0,
+          "minHeight": 0.038,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.16695037092747433,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 11.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 5,
+      "time": 0.20833333333333334,
+      "rootDistance": 0.05714285714285715,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.05923500608130137,
+            0.01570068462432832
+          ],
+          "contact": 0,
+          "swingProgress": 0.2222222222222222,
+          "stancePhase": 21.0,
+          "minHeight": 0.015700684624328318,
+          "minHeightOffset": -3.469446951953614e-18
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.1908145085243242,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 7.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.11748057951529822,
+            0.0324350288425444
+          ],
+          "contact": 0,
+          "swingProgress": 0.625,
+          "stancePhase": 25.0,
+          "minHeight": 0.0324350288425444,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.17837894235604576,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 12.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 6,
+      "time": 0.25,
+      "rootDistance": 0.06857142857142857,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.09038530982419768,
+            0.028499999999999994
+          ],
+          "contact": 0,
+          "swingProgress": 0.3333333333333333,
+          "stancePhase": 22.0,
+          "minHeight": 0.028499999999999994,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.1793859370957528,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 8.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.07765915094386966,
+            0.019000000000000003
+          ],
+          "contact": 0,
+          "swingProgress": 0.75,
+          "stancePhase": 26.0,
+          "minHeight": 0.019000000000000003,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.1898075137846172,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 13.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 7,
+      "time": 0.2916666666666667,
+      "rootDistance": 0.08,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.12943684813499529,
+            0.036854159794932256
+          ],
+          "contact": 0,
+          "swingProgress": 0.4444444444444444,
+          "stancePhase": 23.0,
+          "minHeight": 0.036854159794932256,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.16795736566718134,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 9.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.05283772237244111,
+            0.0055649711574556
+          ],
+          "contact": 0,
+          "swingProgress": 0.875,
+          "stancePhase": 27.0,
+          "minHeight": 0.005564971157455599,
+          "minHeightOffset": -8.673617379884035e-19
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.20123608521318861,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 14.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 8,
+      "time": 0.3333333333333333,
+      "rootDistance": 0.09142857142857143,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.17112213130175993,
+            0.036854159794932256
+          ],
+          "contact": 0,
+          "swingProgress": 0.5555555555555556,
+          "stancePhase": 24.0,
+          "minHeight": 0.036854159794932256,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.1565287942386099,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 10.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.05051629380101251,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 0.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.21266465664176004,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 15.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 9,
+      "time": 0.375,
+      "rootDistance": 0.10285714285714286,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.21017366961255748,
+            0.028500000000000004
+          ],
+          "contact": 0,
+          "swingProgress": 0.6666666666666666,
+          "stancePhase": 25.0,
+          "minHeight": 0.028500000000000004,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.14510022281003848,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 11.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.06194486522958394,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 1.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.22409322807033147,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 16.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 10,
+      "time": 0.4166666666666667,
+      "rootDistance": 0.1142857142857143,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.2413239733554538,
+            0.01570068462432833
+          ],
+          "contact": 0,
+          "swingProgress": 0.7777777777777778,
+          "stancePhase": 26.0,
+          "minHeight": 0.01570068462432833,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.13367165138146705,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 12.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.07337343665815536,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 2.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.23552179949890292,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 17.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 11,
+      "time": 0.4583333333333333,
+      "rootDistance": 0.12571428571428572,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.25930555281851475,
+            0.004445155580739421
+          ],
+          "contact": 0,
+          "swingProgress": 0.8888888888888888,
+          "stancePhase": 27.0,
+          "minHeight": 0.004445155580739421,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.12224307995289563,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 13.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.0848020080867268,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 3.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.24695037092747432,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 18.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 12,
+      "time": 0.5,
+      "rootDistance": 0.13714285714285715,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.25885091828980616,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 0.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.1108145085243242,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 14.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.09623057951529823,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 4.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.25837894235604575,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 19.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 13,
+      "time": 0.5416666666666666,
+      "rootDistance": 0.14857142857142858,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.24742234686123474,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 1.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.09938593709575277,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 15.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.10765915094386966,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 5.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.2588335768847544,
+            0.004445155580739417
+          ],
+          "contact": 0,
+          "swingProgress": 0.1111111111111111,
+          "stancePhase": 20.0,
+          "minHeight": 0.004445155580739414,
+          "minHeightOffset": -2.6020852139652106e-18
+        }
+      }
+    },
+    {
+      "frame": 14,
+      "time": 0.5833333333333334,
+      "rootDistance": 0.16,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.2359937754326633,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 2.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.08795736566718135,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 16.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.11908772237244108,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 6.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.24085199742169341,
+            0.01570068462432832
+          ],
+          "contact": 0,
+          "swingProgress": 0.2222222222222222,
+          "stancePhase": 21.0,
+          "minHeight": 0.015700684624328318,
+          "minHeightOffset": -3.469446951953614e-18
+        }
+      }
+    },
+    {
+      "frame": 15,
+      "time": 0.625,
+      "rootDistance": 0.17142857142857143,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.22456520400409188,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 3.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.07652879423860989,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 17.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.1305162938010125,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 7.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.2097016936787971,
+            0.028499999999999994
+          ],
+          "contact": 0,
+          "swingProgress": 0.3333333333333333,
+          "stancePhase": 22.0,
+          "minHeight": 0.028499999999999994,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 16,
+      "time": 0.6666666666666666,
+      "rootDistance": 0.18285714285714286,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.21313663257552046,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 4.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.0651002228100385,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 18.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.14194486522958394,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 8.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.1706501553679995,
+            0.036854159794932256
+          ],
+          "contact": 0,
+          "swingProgress": 0.4444444444444444,
+          "stancePhase": 23.0,
+          "minHeight": 0.036854159794932256,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 17,
+      "time": 0.7083333333333334,
+      "rootDistance": 0.1942857142857143,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.201708061146949,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 5.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.05367165138146707,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 19.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.15337343665815537,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 9.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.12896487220123484,
+            0.036854159794932256
+          ],
+          "contact": 0,
+          "swingProgress": 0.5555555555555556,
+          "stancePhase": 24.0,
+          "minHeight": 0.036854159794932256,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 18,
+      "time": 0.75,
+      "rootDistance": 0.2057142857142857,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.1902794897183776,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 6.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.05321701685275844,
+            0.004445155580739417
+          ],
+          "contact": 0,
+          "swingProgress": 0.1111111111111111,
+          "stancePhase": 20.0,
+          "minHeight": 0.004445155580739414,
+          "minHeightOffset": -2.6020852139652106e-18
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.1648020080867268,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 10.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.08991333389043729,
+            0.028500000000000004
+          ],
+          "contact": 0,
+          "swingProgress": 0.6666666666666666,
+          "stancePhase": 25.0,
+          "minHeight": 0.028500000000000004,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 19,
+      "time": 0.7916666666666666,
+      "rootDistance": 0.21714285714285714,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.17885091828980615,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 7.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.0711985963158194,
+            0.01570068462432832
+          ],
+          "contact": 0,
+          "swingProgress": 0.2222222222222222,
+          "stancePhase": 21.0,
+          "minHeight": 0.015700684624328318,
+          "minHeightOffset": -3.469446951953614e-18
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.17623057951529825,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 11.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.05876303014754097,
+            0.01570068462432833
+          ],
+          "contact": 0,
+          "swingProgress": 0.7777777777777778,
+          "stancePhase": 26.0,
+          "minHeight": 0.01570068462432833,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 20,
+      "time": 0.8333333333333334,
+      "rootDistance": 0.2285714285714286,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.16742234686123475,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 8.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.10234890005871572,
+            0.028499999999999994
+          ],
+          "contact": 0,
+          "swingProgress": 0.3333333333333333,
+          "stancePhase": 22.0,
+          "minHeight": 0.028499999999999994,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.18765915094386965,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 12.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.040781450684480025,
+            0.004445155580739421
+          ],
+          "contact": 0,
+          "swingProgress": 0.8888888888888888,
+          "stancePhase": 27.0,
+          "minHeight": 0.004445155580739421,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 21,
+      "time": 0.875,
+      "rootDistance": 0.24,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.1559937754326633,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 9.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.14140043836951333,
+            0.036854159794932256
+          ],
+          "contact": 0,
+          "swingProgress": 0.4444444444444444,
+          "stancePhase": 23.0,
+          "minHeight": 0.036854159794932256,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.1990877223724411,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 13.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.04123608521318861,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 0.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 22,
+      "time": 0.9166666666666666,
+      "rootDistance": 0.25142857142857145,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.14456520400409187,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 10.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.18308572153627797,
+            0.036854159794932256
+          ],
+          "contact": 0,
+          "swingProgress": 0.5555555555555556,
+          "stancePhase": 24.0,
+          "minHeight": 0.036854159794932256,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.2105162938010125,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 14.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.05266465664176004,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 1.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 23,
+      "time": 0.9583333333333334,
+      "rootDistance": 0.26285714285714284,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.13313663257552044,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 11.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.22213725984707552,
+            0.028500000000000004
+          ],
+          "contact": 0,
+          "swingProgress": 0.6666666666666666,
+          "stancePhase": 25.0,
+          "minHeight": 0.028500000000000004,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.22194486522958395,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 15.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.06409322807033146,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 2.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 24,
+      "time": 1.0,
+      "rootDistance": 0.2742857142857143,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.12170806114694901,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 12.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.25328756358997184,
+            0.01570068462432833
+          ],
+          "contact": 0,
+          "swingProgress": 0.7777777777777778,
+          "stancePhase": 26.0,
+          "minHeight": 0.01570068462432833,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.23337343665815535,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 16.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.07552179949890289,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 3.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 25,
+      "time": 1.0416666666666667,
+      "rootDistance": 0.2857142857142857,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.11027948971837759,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 13.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.2712691430530328,
+            0.004445155580739421
+          ],
+          "contact": 0,
+          "swingProgress": 0.8888888888888888,
+          "stancePhase": 27.0,
+          "minHeight": 0.004445155580739421,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.2448020080867268,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 17.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.08695037092747432,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 4.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 26,
+      "time": 1.0833333333333333,
+      "rootDistance": 0.29714285714285715,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.09885091828980616,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 14.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.2708145085243242,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 0.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.2562305795152982,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 18.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.09837894235604576,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 5.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 27,
+      "time": 1.125,
+      "rootDistance": 0.3085714285714286,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.08742234686123473,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 15.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.25938593709575275,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 1.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.26765915094386966,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 19.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.10980751378461719,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 6.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    },
+    {
+      "frame": 28,
+      "time": 1.1666666666666667,
+      "rootDistance": 0.32,
+      "feet": {
+        "RF": {
+          "center": [
+            -0.048544489312916994,
+            -0.07599377543266331,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 16.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LF": {
+          "center": [
+            0.0366951079107821,
+            -0.24795736566718135,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 2.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "RH": {
+          "center": [
+            -0.04203389310056255,
+            0.2790877223724411,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 20.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        },
+        "LH": {
+          "center": [
+            0.029476848151534795,
+            0.12123608521318861,
+            0.0
+          ],
+          "contact": 1,
+          "swingProgress": 0.0,
+          "stancePhase": 7.0,
+          "minHeight": 0.0,
+          "minHeightOffset": 0.0
+        }
+      }
+    }
+  ],
+  "run": {
+    "frameKeys": [
+      "run_000",
+      "run_001",
+      "run_002",
+      "run_003",
+      "run_004",
+      "run_005",
+      "run_006",
+      "run_007",
+      "run_008",
+      "run_009",
+      "run_010",
+      "run_011",
+      "run_012",
+      "run_013",
+      "run_014",
+      "run_015"
+    ],
+    "frames": [
+      {
+        "frame": 0,
+        "time": 0.0,
+        "rootDistance": 0.0,
+        "feet": {
+          "LF": {
+            "center": [
+              0.06080824534270775,
+              -0.2159168717013672,
+              0.07791251689195633
+            ],
+            "contact": 0,
+            "swingProgress": 0.5833333333333334,
+            "stancePhase": 10.0,
+            "minHeight": 0.07791251689195633,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.061474827497645664,
+              -0.14718381655640486,
+              0.04988730326294899
+            ],
+            "contact": 0,
+            "swingProgress": 0.4166666666666667,
+            "stancePhase": 8.0,
+            "minHeight": 0.04988730326294899,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.04508125456050038,
+              0.20747495822422207,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 3.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.041378986835479734,
+              0.11906019598245621,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 2.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 1,
+        "time": 0.041666666666666664,
+        "rootDistance": 0.048,
+        "feet": {
+          "LF": {
+            "center": [
+              0.05309407333670943,
+              -0.2676095759794116,
+              0.08600690215826035
+            ],
+            "contact": 0,
+            "swingProgress": 0.6666666666666666,
+            "stancePhase": 11.0,
+            "minHeight": 0.08600690215826035,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.06949365930631757,
+              -0.17214920930564404,
+              0.06421981006860733
+            ],
+            "contact": 0,
+            "swingProgress": 0.5,
+            "stancePhase": 9.0,
+            "minHeight": 0.06421981006860733,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.0349987906800514,
+              0.2615852946303871,
+              0.01186132337898016
+            ],
+            "contact": 0,
+            "swingProgress": 0.08333333333333333,
+            "stancePhase": 4.0,
+            "minHeight": 0.01186132337898016,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.041378986835479734,
+              0.16706019598245622,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 3.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 2,
+        "time": 0.08333333333333333,
+        "rootDistance": 0.096,
+        "feet": {
+          "LF": {
+            "center": [
+              0.04942706716246903,
+              -0.2963715835129842,
+              0.08570387959480286
+            ],
+            "contact": 0,
+            "swingProgress": 0.75,
+            "stancePhase": 12.0,
+            "minHeight": 0.08570387959480286,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.07160658723916169,
+              -0.21743706646137353,
+              0.07861454039812088
+            ],
+            "contact": 0,
+            "swingProgress": 0.5833333333333334,
+            "stancePhase": 10.0,
+            "minHeight": 0.07861454039812088,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.03196344143469577,
+              0.2928989188398614,
+              0.06662928313016891
+            ],
+            "contact": 0,
+            "swingProgress": 0.16666666666666666,
+            "stancePhase": 5.0,
+            "minHeight": 0.06662928313016891,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.041378986835479734,
+              0.2150601959824562,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 4.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 3,
+        "time": 0.125,
+        "rootDistance": 0.14400000000000002,
+        "feet": {
+          "LF": {
+            "center": [
+              0.04599554853996745,
+              -0.2973292086943984,
+              0.06885816901922226
+            ],
+            "contact": 0,
+            "swingProgress": 0.8333333333333334,
+            "stancePhase": 13.0,
+            "minHeight": 0.06885816901922226,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.050202296339665296,
+              -0.29451617113086914,
+              0.09270597994327545
+            ],
+            "contact": 0,
+            "swingProgress": 0.6666666666666666,
+            "stancePhase": 11.0,
+            "minHeight": 0.09270597994327545,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.03356822417117655,
+              0.3006209387157578,
+              0.0926186814904213
+            ],
+            "contact": 0,
+            "swingProgress": 0.25,
+            "stancePhase": 6.0,
+            "minHeight": 0.0926186814904213,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.03092878803409283,
+              0.2690159657964305,
+              0.008210774511098862
+            ],
+            "contact": 0,
+            "swingProgress": 0.09090909090909091,
+            "stancePhase": 5.0,
+            "minHeight": 0.008210774511098862,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": true
+      },
+      {
+        "frame": 4,
+        "time": 0.16666666666666666,
+        "rootDistance": 0.192,
+        "feet": {
+          "LF": {
+            "center": [
+              0.04174930748046824,
+              -0.2563220344344154,
+              0.017972741276025772
+            ],
+            "contact": 0,
+            "swingProgress": 0.9166666666666666,
+            "stancePhase": 14.0,
+            "minHeight": 0.017972741276025772,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.043926116079092026,
+              -0.31635430214274673,
+              0.09684538096189499
+            ],
+            "contact": 0,
+            "swingProgress": 0.75,
+            "stancePhase": 12.0,
+            "minHeight": 0.09684538096189499,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.03131573314399079,
+              0.3061286896230584,
+              0.1058831438422203
+            ],
+            "contact": 0,
+            "swingProgress": 0.3333333333333333,
+            "stancePhase": 7.0,
+            "minHeight": 0.1058831438422203,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.022975005697008364,
+              0.3044782964959797,
+              0.05429726466536522
+            ],
+            "contact": 0,
+            "swingProgress": 0.18181818181818182,
+            "stancePhase": 6.0,
+            "minHeight": 0.05429726466536522,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": true
+      },
+      {
+        "frame": 5,
+        "time": 0.20833333333333334,
+        "rootDistance": 0.23999999999999996,
+        "feet": {
+          "LF": {
+            "center": [
+              0.038306157104671,
+              -0.22909280874580146,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 0.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.04085114824206189,
+              -0.3023908215728071,
+              0.06139667332172394
+            ],
+            "contact": 0,
+            "swingProgress": 0.8333333333333334,
+            "stancePhase": 13.0,
+            "minHeight": 0.06139667332172394,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.0362907987933054,
+              0.28341424646398433,
+              0.1241239458322525
+            ],
+            "contact": 0,
+            "swingProgress": 0.4166666666666667,
+            "stancePhase": 8.0,
+            "minHeight": 0.1241239458322525,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.02396505629205775,
+              0.30744219328611977,
+              0.10758110880851746
+            ],
+            "contact": 0,
+            "swingProgress": 0.2727272727272727,
+            "stancePhase": 7.0,
+            "minHeight": 0.10758110880851746,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 6,
+        "time": 0.25,
+        "rootDistance": 0.28800000000000003,
+        "feet": {
+          "LF": {
+            "center": [
+              0.038306157104671,
+              -0.18109280874580147,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 1.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.04299659382000014,
+              -0.27444625235214415,
+              0.026464924216270447
+            ],
+            "contact": 0,
+            "swingProgress": 0.9166666666666666,
+            "stancePhase": 14.0,
+            "minHeight": 0.026464924216270447,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.04346060426905751,
+              0.23764503677375615,
+              0.13381615281105042
+            ],
+            "contact": 0,
+            "swingProgress": 0.5,
+            "stancePhase": 9.0,
+            "minHeight": 0.13381615281105042,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.029230365707944156,
+              0.2843207241779964,
+              0.12037217617034912
+            ],
+            "contact": 0,
+            "swingProgress": 0.36363636363636365,
+            "stancePhase": 8.0,
+            "minHeight": 0.12037217617034912,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 7,
+        "time": 0.2916666666666667,
+        "rootDistance": 0.336,
+        "feet": {
+          "LF": {
+            "center": [
+              0.038306157104671,
+              -0.13309280874580146,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 2.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.04933553794398904,
+              -0.23153678265213967,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 0.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.04434011551482534,
+              0.20779803074353928,
+              0.13092008233070374
+            ],
+            "contact": 0,
+            "swingProgress": 0.5833333333333334,
+            "stancePhase": 10.0,
+            "minHeight": 0.13092008233070374,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.036058599176060246,
+              0.25269034090506054,
+              0.1276172399520874
+            ],
+            "contact": 0,
+            "swingProgress": 0.45454545454545453,
+            "stancePhase": 9.0,
+            "minHeight": 0.1276172399520874,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 8,
+        "time": 0.3333333333333333,
+        "rootDistance": 0.384,
+        "feet": {
+          "LF": {
+            "center": [
+              0.038306157104671,
+              -0.08509280874580144,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 3.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.04933553794398904,
+              -0.18353678265213969,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 1.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.048910381807083333,
+              0.17087816905733888,
+              0.11340872943401337
+            ],
+            "contact": 0,
+            "swingProgress": 0.6666666666666666,
+            "stancePhase": 11.0,
+            "minHeight": 0.11340872943401337,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.04069866943155617,
+              0.21632201638949894,
+              0.13139474391937256
+            ],
+            "contact": 0,
+            "swingProgress": 0.5454545454545454,
+            "stancePhase": 10.0,
+            "minHeight": 0.13139474391937256,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 9,
+        "time": 0.375,
+        "rootDistance": 0.432,
+        "feet": {
+          "LF": {
+            "center": [
+              0.040367331761107954,
+              -0.024604276954196383,
+              0.007124356459826231
+            ],
+            "contact": 0,
+            "swingProgress": 0.08333333333333333,
+            "stancePhase": 4.0,
+            "minHeight": 0.007124356459826231,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.04933553794398904,
+              -0.13553678265213967,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 2.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.046902599511668086,
+              0.13309484294685536,
+              0.10163625329732895
+            ],
+            "contact": 0,
+            "swingProgress": 0.75,
+            "stancePhase": 12.0,
+            "minHeight": 0.10163625329732895,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.036381590560604804,
+              0.1767866714113552,
+              0.13183115422725677
+            ],
+            "contact": 0,
+            "swingProgress": 0.6363636363636364,
+            "stancePhase": 11.0,
+            "minHeight": 0.13183115422725677,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 10,
+        "time": 0.4166666666666667,
+        "rootDistance": 0.4799999999999999,
+        "feet": {
+          "LF": {
+            "center": [
+              0.03636405040958413,
+              -0.00012290769070386065,
+              0.0509265772998333
+            ],
+            "contact": 0,
+            "swingProgress": 0.16666666666666666,
+            "stancePhase": 5.0,
+            "minHeight": 0.0509265772998333,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.04933553794398904,
+              -0.08753678265213966,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 3.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.04325765473078246,
+              0.1077613599014089,
+              0.08628935366868973
+            ],
+            "contact": 0,
+            "swingProgress": 0.8333333333333334,
+            "stancePhase": 13.0,
+            "minHeight": 0.08628935366868973,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.044321632333754774,
+              0.13424188141375892,
+              0.12026964128017426
+            ],
+            "contact": 0,
+            "swingProgress": 0.7272727272727273,
+            "stancePhase": 12.0,
+            "minHeight": 0.12026964128017426,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 11,
+        "time": 0.4583333333333333,
+        "rootDistance": 0.528,
+        "feet": {
+          "LF": {
+            "center": [
+              0.0403409234713763,
+              -0.014373433158732948,
+              0.06632091850042343
+            ],
+            "contact": 0,
+            "swingProgress": 0.25,
+            "stancePhase": 6.0,
+            "minHeight": 0.06632091850042343,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.06102764785841659,
+              -0.045177852184925635,
+              0.03481714800000191
+            ],
+            "contact": 0,
+            "swingProgress": 0.08333333333333333,
+            "stancePhase": 4.0,
+            "minHeight": 0.03481714800000191,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.042117293605029034,
+              0.08830074324457975,
+              0.07698670774698257
+            ],
+            "contact": 0,
+            "swingProgress": 0.9166666666666666,
+            "stancePhase": 14.0,
+            "minHeight": 0.07698670774698257,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.042199228961471325,
+              0.09092161669581568,
+              0.08993078768253326
+            ],
+            "contact": 0,
+            "swingProgress": 0.8181818181818182,
+            "stancePhase": 13.0,
+            "minHeight": 0.08993078768253326,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": true
+      },
+      {
+        "frame": 12,
+        "time": 0.5,
+        "rootDistance": 0.5760000000000001,
+        "feet": {
+          "LF": {
+            "center": [
+              0.0477035966253391,
+              -0.0676634048745036,
+              0.06615260243415833
+            ],
+            "contact": 0,
+            "swingProgress": 0.3333333333333333,
+            "stancePhase": 7.0,
+            "minHeight": 0.06615260243415833,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.062906874878401,
+              -0.051007780883047305,
+              0.08338045328855515
+            ],
+            "contact": 0,
+            "swingProgress": 0.16666666666666666,
+            "stancePhase": 5.0,
+            "minHeight": 0.08338045328855515,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.04508125456050038,
+              0.06347495822422206,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 0.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.04595473811231906,
+              0.051097436063568175,
+              0.033054087311029434
+            ],
+            "contact": 0,
+            "swingProgress": 0.9090909090909091,
+            "stancePhase": 14.0,
+            "minHeight": 0.033054087311029434,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 13,
+        "time": 0.5416666666666666,
+        "rootDistance": 0.624,
+        "feet": {
+          "LF": {
+            "center": [
+              0.04865292993512143,
+              -0.11328395674657077,
+              0.0614030696451664
+            ],
+            "contact": 0,
+            "swingProgress": 0.4166666666666667,
+            "stancePhase": 8.0,
+            "minHeight": 0.0614030696451664,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.06762622762471437,
+              -0.08367100785207003,
+              0.0862579271197319
+            ],
+            "contact": 0,
+            "swingProgress": 0.25,
+            "stancePhase": 6.0,
+            "minHeight": 0.0862579271197319,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.04508125456050038,
+              0.11147495822422206,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 1.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.041378986835479734,
+              0.023060195982456202,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 0.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 14,
+        "time": 0.5833333333333334,
+        "rootDistance": 0.672,
+        "feet": {
+          "LF": {
+            "center": [
+              0.055375426076352596,
+              -0.15394571144133806,
+              0.0625489205121994
+            ],
+            "contact": 0,
+            "swingProgress": 0.5,
+            "stancePhase": 9.0,
+            "minHeight": 0.0625489205121994,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.06190458290209925,
+              -0.12590899058845306,
+              0.06547071784734726
+            ],
+            "contact": 0,
+            "swingProgress": 0.3333333333333333,
+            "stancePhase": 7.0,
+            "minHeight": 0.06547071784734726,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.04508125456050038,
+              0.15947495822422206,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 2.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.041378986835479734,
+              0.0710601959824562,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 1.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      },
+      {
+        "frame": 15,
+        "time": 0.625,
+        "rootDistance": 0.72,
+        "feet": {
+          "LF": {
+            "center": [
+              0.06080824534270775,
+              -0.2159168717013672,
+              0.07791251689195633
+            ],
+            "contact": 0,
+            "swingProgress": 0.5833333333333334,
+            "stancePhase": 10.0,
+            "minHeight": 0.07791251689195633,
+            "minHeightOffset": 0.0
+          },
+          "RF": {
+            "center": [
+              -0.061474827497645664,
+              -0.14718381655640486,
+              0.04988730326294899
+            ],
+            "contact": 0,
+            "swingProgress": 0.4166666666666667,
+            "stancePhase": 8.0,
+            "minHeight": 0.04988730326294899,
+            "minHeightOffset": 0.0
+          },
+          "RH": {
+            "center": [
+              -0.04508125456050038,
+              0.20747495822422207,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 3.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          },
+          "LH": {
+            "center": [
+              0.041378986835479734,
+              0.11906019598245621,
+              0.0
+            ],
+            "contact": 1,
+            "swingProgress": 0.0,
+            "stancePhase": 2.0,
+            "minHeight": 0.0,
+            "minHeightOffset": 0.0
+          }
+        },
+        "flight": false
+      }
+    ],
+    "sourceStride": 0.72,
+    "sourceCycleSeconds": 0.625,
+    "cycleFrames": 15,
+    "fps": 24,
+    "measuredSourceStride": 1.0385866940952837,
+    "source": "cat_Walk.usdz",
+    "sourcePhaseCountBeforeHoldRemoval": 16,
+    "stanceFits": {
+      "LF": {
+        "sourceStride": 1.11313153244555,
+        "sourceFrames": [
+          5,
+          6,
+          7,
+          8
+        ]
+      },
+      "RF": {
+        "sourceStride": 1.1640156246721745,
+        "sourceFrames": [
+          7,
+          8,
+          9,
+          10
+        ]
+      },
+      "RH": {
+        "sourceStride": 1.2543130838312209,
+        "sourceFrames": [
+          0,
+          12,
+          13,
+          14
+        ]
+      },
+      "LH": {
+        "sourceStride": 0.8307366147637367,
+        "sourceFrames": [
+          0,
+          1,
+          2,
+          13,
+          14
+        ]
+      }
+    },
+    "transitionSupportFeet": [
+      "LH",
+      "RH"
+    ],
+    "entryPhases": [
+      0.0,
+      0.8666666666666667,
+      0.9333333333333333
+    ],
+    "walkStablePhases": [
+      0.0,
+      0.42857142857142855,
+      0.9285714285714286
+    ],
+    "pawShape": "canonical_at_all_phases",
+    "sourceFlightFrames": [
+      3,
+      4,
+      11
+    ]
+  },
   "correctiveAxes": "Names X/Y/Z are runtime Y-up; 1 weight = 1 source length unit. yawSin weights=\u00b1sin(deltaYaw), yawCosMinusOne=1-cos(deltaYaw).",
   "correctiveNames": {
     "RF": {

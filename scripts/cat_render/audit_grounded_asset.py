@@ -19,6 +19,66 @@ ROOT = Path(__file__).resolve().parents[2]
 ASSETS = ROOT / '轻松频率/CatCompanion/Assets/Cat3D'
 
 
+def gait_audit(poses, spec, meta, rest, *, rigid_all_phases=False, running=False):
+    """Check the actual exported poses; a run's declared flight is intentional."""
+    n = spec['cycleFrames']
+    report = {'samplesIncludingSubframes': n * 4 + 1,
+              'lengthUnit': 'source asset unit', 'minimumSupportFeet': 4,
+              'minimumBodyAboveGround': float('inf'), 'maximumSoleDrift': 0.,
+              'maximumSolePlaneError': 0., 'maximumRigidPawShapeError': 0.,
+              'unexpectedNoSupportSamples': 0, 'flightSamples': 0,
+              'flightClearanceRange': [float('inf'), 0.],
+              'cycleEndpointError': float(np.linalg.norm(poses[0] - poses[-1], axis=1).max()),
+              'bodyCentroidHeightByFrame': [float(p[:, 2].mean()) for p in poses],
+              'supportAndHeight': []}
+    previous = {}
+    for quarter in range(n * 4 + 1):
+        phase = quarter / 4
+        lo, hi = int(phase), min(int(phase) + 1, n)
+        mix = phase - lo
+        pose = poses[lo] * (1 - mix) + poses[hi] * mix
+        clearance = float(pose[:, 2].min() - meta['sourceGround'])
+        report['minimumBodyAboveGround'] = min(report['minimumBodyAboveGround'], clearance)
+        root = np.array([0, -spec['sourceStride'] * phase / n, 0])
+        count = 0
+        for name in meta['correctiveNames']:
+            a, b = spec['frames'][lo]['feet'][name], spec['frames'][hi]['feet'][name]
+            planted = a['contact'] * (1 - mix) + b['contact'] * mix >= .999
+            sole = np.asarray(meta['soleIndices'][name])
+            patch = np.asarray(meta['patchIndices'][name])
+            center = np.asarray(a['center']) * (1 - mix) + np.asarray(b['center']) * mix
+            if planted or rigid_all_phases:
+                reference_center = np.asarray(meta['restFeet'][name]['center'])
+                error = (pose[patch] - center) - (rest[patch] - reference_center)
+                report['maximumRigidPawShapeError'] = max(report['maximumRigidPawShapeError'], float(np.linalg.norm(error, axis=1).max()))
+            if not planted:
+                previous.pop(name, None)
+                continue
+            count += 1
+            world = pose[sole] + root
+            previous.setdefault(name, world)
+            report['maximumSoleDrift'] = max(report['maximumSoleDrift'], float(np.linalg.norm(world - previous[name], axis=1).max()))
+            report['maximumSolePlaneError'] = max(report['maximumSolePlaneError'], float(np.abs(pose[sole, 2] - meta['sourceGround']).max()))
+        report['minimumSupportFeet'] = min(report['minimumSupportFeet'], count)
+        declared_flight = running and (spec['frames'][lo].get('flight', False) or spec['frames'][hi].get('flight', False))
+        if count == 0:
+            report['flightSamples'] += 1
+            report['unexpectedNoSupportSamples'] += not declared_flight
+            report['flightClearanceRange'][0] = min(report['flightClearanceRange'][0], clearance)
+            report['flightClearanceRange'][1] = max(report['flightClearanceRange'][1], clearance)
+        report['supportAndHeight'].append({'phase': phase, 'support': count, 'clearance': clearance,
+                                          'bodyCentroidHeight': float(pose[:, 2].mean()),
+                                          'declaredFlightNeighbour': bool(declared_flight)})
+    if not report['flightSamples']:
+        report['flightClearanceRange'] = None
+    report['passed'] = (report['minimumBodyAboveGround'] >= -1e-5
+        and report['unexpectedNoSupportSamples'] == 0
+        and (running or report['minimumSupportFeet'] >= 2)
+        and all(report[key] < 1e-5 for key in ['maximumSoleDrift', 'maximumSolePlaneError',
+                                             'maximumRigidPawShapeError', 'cycleEndpointError']))
+    return report
+
+
 def evaluated_points(obj):
     value = obj.evaluated_get(bpy.context.evaluated_depsgraph_get())
     mesh = value.to_mesh()
@@ -27,17 +87,52 @@ def evaluated_points(obj):
     return result
 
 
+def mesh_key_snapshot():
+    return {obj.name: {key.name: np.array([obj.matrix_world @ point.co for point in key.data])
+                       for key in obj.data.shape_keys.key_blocks}
+            for obj in bpy.data.objects if obj.type == 'MESH' and obj.data.shape_keys is not None}
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--asset', type=Path, default=ASSETS / 'cat_GroundedWalk.usdz')
     parser.add_argument('--metadata', type=Path, default=ASSETS / 'grounded_cat_motion.json')
     parser.add_argument('--reference-asset', type=Path, default=ASSETS / 'cat_Sneak.usdz')
+    parser.add_argument('--run-reference-asset', type=Path, default=ASSETS / 'cat_Walk.usdz')
+    parser.add_argument('--baseline', type=Path, help='Optional prior USDZ: verify every old mesh/key is preserved')
     parser.add_argument('--output-dir', type=Path, required=True)
     args = parser.parse_args(sys.argv[sys.argv.index('--') + 1:] if '--' in sys.argv else [])
     args.output_dir.mkdir(parents=True, exist_ok=True)
     meta = json.loads(args.metadata.read_text())
+    baseline = None
+    if args.baseline:
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.wm.usd_import(filepath=str(args.baseline.resolve()))
+        baseline = mesh_key_snapshot()
     bpy.ops.wm.read_factory_settings(use_empty=True)
     bpy.ops.wm.usd_import(filepath=str(args.asset.resolve()))
+    current = mesh_key_snapshot()
+    auxiliary_index = {}
+    for name, keys in current.items():
+        if name == meta['bodyMesh']:
+            continue
+        values = list(keys.items())
+        auxiliary_basis = values[0][1]
+        filename = 'auxiliary-' + str(len(auxiliary_index)) + '-keys.npz'
+        np.savez_compressed(args.output_dir / filename, basis=auxiliary_basis,
+                            **{key: points - auxiliary_basis for key, points in values[1:]})
+        auxiliary_index[name] = filename
+    (args.output_dir / 'auxiliary-key-index.json').write_text(json.dumps(auxiliary_index, indent=2) + '\n')
+    preservation = {}
+    if baseline is not None:
+        for name, keys in baseline.items():
+            assert name in current, 'Missing prior mesh: ' + name
+            assert all(key in current[name] for key in keys), 'Missing prior shape key on ' + name
+            errors = [float(np.linalg.norm(points - current[name][key], axis=1).max()) for key, points in keys.items()]
+            preservation[name] = {'oldMorphTargets': len(keys) - 1,
+                                  'newMorphTargets': len(current[name]) - 1,
+                                  'maximumOldKeyDifferenceSourceUnits': max(errors),
+                                  'oldKeysExactlyEqual': all(np.array_equal(points, current[name][key]) for key, points in keys.items())}
     body = bpy.data.objects.get(meta['bodyMesh'])
     assert body is not None and body.type == 'MESH', 'Missing body mesh'
     edges = np.array([tuple(e.vertices) for e in body.data.edges], dtype=int)
@@ -62,6 +157,10 @@ def main():
     poses = np.stack([basis + deltas[name] for name in meta['frameKeys']])
     rest = basis + deltas[meta['restKey']]
     arrays = {'points': poses, 'restPoints': rest, 'edges': edges}
+    if meta.get('canonicalWalkFrameKeys'):
+        arrays['canonicalWalkPoints'] = np.stack([basis + deltas[name] for name in meta['canonicalWalkFrameKeys']])
+    if meta.get('run'):
+        arrays['runPoints'] = np.stack([basis + deltas[name] for name in meta['run']['frameKeys']])
     if args.reference_asset.is_file():
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.wm.usd_import(filepath=str(args.reference_asset.resolve()))
@@ -72,6 +171,16 @@ def main():
             bpy.context.scene.frame_set(frame)
             reference.append(evaluated_points(source))
         arrays['referencePoints'] = np.stack(reference + [reference[0]])
+    if meta.get('run') and args.run_reference_asset.is_file():
+        bpy.ops.wm.read_factory_settings(use_empty=True)
+        bpy.ops.wm.usd_import(filepath=str(args.run_reference_asset.resolve()))
+        source = bpy.data.objects.get(meta['bodyMesh'])
+        assert source is not None and len(source.data.vertices) == len(basis), 'Run reference topology differs'
+        reference = []
+        for frame in range(1, meta['run']['cycleFrames'] + 1):
+            bpy.context.scene.frame_set(frame)
+            reference.append(evaluated_points(source))
+        arrays['runReferencePoints'] = np.stack(reference + [reference[0]])
     np.savez_compressed(args.output_dir / 'asset-mesh-data.npz', **arrays)
 
     report = {
@@ -88,6 +197,7 @@ def main():
         'cycleEndpointError': float(np.linalg.norm(poses[0] - poses[-1], axis=1).max()),
         'maximumBreathingSoleDelta': 0.,
         'upperBodyMorphPawDelta': {},
+        'baselinePreservation': preservation,
     }
     previous = {}
     n = meta['cycleFrames']
@@ -131,8 +241,18 @@ def main():
         and all(value < 1e-5 for value in report['upperBodyMorphPawDelta'].values())
         and all(report[key] < 1e-5 for key in ['maximumPlaybackReconstructionError', 'maximumSoleDrift',
             'maximumSolePlaneError', 'maximumRigidPawShapeError', 'cycleEndpointError', 'maximumBreathingSoleDelta']))
+    report['gaits'] = {}
+    if 'canonicalWalkPoints' in arrays:
+        report['gaits']['canonicalWalk'] = gait_audit(arrays['canonicalWalkPoints'], meta, meta, rest, rigid_all_phases=True)
+    if 'runPoints' in arrays:
+        report['gaits']['run'] = gait_audit(arrays['runPoints'], meta['run'], meta, rest, rigid_all_phases=True, running=True)
+    report['passed'] = report['passed'] and all(gait['passed'] for gait in report['gaits'].values())
+    report['passed'] = report['passed'] and all(item['oldKeysExactlyEqual'] for item in preservation.values())
     (args.output_dir / 'asset-audit.json').write_text(json.dumps(report, indent=2) + '\n')
-    print(json.dumps(report, indent=2))
+    compact = {key: value for key, value in report.items() if key != 'gaits'}
+    compact['gaits'] = {name: {key: value for key, value in gait.items() if key not in ['supportAndHeight', 'bodyCentroidHeightByFrame']}
+                        for name, gait in report['gaits'].items()}
+    print(json.dumps(compact, indent=2))
     if not report['passed']:
         raise RuntimeError('Grounded asset audit failed')
 

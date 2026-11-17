@@ -33,6 +33,17 @@ struct GroundedCatMotion: Decodable {
         let rootDistance: Float
         let feet: [String: Foot]
     }
+    struct GaitCycle: Decodable {
+        let frameKeys: [String]
+        let frames: [Frame]
+        let sourceStride: Float
+        let sourceCycleSeconds: Float
+        let cycleFrames: Int
+        let fps: Float
+        let transitionSupportFeet: [String]?
+        let entryPhases: [Float]?
+        let walkStablePhases: [Float]?
+    }
     struct CorrectiveNames: Decodable {
         let xPos, xNeg, yPos, yNeg, zPos, zNeg: String
         let yawSinPos, yawSinNeg, yawCosMinusOne: String
@@ -56,6 +67,9 @@ struct GroundedCatMotion: Decodable {
     let breathAmplitude: Float?
     let accelerationForwardKey: String?
     let accelerationBrakeKey: String?
+    let canonicalWalkFrameKeys: [String]?
+    let canonicalWalkFrames: [Frame]?
+    let run: GaitCycle?
 }
 
 final class CatLocomotionEngine {
@@ -116,6 +130,24 @@ final class CatLocomotionEngine {
     private var gaitRestBlend: Float = 1
     private var gaitStepAmplitude: Float = 1
     private var gaitSettling = false
+    private var runDistance: Float = 0
+    private var runBlend: Float = 0
+    private var isRunningGait = false
+    private var runRequestedForTarget = false
+    private var gaitTransition = 0 // +1 walk→run, -1 run→walk
+    private var transitionElapsed: Float = 0
+    private var transitionWalkAmplitude: Float = 1
+    private let runAmplitude: Float = 0.70
+    private var poseDeltaTime: Float = 0
+    private var expectedFlight = false
+    private var transitionProgress: Float {
+        min(1, transitionElapsed / (gaitTransition > 0 ? 0.16 : 0.18))
+    }
+    private var hasRunGait: Bool { groundedMotion?.run != nil }
+    private var nativeRunSpeed: Float {
+        guard let run = groundedMotion?.run else { return baseWalkSpeed }
+        return run.sourceStride * groundedScale / run.sourceCycleSeconds
+    }
     private var groundedStopPending = false
     private var settleFeetRemaining = Set<String>()
     private struct MorphBinding {
@@ -132,14 +164,21 @@ final class CatLocomotionEngine {
         var releaseTranslation = SIMD3<Float>.zero
         var releaseYaw: Float = 0
         var settleSwingStart: Float?
+        var settleToRest = false
+        var earlyLanding = false
+        var takeoffContact = false
+        var hasLifted = false
+        var horizontalReleaseDelay: Float = 0
+        var releaseElapsed: Float = 0
+        var releaseDuration: Float = 0.14
     }
     private var footAnchors: [String: FootAnchor] = [:]
     private var maximumFootCorrection: Float = 0
     private var maximumFootYaw: Float = 0
     // 单位为场景长度/秒；这些是与当前猫身高匹配的动画调参，不是生物实测值。
-    private let forwardAcceleration: Float = 0.42
-    private let brakingAcceleration: Float = 0.60
-    private let maximumJerk: Float = 1.8
+    private var forwardAcceleration: Float { hasRunGait ? 2.0 : 0.42 }
+    private var brakingAcceleration: Float { hasRunGait ? 2.5 : 0.60 }
+    private var maximumJerk: Float { hasRunGait ? 8.0 : 1.8 }
     private var groundedTime: Float = 0
     private var acceleration: Float = 0
     private var desiredSpeed: Float = 0
@@ -181,7 +220,10 @@ final class CatLocomotionEngine {
     }
     #if DEBUG
     private let groundingAuditEngineID = UUID().uuidString
+    private let groundingAuditDense = ProcessInfo.processInfo.arguments.contains("-CatGroundingAuditDense")
     private let groundingAuditEnabled = ProcessInfo.processInfo.arguments.contains("-CatGroundingAudit")
+        || ProcessInfo.processInfo.arguments.contains("-CatGroundingAuditDense")
+    private var groundedPoseSequence = 0
     private var groundingAuditSample: [String: Any] = [:]
     #endif
 
@@ -192,6 +234,11 @@ final class CatLocomotionEngine {
         groundedScale = sourceScale
         groundedOffset = sourceOffset
         gaitDistance = 0
+        runDistance = 0
+        runBlend = 0
+        isRunningGait = false
+        gaitTransition = 0
+        runRequestedForTarget = false
         gaitRestBlend = 1
         gaitStepAmplitude = 1
         gaitSettling = false
@@ -229,7 +276,17 @@ final class CatLocomotionEngine {
             for child in node.children { collect(child) }
         }
         collect(host)
-        let required = motion.frameKeys + [motion.restKey] + motion.correctiveNames.values.flatMap(\.all)
+        if let run = motion.run {
+            guard run.sourceStride > 0, run.sourceCycleSeconds > 0,
+                  run.frames.count == run.cycleFrames + 1, run.frameKeys.count == run.frames.count,
+                  motion.canonicalWalkFrameKeys?.count == motion.frameKeys.count,
+                  motion.canonicalWalkFrames?.count == motion.frames.count else {
+                groundedGaitError = "Invalid run or canonical walk metadata"
+                return
+            }
+        }
+        let required = motion.frameKeys + (motion.canonicalWalkFrameKeys ?? [])
+            + (motion.run?.frameKeys ?? []) + [motion.restKey] + motion.correctiveNames.values.flatMap(\.all)
         let missing = required.filter { !available.contains($0) }
         guard !groundedBindings.isEmpty, missing.isEmpty else {
             groundedGaitError = "Missing grounded morph targets: " + missing.joined(separator: ",")
@@ -271,6 +328,7 @@ final class CatLocomotionEngine {
     func setTarget(_ p: SIMD3<Float>?) {
         target = p.map { constrainPosition?($0) ?? $0 }
         if configuredGroundedGait {
+            runRequestedForTarget = p.map { simd_distance($0, catPosition) >= 0.52 } ?? false
             // 新落点接续现有速度和加速度，重新规划；取消目标也先制动而非瞬停。
             brakePlan = p == nil && speed > 0.001
                 ? GroundedBrakePlan(speed: speed, acceleration: acceleration,
@@ -508,7 +566,13 @@ final class CatLocomotionEngine {
 
     private func updateGrounded(dt: Float) {
         groundedTime += dt
+        poseDeltaTime = dt
         guard let root, let motion = groundedMotion else { return }
+        // Float 的次正规数可能永远不等于0；低于可见运动量且满足本帧jerk容差才归零。
+        if target == nil, brakePlan == nil, speed < 0.00001,
+           abs(acceleration) <= min(0.0001, maximumJerk * dt) {
+            speed = 0; acceleration = 0
+        }
         let stride = motion.sourceStride * groundedScale
         let previous = root.position
         let previousHeading = heading
@@ -542,7 +606,13 @@ final class CatLocomotionEngine {
             if abs(angle) < 0.35 { pivoting = false }
             let alignment = max(0, cosf(angle))
             let brisk = 1 + 0.20 * min(1, max(0, (distance - 0.35) / 0.65))
-            desiredSpeed = destination == nil || pivoting ? 0 : baseWalkSpeed * brisk * alignment * alignment
+            let requestRunSpeed = hasRunGait && runRequestedForTarget
+            let cruise = requestRunSpeed ? nativeRunSpeed * runAmplitude : baseWalkSpeed * brisk
+            desiredSpeed = destination == nil || pivoting ? 0 : cruise * alignment * alignment
+            // 等到后足支撑接点前最多轻快走，不能用快放步行冒充跑步。
+            if requestRunSpeed && !isRunningGait && gaitTransition == 0 {
+                desiredSpeed = min(desiredSpeed, baseWalkSpeed * 1.45)
+            }
             desiredSpeed = min(desiredSpeed, sqrt(max(0, 2 * brakingAcceleration * (distance - 0.015))))
 
             let predicted = GroundedBrakePlan(speed: speed, acceleration: acceleration,
@@ -609,14 +679,8 @@ final class CatLocomotionEngine {
             }
         }
 
-        let nextDistance = gaitDistance + phaseTravel / (groundedScale * phaseScale)
-        if !physicallyMoving && gaitSettling && settleFeetRemaining.isEmpty && nextDistance >= motion.sourceStride {
-            gaitDistance = 0
-            gaitSettling = false
-            groundedStopPending = false
-        } else {
-            gaitDistance = nextDistance.truncatingRemainder(dividingBy: motion.sourceStride)
-        }
+        advanceGait(phaseTravel: phaseTravel, phaseScale: phaseScale,
+                    physicallyMoving: physicallyMoving, dt: dt)
         applyGroundedPose()
         logGroundedAudit(dt: dt)
     }
@@ -626,138 +690,315 @@ final class CatLocomotionEngine {
         if groundingAuditEnabled {
             let state: [String: Any] = ["engineID": groundingAuditEngineID, "time": groundedTime, "dt": dt, "speed": speed,
                 "acceleration": acceleration, "desiredSpeed": desiredSpeed,
+                "accelerationLimit": forwardAcceleration, "brakingLimit": brakingAcceleration, "jerkLimit": maximumJerk,
                 "position": [catPosition.x, catPosition.y, catPosition.z], "heading": heading,
                 "braking": brakePlan != nil, "pivoting": pivoting,
+                "runBlend": runBlend, "gaitTransition": gaitTransition,
+                "transitionProgress": transitionProgress, "expectedFlight": expectedFlight,
                 "target": target.map { [$0.x, $0.y, $0.z] } as Any? ?? NSNull()]
             if let data = try? JSONSerialization.data(withJSONObject: state, options: [.sortedKeys]),
                let line = String(data: data, encoding: .utf8) { print("groundingDynamics=\(line)") }
         }
         debugTick += dt
-        guard debugTick >= (groundingAuditEnabled ? 0.5 : 1) else { return }
-        debugTick = 0
-        CatDebugLog.walk.log("grounded phaseDistance=\(self.gaitDistance) rest=\(self.gaitRestBlend) support=\(self.footAnchors.values.filter { $0.planted }.count) maxCorrection=\(self.maximumFootCorrection) maxYaw=\(self.maximumFootYaw) error=\(self.groundedGaitError ?? "none", privacy: .public)")
+        guard groundingAuditDense || debugTick >= (groundingAuditEnabled ? 0.5 : 1) else { return }
+        if !groundingAuditDense || debugTick >= 1 {
+            debugTick = 0
+            CatDebugLog.walk.log("grounded phaseDistance=\(self.gaitDistance) rest=\(self.gaitRestBlend) support=\(self.footAnchors.values.filter { $0.planted || $0.takeoffContact }.count) maxCorrection=\(self.maximumFootCorrection) maxYaw=\(self.maximumFootYaw) error=\(self.groundedGaitError ?? "none", privacy: .public)")
+        }
         if groundingAuditEnabled,
            let data = try? JSONSerialization.data(withJSONObject: groundingAuditSample, options: [.sortedKeys]),
            let line = String(data: data, encoding: .utf8) {
-            CatDebugLog.walk.log("groundingAudit=\(line, privacy: .public)")
+            if !groundingAuditDense { CatDebugLog.walk.log("groundingAudit=\(line, privacy: .public)") }
             // Unified log truncates a full morph payload; stdout preserves the reviewable sample.
             print("groundingAudit=\(line)")
         }
         #endif
     }
 
-    private func applyGroundedPose() {
-        guard let root, let motion = groundedMotion, configuredGroundedGait else { return }
-        let frames = motion.frames
+    private struct GaitSample {
+        let lower: Int
+        let upper: Int
+        let mix: Float
+    }
+    private struct SampledFoot {
+        let center: SIMD3<Float>
+        let contact: Float
+        let swing: Float
+        let minHeight: Float
+    }
+    private func sample(_ frames: [GroundedCatMotion.Frame], distance: Float) -> GaitSample {
         var lower = 0
-        while lower + 1 < frames.count - 1 && frames[lower + 1].rootDistance <= gaitDistance { lower += 1 }
+        while lower + 1 < frames.count - 1 && frames[lower + 1].rootDistance <= distance { lower += 1 }
         let upper = min(lower + 1, frames.count - 1)
         let interval = frames[upper].rootDistance - frames[lower].rootDistance
-        let mix = interval > 0 ? min(1, max(0, (gaitDistance - frames[lower].rootDistance) / interval)) : 0
+        let mix = interval > 0 ? min(1, max(0, (distance - frames[lower].rootDistance) / interval)) : 0
+        return GaitSample(lower: lower, upper: upper, mix: mix)
+    }
+    private func sampleFoot(_ name: String, frames: [GroundedCatMotion.Frame], at sample: GaitSample) -> SampledFoot? {
+        guard let a = frames[sample.lower].feet[name], let b = frames[sample.upper].feet[name],
+              a.center.count == 3, b.center.count == 3 else { return nil }
+        let ca = SIMD3<Float>(a.center[0], a.center[2], -a.center[1])
+        let cb = SIMD3<Float>(b.center[0], b.center[2], -b.center[1])
+        let swingEnd: Float = a.contact < 1 && b.contact >= 1 ? 1 : b.swingProgress
+        return SampledFoot(center: ca + (cb - ca) * sample.mix,
+            contact: a.contact + (b.contact - a.contact) * sample.mix,
+            swing: a.swingProgress + (swingEnd - a.swingProgress) * sample.mix,
+            minHeight: (a.minHeight ?? a.center[2])
+                + ((b.minHeight ?? b.center[2]) - (a.minHeight ?? a.center[2])) * sample.mix)
+    }
+    private func supportPairIsPlanted(frames: [GroundedCatMotion.Frame], distance: Float) -> Bool {
+        let pose = sample(frames, distance: distance)
+        return ["LH", "RH"].allSatisfy {
+            (sampleFoot($0, frames: frames, at: pose)?.contact ?? 0) >= 0.999
+                && footAnchors[$0]?.planted == true
+        }
+    }
+    private func runEntryErrors(_ run: GroundedCatMotion.GaitCycle, phase: Float) -> [Float] {
+        guard let root, let motion = groundedMotion else { return [.infinity] }
+        let pose = sample(run.frames, distance: phase * run.sourceStride)
+        // 提前检查桥接终点，不仅比较此刻足位；桥接时根节点仍会前进。
+        let futureTravel = speed * 0.16 + 0.5 * forwardAcceleration * 0.16 * 0.16
+        return ["LH", "RH"].map { name in
+            guard let foot = sampleFoot(name, frames: run.frames, at: pose),
+                  let rest = motion.restFeet[name], let anchor = footAnchors[name] else { return .infinity }
+            let r = SIMD3<Float>(rest.center[0], rest.center[2], -rest.center[1])
+            let center = (r + (foot.center - r) * runAmplitude) * groundedScale + groundedOffset
+            let wanted = root.orientation.inverse.act(anchor.position - root.position) - SIMD3<Float>(0, 0, futureTravel)
+            return simd_distance(center, wanted) / groundedScale
+        }
+    }
+    private func bestRunEntry(_ run: GroundedCatMotion.GaitCycle) -> Float {
+        (run.entryPhases ?? [0]).min { left, right in
+            runEntryErrors(run, phase: left).reduce(0) { $0 + $1 * $1 }
+                < runEntryErrors(run, phase: right).reduce(0) { $0 + $1 * $1 }
+        } ?? 0
+    }
+    private func advanceGait(phaseTravel: Float, phaseScale: Float, physicallyMoving: Bool, dt: Float) {
+        guard let motion = groundedMotion else { return }
+        let walkFrames = motion.canonicalWalkFrames ?? motion.frames
+        let enterRun = hasRunGait && runRequestedForTarget && target != nil && !pivoting
+            && brakePlan == nil && speed > baseWalkSpeed * 1.08
+        let leaveRun = !runRequestedForTarget || target == nil || pivoting || brakePlan != nil
+            || speed < baseWalkSpeed * 0.90
+        if gaitTransition == 0, let run = motion.run {
+            if !isRunningGait && enterRun && supportPairIsPlanted(frames: walkFrames, distance: gaitDistance)
+                && !footAnchors.values.contains(where: { !$0.planted && $0.settleToRest }) {
+                let entry = bestRunEntry(run)
+                // 后足虽然都着地，也可能前后交错；等到相容足位再接双后脚跑姿。
+                if (runEntryErrors(run, phase: entry).max() ?? .infinity) <= 0.12 {
+                    runDistance = entry * run.sourceStride
+                    gaitTransition = 1; transitionElapsed = 0
+                    transitionWalkAmplitude = gaitStepAmplitude
+                }
+            } else if isRunningGait && leaveRun && supportPairIsPlanted(frames: run.frames, distance: runDistance) {
+                // 先后足着地，再把前足平顺放到共同稳定站姿；不在腾空中切回走路。
+                gaitDistance = 0
+                gaitTransition = -1; transitionElapsed = 0
+                transitionWalkAmplitude = max(0.28, min(1, speed / max(baseWalkSpeed, 0.001)))
+            }
+        }
+        if gaitTransition != 0 {
+            transitionElapsed += dt
+            let t = transitionProgress
+            let blend = t * t * (3 - 2 * t)
+            runBlend = gaitTransition > 0 ? blend : 1 - blend
+            if t >= 1 {
+                isRunningGait = gaitTransition > 0
+                runBlend = isRunningGait ? 1 : 0
+                gaitTransition = 0
+                gaitStepAmplitude = transitionWalkAmplitude
+            }
+            gaitSettling = true
+            groundedStopPending = false
+            settleFeetRemaining = []
+            return
+        }
+        if isRunningGait, let run = motion.run {
+            var advance = phaseTravel / (groundedScale * runAmplitude)
+            // 刹车/改目标不能把腾空相位冻住：完成当前落地，再进入步行收步。
+            if leaveRun { advance = max(advance, run.sourceStride * dt / run.sourceCycleSeconds) }
+            runDistance = (runDistance + advance).truncatingRemainder(dividingBy: run.sourceStride)
+            gaitSettling = true
+            groundedStopPending = false
+            settleFeetRemaining = []
+            return
+        }
+        var walkAdvance = phaseTravel / (groundedScale * phaseScale)
+        if footAnchors.values.contains(where: { !$0.planted && $0.settleToRest }) {
+            // 新指令刚起速或正在原地转身时，也要完成已承诺的落脚，不能把脚悬在半空。
+            walkAdvance = max(walkAdvance, motion.sourceStride * dt / motion.sourceCycleSeconds)
+        }
+        let next = gaitDistance + walkAdvance
+        if !physicallyMoving && gaitSettling && settleFeetRemaining.isEmpty && next >= motion.sourceStride {
+            gaitDistance = 0; gaitSettling = false; groundedStopPending = false
+        } else { gaitDistance = next.truncatingRemainder(dividingBy: motion.sourceStride) }
+    }
+
+    private func applyGroundedPose() {
+        guard let root, let motion = groundedMotion, configuredGroundedGait else { return }
+        #if DEBUG
+        groundedPoseSequence += 1
+        #endif
+        let frames = motion.canonicalWalkFrames ?? motion.frames
+        let walkKeys = motion.canonicalWalkFrameKeys ?? motion.frameKeys
+        let walk = sample(frames, distance: gaitDistance)
+        let run = motion.run.map { sample($0.frames, distance: runDistance) }
+        let lower = walk.lower, upper = walk.upper, mix = walk.mix
         let rest = gaitRestBlend
-        let cycleInfluence = (1 - rest) * gaitStepAmplitude
+        let walkAmplitude = gaitTransition != 0 ? transitionWalkAmplitude : gaitStepAmplitude
+        let walkInfluence = (1 - rest) * (1 - runBlend) * walkAmplitude
+        let runInfluence = (1 - rest) * runBlend * runAmplitude
+        let restInfluence = 1 - walkInfluence - runInfluence
         var weights: [String: Float] = [
-            motion.frameKeys[lower]: (1 - mix) * cycleInfluence,
-            motion.frameKeys[upper]: mix * cycleInfluence,
-            motion.restKey: 1 - cycleInfluence
+            walkKeys[lower]: (1 - mix) * walkInfluence,
+            walkKeys[upper]: mix * walkInfluence,
+            motion.restKey: restInfluence
         ]
+        if let run, let cycle = motion.run {
+            weights[cycle.frameKeys[run.lower]] = (1 - run.mix) * runInfluence
+            weights[cycle.frameKeys[run.upper]] = run.mix * runInfluence
+        }
         if let breathKey = motion.idleMorphTarget {
             let period = max(motion.idlePeriodSeconds ?? 4, 1)
             weights[breathKey] = rest * (motion.breathAmplitude ?? 0.18)
                 * (0.5 - 0.5 * cosf(now * 2 * .pi / period))
         }
-        if let key = motion.accelerationForwardKey {
-            weights[key] = min(1, max(0, acceleration / forwardAcceleration))
-        }
-        if let key = motion.accelerationBrakeKey {
-            weights[key] = min(1, max(0, -acceleration / brakingAcceleration))
-        }
+        if let key = motion.accelerationForwardKey { weights[key] = min(1, max(0, acceleration / forwardAcceleration)) }
+        if let key = motion.accelerationBrakeKey { weights[key] = min(1, max(0, -acceleration / brakingAcceleration)) }
         let ground = motion.sourceGround * groundedScale + groundedOffset.y
-        maximumFootCorrection = 0
-        maximumFootYaw = 0
+        maximumFootCorrection = 0; maximumFootYaw = 0
+        expectedFlight = isRunningGait && gaitTransition == 0
         for name in motion.correctiveNames.keys.sorted() {
-            guard let first = frames[lower].feet[name], let second = frames[upper].feet[name],
-                  let keys = motion.correctiveNames[name], first.center.count == 3,
-                  second.center.count == 3 else { continue }
-            let a = SIMD3<Float>(first.center[0], first.center[2], -first.center[1])
-            let b = SIMD3<Float>(second.center[0], second.center[2], -second.center[1])
-            let cycleCenter = a + (b - a) * mix
-            let restCenterArray = motion.restFeet[name]?.center ?? first.center
-            let restCenter = SIMD3<Float>(restCenterArray[0], restCenterArray[2], -restCenterArray[1])
-            let centerSource = restCenter + (cycleCenter - restCenter) * cycleInfluence
+            guard let walking = sampleFoot(name, frames: frames, at: walk),
+                  let keys = motion.correctiveNames[name], let resting = motion.restFeet[name] else { continue }
+            let running = run.flatMap { pose in motion.run.flatMap { sampleFoot(name, frames: $0.frames, at: pose) } } ?? walking
+            let restCenter = SIMD3<Float>(resting.center[0], resting.center[2], -resting.center[1])
+            let centerSource = walking.center * walkInfluence + running.center * runInfluence + restCenter * restInfluence
             let centerRoot = centerSource * groundedScale + groundedOffset
-            let contact = first.contact + (second.contact - first.contact) * mix
-            // 落地帧的swingProgress重置为0；插值应走向1，不能倒播释放修正。
-            let swingEnd = first.contact < 1 && second.contact >= 1 ? Float(1) : second.swingProgress
-            let swing = first.swingProgress + (swingEnd - first.swingProgress) * mix
-            let planted = contact >= 0.999 || rest > 0
+            let sourceFoot = isRunningGait ? running : walking
+            let inBridge = gaitTransition != 0
             var anchor = footAnchors[name] ?? FootAnchor()
+            let previouslyHeldTakeoff = anchor.takeoffContact
+            anchor.takeoffContact = false
+            if sourceFoot.contact >= 0.999 || gaitTransition > 0 { anchor.earlyLanding = false }
+            let planted = rest > 0 || anchor.earlyLanding
+                || (inBridge ? ["LH", "RH"].contains(name) : sourceFoot.contact >= 0.999)
+            if planted { expectedFlight = false }
             var translation = SIMD3<Float>.zero
             var rotation: Float = 0
+            func releaseFade(_ elapsed: Float) -> Float {
+                let p = min(1, max(0, elapsed / max(anchor.releaseDuration, 0.001)))
+                return 1 - p * p * (3 - 2 * p)
+            }
             if planted {
                 if !anchor.planted {
-                    // 收步的摆动脚直接落在中立足位，之后混回 rest 不再拖脚。
-                    let landingCenter = target == nil && groundedStopPending
-                        ? restCenter * groundedScale + groundedOffset : centerRoot
-                    anchor.position = root.position + root.orientation.act(landingCenter)
+                    let settle = anchor.settleToRest && !isRunningGait && !inBridge
+                    // 过早触地时承接尚未释放的修正，不能在接点直接清零造成横向跳脚。
+                    let fade = releaseFade(anchor.releaseElapsed - anchor.horizontalReleaseDelay)
+                    let landing = settle ? restCenter * groundedScale + groundedOffset
+                        : centerRoot + anchor.releaseTranslation * fade * groundedScale
+                    anchor.position = root.position + root.orientation.act(landing)
                     anchor.position.y = ground
-                    anchor.yaw = heading
+                    anchor.yaw = heading + (settle ? 0 : anchor.releaseYaw * fade)
                     anchor.hasAnchor = true
-                    // 每只脚至少重新落一次短步，再收回休息形态，避免长步旧足位拉伸腿。
-                    if target == nil && groundedStopPending { settleFeetRemaining.remove(name) }
+                    if settle && groundedStopPending { settleFeetRemaining.remove(name) }
                 }
-                anchor.planted = true
-                anchor.settleSwingStart = nil
+                anchor.planted = true; anchor.settleSwingStart = nil; anchor.settleToRest = false
                 translation = (root.orientation.inverse.act(anchor.position - root.position) - centerRoot) / groundedScale
                 rotation = wrapAngle(anchor.yaw - heading)
             } else {
                 if anchor.planted {
-                    // 在抬脚时记录连续的修正量，摆腿前段平滑释放，不瞬间清零脚位。
                     anchor.releaseTranslation = (root.orientation.inverse.act(anchor.position - root.position) - centerRoot) / groundedScale
                     anchor.releaseYaw = wrapAngle(anchor.yaw - heading)
+                    anchor.releaseElapsed = 0
+                    anchor.horizontalReleaseDelay = 0
+                    anchor.hasLifted = false
+                    anchor.releaseDuration = inBridge ? 0.14 : (isRunningGait ? 0.10 : 0.14)
+                    // 落点只在完整抬脚起点选择；已经在空中的脚先完成既有落脚。
+                    anchor.settleToRest = target == nil && groundedStopPending && !isRunningGait && !inBridge
                 }
                 anchor.planted = false
-                let progress = min(1, max(0, swing / 0.45))
-                let fade = 1 - progress * progress * (3 - 2 * progress)
+                let fade = releaseFade(anchor.releaseElapsed - anchor.horizontalReleaseDelay)
+                let verticalFade = releaseFade(anchor.releaseElapsed)
                 translation = anchor.releaseTranslation * fade
+                translation.y = anchor.releaseTranslation.y * verticalFade
                 rotation = anchor.releaseYaw * fade
-                if target == nil && groundedStopPending {
-                    // 若指令发生在摆腿途中，从当前进度接入，避免把空中脚瞬移到新轨迹。
-                    if anchor.settleSwingStart == nil { anchor.settleSwingStart = swing }
+                anchor.releaseElapsed += poseDeltaTime
+                if anchor.settleToRest && !isRunningGait && !inBridge {
+                    // 新目标不能撤销本次已经开始的中立落脚；触地后再接新一步。
+                    if anchor.settleSwingStart == nil { anchor.settleSwingStart = sourceFoot.swing }
                     let start = anchor.settleSwingStart ?? 0
-                    let progress = min(1, max(0, (swing - start) / max(1 - start, 0.001)))
-                    let landingBlend = progress * progress * (3 - 2 * progress)
-                    translation += (restCenter - centerSource) * landingBlend
-                } else {
-                    anchor.settleSwingStart = nil
-                }
-                // 按整个足掌最低点保底，不能用足中心代替倾斜脚趾的高度。
-                let minimumA = first.minHeight ?? first.center[2]
-                let minimumB = second.minHeight ?? second.center[2]
-                let minWorldY = root.position.y + groundedOffset.y
-                    + ((minimumA + (minimumB - minimumA) * mix) * cycleInfluence
-                       + (motion.restFeet[name]?.minHeight ?? 0) * (1 - cycleInfluence)) * groundedScale
+                    let p = min(1, max(0, (sourceFoot.swing - start) / max(1 - start, 0.001)))
+                    translation += (restCenter - centerSource) * p * p * (3 - 2 * p)
+                } else { anchor.settleSwingStart = nil; anchor.settleToRest = false }
+                let minWorldY = root.position.y + groundedOffset.y + groundedScale
+                    * (walking.minHeight * walkInfluence + running.minHeight * runInfluence
+                       + (resting.minHeight ?? 0) * restInfluence)
                 translation.y = max(translation.y, (ground - minWorldY) / groundedScale)
+                // 快步/转身会压短摆腿时间。若下降中的整掌先触地，应在真实落点锁住，
+                // 不能等 metadata 的下一帧 contact 才把仍在淡出的横向修正清掉。
+                let descending = (!inBridge && sourceFoot.swing >= 0.5)
+                    || (gaitTransition < 0 && transitionProgress > 0.8)
+                let actuallyClear = minWorldY + translation.y * groundedScale > ground + 0.00001
+                if motion.canonicalWalkFrames != nil, anchor.hasAnchor,
+                   !anchor.hasLifted, !descending, !actuallyClear {
+                    // 抬脚最初仍贴地时，横向/偏航保持旧锚点；垂直释放独立继续，才能真正离地。
+                    let held = (root.orientation.inverse.act(anchor.position - root.position) - centerRoot) / groundedScale
+                    translation = held; rotation = wrapAngle(anchor.yaw - heading)
+                    anchor.releaseTranslation.x = held.x; anchor.releaseTranslation.z = held.z
+                    anchor.releaseYaw = rotation
+                    anchor.horizontalReleaseDelay = anchor.releaseElapsed
+                    anchor.takeoffContact = true
+                    expectedFlight = false
+                } else if motion.canonicalWalkFrames != nil, actuallyClear {
+                    if previouslyHeldTakeoff {
+                        // 第一帧真实离地仍从原横向位置起步，下一帧才开始平滑横向释放。
+                        let held = (root.orientation.inverse.act(anchor.position - root.position) - centerRoot) / groundedScale
+                        translation.x = held.x; translation.z = held.z
+                        rotation = wrapAngle(anchor.yaw - heading)
+                        anchor.releaseTranslation.x = held.x; anchor.releaseTranslation.z = held.z
+                        anchor.releaseYaw = rotation
+                        anchor.horizontalReleaseDelay = anchor.releaseElapsed
+                    }
+                    anchor.hasLifted = true
+                }
+                if motion.canonicalWalkFrames != nil, !anchor.takeoffContact,
+                   descending || anchor.hasLifted, !actuallyClear {
+                    anchor.position = root.position + root.orientation.act(centerRoot + translation * groundedScale)
+                    anchor.position.y = ground
+                    anchor.yaw = heading + rotation
+                    anchor.planted = true; anchor.earlyLanding = true; anchor.hasAnchor = true
+                    let restWorld = root.position + root.orientation.act(restCenter * groundedScale + groundedOffset)
+                    if anchor.settleToRest && groundedStopPending
+                        && simd_distance(anchor.position, restWorld) < groundedScale * 0.003 {
+                        settleFeetRemaining.remove(name)
+                    }
+                    anchor.settleToRest = false; anchor.settleSwingStart = nil
+                    translation = (root.orientation.inverse.act(anchor.position - root.position) - centerRoot) / groundedScale
+                    expectedFlight = false
+                }
             }
             maximumFootCorrection = max(maximumFootCorrection, simd_length(translation))
             maximumFootYaw = max(maximumFootYaw, abs(rotation))
-            weights[keys.xPos] = max(translation.x, 0)
-            weights[keys.xNeg] = max(-translation.x, 0)
-            weights[keys.yPos] = max(translation.y, 0)
-            weights[keys.yNeg] = max(-translation.y, 0)
-            weights[keys.zPos] = max(translation.z, 0)
-            weights[keys.zNeg] = max(-translation.z, 0)
+            weights[keys.xPos] = max(translation.x, 0); weights[keys.xNeg] = max(-translation.x, 0)
+            weights[keys.yPos] = max(translation.y, 0); weights[keys.yNeg] = max(-translation.y, 0)
+            weights[keys.zPos] = max(translation.z, 0); weights[keys.zNeg] = max(-translation.z, 0)
             let sine = sinf(rotation)
-            weights[keys.yawSinPos] = max(sine, 0)
-            weights[keys.yawSinNeg] = max(-sine, 0)
+            weights[keys.yawSinPos] = max(sine, 0); weights[keys.yawSinNeg] = max(-sine, 0)
             weights[keys.yawCosMinusOne] = 1 - cosf(rotation)
             footAnchors[name] = anchor
         }
         #if DEBUG
         if groundingAuditEnabled {
             groundingAuditSample = [
-                "engineID": groundingAuditEngineID, "time": groundedTime, "frameLower": lower, "frameUpper": upper, "mix": mix,
+                "engineID": groundingAuditEngineID, "poseSequence": groundedPoseSequence,
+                "time": groundedTime, "frameLower": lower, "frameUpper": upper, "mix": mix,
                 "phaseDistance": gaitDistance, "rest": rest, "stepAmplitude": gaitStepAmplitude, "heading": heading,
+                "runBlend": runBlend, "runAmplitude": runAmplitude, "walkAmplitude": walkAmplitude,
+                "runPhaseDistance": runDistance, "gaitTransition": gaitTransition,
+                "transitionProgress": transitionProgress, "expectedFlight": expectedFlight,
+                "walkFrameLower": lower, "walkFrameUpper": upper, "walkMix": mix,
+                "runFrameLower": run?.lower ?? 0, "runFrameUpper": run?.upper ?? 1, "runMix": run?.mix ?? 0,
                 "rootPosition": [root.position.x, root.position.y, root.position.z],
                 "scale": groundedScale, "offset": [groundedOffset.x, groundedOffset.y, groundedOffset.z],
                 "speed": speed, "acceleration": acceleration, "desiredSpeed": desiredSpeed,
@@ -767,7 +1008,9 @@ final class CatLocomotionEngine {
                 "maxFootYaw": maximumFootYaw, "groundedError": groundedGaitError ?? "",
                 "anchors": footAnchors.mapValues { anchor -> [String: Any] in
                     ["position": [anchor.position.x, anchor.position.y, anchor.position.z],
-                     "yaw": anchor.yaw, "planted": anchor.planted]
+                     "yaw": anchor.yaw, "planted": anchor.planted || anchor.takeoffContact,
+                     "settleToRest": anchor.settleToRest, "earlyLanding": anchor.earlyLanding,
+                     "takeoffContact": anchor.takeoffContact]
                 }
             ]
         }
