@@ -1723,6 +1723,10 @@
     0.0,
     0.1
   ],
+  "turnLeftKey": "turn_lead_left",
+  "turnRightKey": "turn_lead_right",
+  "turnLeadAngleDegrees": 8.0,
+  "turnLeadCoordinateNotes": "Positive source Z / RealityKit root Y yaw uses turn_lead_left; hips and complete paw patches remain unchanged.",
   "canonicalWalkFrameKeys": [
     "canonical_walk_000",
     "canonical_walk_001",

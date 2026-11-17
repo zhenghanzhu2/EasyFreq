@@ -233,6 +233,43 @@ np.savez_compressed(W/'acceleration-shapes.npz',
                     # Preserve legacy audit-array field names for existing validators.
                     **{'eyes_'+key:delta for key,delta in leanDeltas[DETAILS].items()},
                     bodyWeights=leanWeight,pivot=leanPivot)
+# Small head-first turn: a continuous topological field, with fixed head, shoulder,
+# waist and paw regions. This does not rotate the host or alter any foot template.
+turnHead=(rest[:,1]<-.19)&(rest[:,2]>.20)
+turnShoulder=(rest[:,1]>-.09)&(rest[:,1]<-.03)&(rest[:,2]>.18)
+turnZero=(rest[:,1]>=.03)|(degree==0)
+for patch in patches.values():turnZero[patch]=True
+turnFixed=turnHead|turnShoulder|turnZero
+turnBoundary=np.zeros(vCount);turnBoundary[turnHead]=1.;turnBoundary[turnShoulder]=.3;turnBoundary[turnZero]=0.
+turnFree=np.where(~turnFixed)[0];turnDiag=degree[turnFree]
+turnRhs=neighbor_sum(turnBoundary)[turnFree]
+def turn_A(x):
+ v=np.zeros(vCount);v[turnFree]=x
+ return turnDiag*x-neighbor_sum(v)[turnFree]
+tx=np.zeros(len(turnFree));tr=turnRhs.copy();tz=tr/turnDiag;td=tz.copy();trz=float(tr@tz)
+for turnIteration in range(1200):
+ tad=turn_A(td);tden=float(td@tad)
+ if tden<1e-30:break
+ talpha=trz/tden;tx+=talpha*td;tr-=talpha*tad
+ if np.linalg.norm(tr)<1e-9:break
+ tz=tr/turnDiag;nextTrz=float(tr@tz);td=tz+(nextTrz/trz)*td;trz=nextTrz
+turnWeight=turnBoundary.copy();turnWeight[turnFree]=np.clip(tx,0,1)
+turnPivot=np.array([0.,-.15,.24]);turnMaxDegrees=8.
+def turn_delta(points,direction):
+ theta=np.radians(turnMaxDegrees*direction*turnWeight);c=np.cos(theta);sine=np.sin(theta)
+ local=points-turnPivot
+ rotated=np.stack([local[:,0]*c-local[:,1]*sine,local[:,0]*sine+local[:,1]*c,local[:,2]],axis=1)
+ delta=rotated-local;delta[turnZero]=0.
+ return delta
+turnDeltas={BODY:{'turn_lead_left':turn_delta(corrected[0],1.),'turn_lead_right':turn_delta(corrected[0],-1.)},
+            DETAILS:{key:np.zeros_like(detailPoints[0]) for key in ['turn_lead_left','turn_lead_right']}}
+assert all(np.count_nonzero(delta[turnZero])==0 for delta in turnDeltas[BODY].values())
+np.savez_compressed(W/'turn-shapes.npz',**turnDeltas[BODY],
+                    **{'auxiliary_'+key:delta for key,delta in turnDeltas[DETAILS].items()},
+                    weights=turnWeight,pivot=turnPivot,headIndices=np.where(turnHead)[0],
+                    shoulderIndices=np.where(turnShoulder)[0],fixedZeroIndices=np.where(turnZero)[0])
+print('TURN_FIELD','head',int(turnHead.sum()),'shoulder',int(turnShoulder.sum()),'iterations',turnIteration,
+      'maxNeighborDelta',float(abs(turnWeight[ea]-turnWeight[eb]).max()))
 # Validation arrays, independent of the exported USD rig wrapper.
 npz={'points':corrected,'referencePoints':np.concatenate([p,p[:1]]),'edges':edges,'restPoints':rest,'eyes':detailPoints}
 for name in feet:
@@ -281,6 +318,10 @@ for name,points,restPts,breathDelta in [(BODY,corrected,rest,breath),(DETAILS,de
   for f,vertices in enumerate(poses):
    k=o.shape_key_add(name=f'{prefix}{f:03d}');k.data.foreach_set('co',vertices.astype(np.float32).ravel())
    k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
+ # Keep all previous 114/78 keys in their existing order; append the two turn leads.
+ for key,delta in turnDeltas[name].items():
+  k=o.shape_key_add(name=key);k.data.foreach_set('co',(points[0]+delta).astype(np.float32).ravel())
+  k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
  # Blender 5 layered action channels; avoid Bezier overshoot between one-hot sample frames.
  action=o.data.shape_keys.animation_data.action
  for layer in action.layers:
@@ -308,6 +349,8 @@ metadata={'version':1,'source':'cat_Sneak.usdz','sourceSHA256':hashlib.sha256((S
  'restFrameIndex':0,'restKey':'ground_rest','restFeet':meta[0]['feet'],'breathKey':'ground_breathe','idleMorphTarget':'ground_breathe','idlePeriodSeconds':4.0,'breathAmplitude':.18,
  'accelerationForwardKey':'ground_lean_forward','accelerationBrakeKey':'ground_lean_back',
  'accelerationLeanDegrees':leanAngles,'accelerationPivot':leanPivot.tolist(),
+ 'turnLeftKey':'turn_lead_left','turnRightKey':'turn_lead_right','turnLeadAngleDegrees':turnMaxDegrees,
+ 'turnLeadCoordinateNotes':'Positive source Z / RealityKit root Y yaw uses turn_lead_left; hips and complete paw patches remain unchanged.',
  'canonicalWalkFrameKeys':[f'canonical_walk_{f:03d}' for f in range(N+1)],
  'canonicalWalkFrames':[{**f,'feet':{name:{**foot,'minHeight':float(canonicalWalk[f['frame'],patches[name],2].min()),
     'minHeightOffset':float(canonicalWalk[f['frame'],patches[name],2].min())-foot['center'][2]} for name,foot in f['feet'].items()}} for f in meta],

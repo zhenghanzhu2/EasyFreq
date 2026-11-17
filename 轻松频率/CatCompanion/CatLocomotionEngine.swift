@@ -67,6 +67,9 @@ struct GroundedCatMotion: Decodable {
     let breathAmplitude: Float?
     let accelerationForwardKey: String?
     let accelerationBrakeKey: String?
+    let turnLeftKey: String?
+    let turnRightKey: String?
+    let turnLeadAngleDegrees: Float?
     let canonicalWalkFrameKeys: [String]?
     let canonicalWalkFrames: [Frame]?
     let run: GaitCycle?
@@ -74,7 +77,7 @@ struct GroundedCatMotion: Decodable {
 
 final class CatLocomotionEngine {
     // MARK: 可调参数
-    /// 移动速度 m/s（与走路动画迈步节奏的视觉匹配靠微调这个值）
+    /// 场景长度/秒；由动作源步幅和模型缩放匹配。
     var baseWalkSpeed: Float = 0.25
     /// 原始动作以1倍播放时的支撑足后移速度，经模型缩放换算。
     var walkReferenceSpeed: Float = 1.46
@@ -171,6 +174,11 @@ final class CatLocomotionEngine {
         var horizontalReleaseDelay: Float = 0
         var releaseElapsed: Float = 0
         var releaseDuration: Float = 0.14
+        var turnLanding: SIMD3<Float>?
+        var turnLandingYaw: Float = 0
+        var turnStartPosition = SIMD3<Float>.zero
+        var turnStartYaw: Float = 0
+        var turnSwingStart: Float = 0
     }
     private var footAnchors: [String: FootAnchor] = [:]
     private var maximumFootCorrection: Float = 0
@@ -183,6 +191,16 @@ final class CatLocomotionEngine {
     private var acceleration: Float = 0
     private var desiredSpeed: Float = 0
     private var pivoting = false
+    private var groundedAngularVelocity: Float = 0
+    private var groundedAngularAcceleration: Float = 0
+    private var pivotDirection: Float = 1
+    private var turnLead: Float = 0
+    private var turnState = "none"
+    private var turnStepClock = false
+    private var poseTurnError: Float = 0
+    private let angularSpeedLimit: Float = 0.85
+    private let angularAccelerationLimit: Float = 2.4
+    private let angularJerkLimit: Float = 12
     private var brakePlan: GroundedBrakePlan?
 
     /// 三段 S 形制动：jerk 降加速度、恒制动、jerk 回零；位移/速度来自同一解析曲线。
@@ -245,6 +263,11 @@ final class CatLocomotionEngine {
         acceleration = 0
         brakePlan = nil
         pivoting = false
+        groundedAngularVelocity = 0
+        groundedAngularAcceleration = 0
+        turnLead = 0
+        turnState = "none"
+        turnStepClock = false
         groundedStopPending = false
         settleFeetRemaining = []
         footAnchors = [:]
@@ -285,8 +308,12 @@ final class CatLocomotionEngine {
                 return
             }
         }
-        let required = motion.frameKeys + (motion.canonicalWalkFrameKeys ?? [])
-            + (motion.run?.frameKeys ?? []) + [motion.restKey] + motion.correctiveNames.values.flatMap(\.all)
+        var required = motion.frameKeys
+        required += motion.canonicalWalkFrameKeys ?? []
+        required += motion.run?.frameKeys ?? []
+        required.append(motion.restKey)
+        required += motion.correctiveNames.values.flatMap(\.all)
+        required += [motion.turnLeftKey, motion.turnRightKey].compactMap { $0 }
         let missing = required.filter { !available.contains($0) }
         guard !groundedBindings.isEmpty, missing.isEmpty else {
             groundedGaitError = "Missing grounded morph targets: " + missing.joined(separator: ",")
@@ -564,6 +591,84 @@ final class CatLocomotionEngine {
         atan2f(sinf(value), cosf(value))
     }
 
+    /// 正后方的 atan2 ±π 不是两次不同意图；保持已选方向直到离开歧义区。
+    private func turnError() -> Float {
+        guard target != nil else { return 0 }
+        var angle = wrapAngle(desiredHeading - heading)
+        if !pivoting && abs(angle) > .pi / 2 {
+            pivotDirection = abs(groundedAngularVelocity) > 0.05
+                ? (groundedAngularVelocity > 0 ? 1 : -1) : (angle >= 0 ? 1 : -1)
+            pivoting = true
+        }
+        if pivoting && abs(angle) > .pi - 0.20 { angle = abs(angle) * pivotDirection }
+        if pivoting && abs(angle) < 0.22 && abs(groundedAngularVelocity) < 0.35
+            && !isRunningGait && gaitTransition == 0 { pivoting = false }
+        return angle
+    }
+
+    /// 真实锚点的扭转/伸长预算只减缓身体，不移动脚。独立步钟会继续换脚，避免锁死。
+    private func supportedTurnRate(_ direction: Float) -> Float {
+        guard let root, let motion = groundedMotion else { return angularSpeedLimit }
+        let frames = motion.canonicalWalkFrames ?? motion.frames
+        let pose = sample(frames, distance: gaitDistance)
+        var limit = angularSpeedLimit
+        var swingPermission: Float = 0
+        for (name, anchor) in footAnchors {
+            guard let foot = sampleFoot(name, frames: frames, at: pose),
+                  let resting = motion.restFeet[name] else { continue }
+            if !anchor.planted && !anchor.takeoffContact && anchor.hasLifted {
+                swingPermission = max(swingPermission, sinf(.pi * min(1, max(0, foot.swing))))
+            }
+            guard anchor.planted || anchor.takeoffContact else { continue }
+            let yaw = wrapAngle(heading - anchor.yaw) * direction
+            let yawRoom = max(0, 0.55 - yaw)
+            limit = min(limit, sqrt(2 * angularAccelerationLimit * yawRoom) * 0.80)
+            let local = root.orientation.inverse.act(anchor.position - root.position) / groundedScale
+            let restCenter = SIMD3<Float>(resting.center[0], resting.center[2], -resting.center[1])
+            let center = restCenter + (foot.center - restCenter) * gaitStepAmplitude
+                + groundedOffset / groundedScale
+            let correction = local - center
+            let tangent = SIMD3<Float>(-local.z, 0, local.x) * direction
+            let radius = max(0.08, simd_length(SIMD2<Float>(local.x, local.z)))
+            if simd_dot(correction, tangent) > 0 {
+                // 只预算转向真正增加的伸长分量，不能把与转向垂直的步态偏移全算成扭腿。
+                let a = radius * radius, b = simd_dot(correction, tangent)
+                let angleRoom = max(0, (-b + sqrt(max(0, b * b
+                    + a * (0.14 * 0.14 - simd_length_squared(correction))))) / a)
+                limit = min(limit, sqrt(2 * angularAccelerationLimit * angleRoom) * 0.80)
+            }
+        }
+        // 脚先离地，身体才逐渐跟上；四足支撑段只是减速，不强制瞬间停转。
+        return limit * (0.90 + 0.10 * swingPermission)
+    }
+
+    private func advanceTurn(angle: Float, dt: Float) {
+        let waitingForWalk = pivoting && (isRunningGait || gaitTransition != 0)
+        let brakingForTurn = pivoting && (speed > 0.03 || brakePlan != nil)
+        turnState = brakingForTurn ? "brake" : waitingForWalk ? "waitLanding"
+            : pivoting ? "pivot" : (target != nil && abs(angle) > 0.02 ? "align" : "none")
+        turnStepClock = !isRunningGait && gaitTransition == 0
+            && (pivoting || (speed < baseWalkSpeed * 0.5
+                && (abs(angle) > 0.025 || abs(groundedAngularVelocity) > 0.01)))
+        var rate = angularSpeedLimit
+        if turnStepClock { rate = supportedTurnRate(angle >= 0 ? 1 : -1) }
+        // 小角度跑动可沿弧线调整；大转向先制动并完成真实落地/走跑桥接。
+        if waitingForWalk || brakingForTurn || target == nil { rate = 0 }
+        let wanted = max(-rate, min(rate, angle * 2.8))
+        let wantedAcceleration = max(-angularAccelerationLimit,
+            min(angularAccelerationLimit, (wanted - groundedAngularVelocity) / 0.20))
+        let oldAcceleration = groundedAngularAcceleration
+        groundedAngularAcceleration += max(-angularJerkLimit * dt,
+            min(angularJerkLimit * dt, wantedAcceleration - groundedAngularAcceleration))
+        let oldVelocity = groundedAngularVelocity
+        groundedAngularVelocity += (oldAcceleration + groundedAngularAcceleration) * 0.5 * dt
+        heading += (oldVelocity + groundedAngularVelocity) * 0.5 * dt
+        if abs(wanted) < 0.00001 && abs(groundedAngularVelocity) < 0.00001
+            && abs(groundedAngularAcceleration) <= min(0.0001, angularJerkLimit * dt) {
+            groundedAngularVelocity = 0; groundedAngularAcceleration = 0
+        }
+    }
+
     private func updateGrounded(dt: Float) {
         groundedTime += dt
         poseDeltaTime = dt
@@ -575,8 +680,17 @@ final class CatLocomotionEngine {
         }
         let stride = motion.sourceStride * groundedScale
         let previous = root.position
-        let previousHeading = heading
         var phaseTravel: Float = 0
+
+        if let destination = target {
+            let d = destination - root.position
+            desiredHeading = atan2f(d.x, d.z)
+        }
+        let angle = turnError()
+        poseTurnError = angle
+        let leadRange = max((motion.turnLeadAngleDegrees ?? 8) * .pi / 180, 0.01)
+        let wantedLead = target == nil ? 0 : max(-1, min(1, angle / leadRange))
+        turnLead += (wantedLead - turnLead) * (1 - expf(-dt / 0.14))
 
         // 起步先从站稳形态回到 cycle 0；足掌仍是同一模板、同一锚点。
         if target != nil && gaitRestBlend > 0 {
@@ -588,22 +702,17 @@ final class CatLocomotionEngine {
         }
         if let destination = target,
            simd_distance(destination, root.position) < 0.04,
-           speed < 0.001, abs(acceleration) < 0.01, brakePlan == nil {
+           speed < 0.001, abs(acceleration) < 0.01, brakePlan == nil,
+           abs(groundedAngularVelocity) < 0.01 {
             target = nil
         }
         var phaseScale: Float = 1
         // 极低速被新指令打断时仍让残余加速度按 jerk 回零，再进入站稳形态。
         let physicallyMoving = target != nil || speed > 0.001 || brakePlan != nil || acceleration != 0
+            || groundedAngularVelocity != 0 || groundedAngularAcceleration != 0
         if physicallyMoving {
             let destination = target
             let distance = destination.map { simd_distance($0, root.position) } ?? 0
-            if let destination {
-                let d = destination - root.position
-                desiredHeading = atan2f(d.x, d.z)
-            }
-            let angle = wrapAngle(desiredHeading - heading)
-            if abs(angle) > .pi / 2 { pivoting = true }
-            if abs(angle) < 0.35 { pivoting = false }
             let alignment = max(0, cosf(angle))
             let brisk = 1 + 0.20 * min(1, max(0, (distance - 0.35) / 0.65))
             let requestRunSpeed = hasRunGait && runRequestedForTarget
@@ -612,6 +721,10 @@ final class CatLocomotionEngine {
             // 等到后足支撑接点前最多轻快走，不能用快放步行冒充跑步。
             if requestRunSpeed && !isRunningGait && gaitTransition == 0 {
                 desiredSpeed = min(desiredSpeed, baseWalkSpeed * 1.45)
+            }
+            if !isRunningGait && gaitTransition == 0 {
+                // 缩步必须同时降低前进速度，否则足锁误差越大→步幅越小→步频越快，反而越拉腿。
+                desiredSpeed = min(desiredSpeed, baseWalkSpeed * max(gaitStepAmplitude, 0.28) * 1.35)
             }
             desiredSpeed = min(desiredSpeed, sqrt(max(0, 2 * brakingAcceleration * (distance - 0.015))))
 
@@ -645,27 +758,32 @@ final class CatLocomotionEngine {
                 speed = max(0, speed + (oldAcceleration + acceleration) * 0.5 * dt)
                 step = (previousSpeed + speed) * 0.5 * dt
             }
-            // 大角度先制动，再以抬脚小步原地转向；没有向旧方向前进的速度下限。
-            let yawRate: Float = pivoting && speed < 0.025 ? 1.0 : min(0.8, max(0.45, speed / 0.30))
-            let turnStep = max(-yawRate * dt, min(yawRate * dt, angle))
-            heading += turnStep
+            advanceTurn(angle: angle, dt: dt)
             root.orientation = simd_quatf(angle: heading, axis: [0, 1, 0])
             let proposed = root.position + SIMD3<Float>(sinf(heading), 0, cosf(heading)) * max(0, step)
             root.position = constrainPosition?(proposed) ?? proposed
 
-            // 真实速度决定步幅，弧长决定转身步频；整腿缩步而非只拉动足掌。
+            // 直行按距离匹配步频；转身按独立抬脚节拍，身体角速受实际支撑足预算约束。
             let speedAmplitude = 0.28 + 0.72 * min(1, speed / max(baseWalkSpeed, 0.001))
             let turnAmplitude = 0.28 + 0.72 * alignment
             var wantedAmplitude = min(speedAmplitude, turnAmplitude)
             if maximumFootCorrection > 0.085 { wantedAmplitude = min(wantedAmplitude, 0.28) }
+            if turnStepClock { wantedAmplitude = max(wantedAmplitude, 0.45) }
             gaitStepAmplitude += (wantedAmplitude - gaitStepAmplitude) * min(1, dt * 8)
+            if !isRunningGait && gaitTransition == 0 {
+                // S形制动尚未消去速度时保留相应步幅；不能在惯性前进中突然缩成原地小步。
+                gaitStepAmplitude = max(gaitStepAmplitude, min(1, speed / max(baseWalkSpeed * 1.35, 0.001)))
+            }
             phaseScale = max(gaitStepAmplitude, 0.28)
             phaseTravel = simd_distance(root.position, previous)
-                + abs(wrapAngle(heading - previousHeading)) * 0.16 * groundedScale
+            if turnStepClock {
+                phaseTravel = max(phaseTravel, stride * phaseScale * dt / motion.sourceCycleSeconds)
+            }
             gaitSettling = true
             groundedStopPending = false
             settleFeetRemaining = []
         } else {
+            turnState = "none"; turnStepClock = false
             desiredSpeed = 0
             if gaitSettling {
                 if !groundedStopPending {
@@ -691,6 +809,9 @@ final class CatLocomotionEngine {
             let state: [String: Any] = ["engineID": groundingAuditEngineID, "time": groundedTime, "dt": dt, "speed": speed,
                 "acceleration": acceleration, "desiredSpeed": desiredSpeed,
                 "accelerationLimit": forwardAcceleration, "brakingLimit": brakingAcceleration, "jerkLimit": maximumJerk,
+                "yawVelocity": groundedAngularVelocity, "yawAcceleration": groundedAngularAcceleration,
+                "angularSpeedLimit": angularSpeedLimit, "angularAccelerationLimit": angularAccelerationLimit,
+                "angularJerkLimit": angularJerkLimit, "turnState": turnState, "turnStepClock": turnStepClock,
                 "position": [catPosition.x, catPosition.y, catPosition.z], "heading": heading,
                 "braking": brakePlan != nil, "pivoting": pivoting,
                 "runBlend": runBlend, "gaitTransition": gaitTransition,
@@ -773,6 +894,49 @@ final class CatLocomotionEngine {
                 < runEntryErrors(run, phase: right).reduce(0) { $0 + $1 * $1 }
         } ?? 0
     }
+
+    /// 转身落脚只在完整抬脚时计划一次，之后新目标也不撤销空中的落点。
+    /// 源动作提供抬脚高度；XZ 朝转弯侧迈出，落点相对名义 touchdown 最多改0.08源单位。
+    private func planTurnLanding(name: String, swing: Float, anchor: inout FootAnchor) {
+        anchor.turnLanding = nil
+        guard turnStepClock, turnState == "pivot", !anchor.settleToRest, !isRunningGait, gaitTransition == 0,
+              let root, let motion = groundedMotion, let rest = motion.restFeet[name] else { return }
+        let frames = Array((motion.canonicalWalkFrames ?? motion.frames).dropLast())
+        let restCenter = SIMD3<Float>(rest.center[0], rest.center[2], -rest.center[1])
+        var centerSum = SIMD3<Float>.zero, supportCount: Float = 0, swingCount: Float = 0
+        var touchdown: SIMD3<Float>?
+        for (index, frame) in frames.enumerated() {
+            guard let foot = frame.feet[name] else { continue }
+            if foot.contact >= 0.999 {
+                let center = SIMD3<Float>(foot.center[0], foot.center[2], -foot.center[1])
+                centerSum += center; supportCount += 1
+                if (frames[(index + frames.count - 1) % frames.count].feet[name]?.contact ?? 1) < 0.999 {
+                    touchdown = center
+                }
+            } else { swingCount += 1 }
+        }
+        guard supportCount > 0, let touchdown else { return }
+        func bounded(_ delta: SIMD3<Float>) -> SIMD3<Float> {
+            delta * min(1, 0.08 / max(simd_length(delta), 0.00001))
+        }
+        let neutral = restCenter + bounded(centerSum / supportCount - restCenter)
+        let nominal = restCenter + (touchdown - restCenter) * gaitStepAmplitude
+        let landingCenter = nominal + bounded(neutral - nominal)
+        let duration = swingCount / Float(frames.count) * motion.sourceCycleSeconds
+        let direction: Float = poseTurnError >= 0 ? 1 : -1
+        let predictedTurn = max(0, min(angularSpeedLimit * duration,
+            direction * groundedAngularVelocity * duration
+                + 0.5 * direction * groundedAngularAcceleration * duration * duration))
+        let landingYaw = heading + direction * min(abs(poseTurnError), predictedTurn + 15 * .pi / 180)
+        let rotation = simd_quatf(angle: landingYaw, axis: [0, 1, 0])
+        var landing = root.position + rotation.act(landingCenter * groundedScale + groundedOffset)
+        landing.y = motion.sourceGround * groundedScale + groundedOffset.y
+        anchor.turnLanding = landing
+        anchor.turnLandingYaw = landingYaw
+        anchor.turnStartPosition = anchor.position
+        anchor.turnStartYaw = anchor.yaw
+        anchor.turnSwingStart = swing
+    }
     private func advanceGait(phaseTravel: Float, phaseScale: Float, physicallyMoving: Bool, dt: Float) {
         guard let motion = groundedMotion else { return }
         let walkFrames = motion.canonicalWalkFrames ?? motion.frames
@@ -782,7 +946,7 @@ final class CatLocomotionEngine {
             || speed < baseWalkSpeed * 0.90
         if gaitTransition == 0, let run = motion.run {
             if !isRunningGait && enterRun && supportPairIsPlanted(frames: walkFrames, distance: gaitDistance)
-                && !footAnchors.values.contains(where: { !$0.planted && $0.settleToRest }) {
+                && !footAnchors.values.contains(where: { !$0.planted && ($0.settleToRest || $0.turnLanding != nil) }) {
                 let entry = bestRunEntry(run)
                 // 后足虽然都着地，也可能前后交错；等到相容足位再接双后脚跑姿。
                 if (runEntryErrors(run, phase: entry).max() ?? .infinity) <= 0.12 {
@@ -824,7 +988,7 @@ final class CatLocomotionEngine {
             return
         }
         var walkAdvance = phaseTravel / (groundedScale * phaseScale)
-        if footAnchors.values.contains(where: { !$0.planted && $0.settleToRest }) {
+        if footAnchors.values.contains(where: { !$0.planted && ($0.settleToRest || $0.turnLanding != nil) }) {
             // 新指令刚起速或正在原地转身时，也要完成已承诺的落脚，不能把脚悬在半空。
             walkAdvance = max(walkAdvance, motion.sourceStride * dt / motion.sourceCycleSeconds)
         }
@@ -865,6 +1029,8 @@ final class CatLocomotionEngine {
         }
         if let key = motion.accelerationForwardKey { weights[key] = min(1, max(0, acceleration / forwardAcceleration)) }
         if let key = motion.accelerationBrakeKey { weights[key] = min(1, max(0, -acceleration / brakingAcceleration)) }
+        if let key = motion.turnLeftKey { weights[key] = max(0, turnLead) }
+        if let key = motion.turnRightKey { weights[key] = max(0, -turnLead) }
         let ground = motion.sourceGround * groundedScale + groundedOffset.y
         maximumFootCorrection = 0; maximumFootYaw = 0
         expectedFlight = isRunningGait && gaitTransition == 0
@@ -900,10 +1066,15 @@ final class CatLocomotionEngine {
                     anchor.position = root.position + root.orientation.act(landing)
                     anchor.position.y = ground
                     anchor.yaw = heading + (settle ? 0 : anchor.releaseYaw * fade)
+                    if let landing = anchor.turnLanding {
+                        anchor.position = landing
+                        anchor.yaw = anchor.turnLandingYaw
+                    }
                     anchor.hasAnchor = true
                     if settle && groundedStopPending { settleFeetRemaining.remove(name) }
                 }
                 anchor.planted = true; anchor.settleSwingStart = nil; anchor.settleToRest = false
+                anchor.turnLanding = nil
                 translation = (root.orientation.inverse.act(anchor.position - root.position) - centerRoot) / groundedScale
                 rotation = wrapAngle(anchor.yaw - heading)
             } else {
@@ -916,6 +1087,7 @@ final class CatLocomotionEngine {
                     anchor.releaseDuration = inBridge ? 0.14 : (isRunningGait ? 0.10 : 0.14)
                     // 落点只在完整抬脚起点选择；已经在空中的脚先完成既有落脚。
                     anchor.settleToRest = target == nil && groundedStopPending && !isRunningGait && !inBridge
+                    planTurnLanding(name: name, swing: sourceFoot.swing, anchor: &anchor)
                 }
                 anchor.planted = false
                 let fade = releaseFade(anchor.releaseElapsed - anchor.horizontalReleaseDelay)
@@ -931,6 +1103,16 @@ final class CatLocomotionEngine {
                     let p = min(1, max(0, (sourceFoot.swing - start) / max(1 - start, 0.001)))
                     translation += (restCenter - centerSource) * p * p * (3 - 2 * p)
                 } else { anchor.settleSwingStart = nil; anchor.settleToRest = false }
+                if let landing = anchor.turnLanding {
+                    let progress = min(1, max(0, (sourceFoot.swing - anchor.turnSwingStart)
+                        / max(1 - anchor.turnSwingStart, 0.001)))
+                    let blend = progress * progress * (3 - 2 * progress)
+                    let wantedWorld = anchor.turnStartPosition + (landing - anchor.turnStartPosition) * blend
+                    let wantedLocal = (root.orientation.inverse.act(wantedWorld - root.position) - centerRoot) / groundedScale
+                    translation.x = wantedLocal.x; translation.z = wantedLocal.z
+                    let wantedYaw = anchor.turnStartYaw + wrapAngle(anchor.turnLandingYaw - anchor.turnStartYaw) * blend
+                    rotation = wrapAngle(wantedYaw - heading)
+                }
                 let minWorldY = root.position.y + groundedOffset.y + groundedScale
                     * (walking.minHeight * walkInfluence + running.minHeight * runInfluence
                        + (resting.minHeight ?? 0) * restInfluence)
@@ -974,6 +1156,7 @@ final class CatLocomotionEngine {
                         settleFeetRemaining.remove(name)
                     }
                     anchor.settleToRest = false; anchor.settleSwingStart = nil
+                    anchor.turnLanding = nil
                     translation = (root.orientation.inverse.act(anchor.position - root.position) - centerRoot) / groundedScale
                     expectedFlight = false
                 }
@@ -1002,6 +1185,10 @@ final class CatLocomotionEngine {
                 "rootPosition": [root.position.x, root.position.y, root.position.z],
                 "scale": groundedScale, "offset": [groundedOffset.x, groundedOffset.y, groundedOffset.z],
                 "speed": speed, "acceleration": acceleration, "desiredSpeed": desiredSpeed,
+                "yawVelocity": groundedAngularVelocity, "yawAcceleration": groundedAngularAcceleration,
+                "angularSpeedLimit": angularSpeedLimit, "angularAccelerationLimit": angularAccelerationLimit,
+                "angularJerkLimit": angularJerkLimit, "turnState": turnState, "turnStepClock": turnStepClock,
+                "turnLead": turnLead,
                 "arrivalDistance": target.map { simd_distance($0, root.position) } ?? 0,
                 "target": target.map { [$0.x, $0.y, $0.z] } as Any? ?? NSNull(),
                 "weights": weights, "maxFootCorrection": maximumFootCorrection,
@@ -1010,7 +1197,9 @@ final class CatLocomotionEngine {
                     ["position": [anchor.position.x, anchor.position.y, anchor.position.z],
                      "yaw": anchor.yaw, "planted": anchor.planted || anchor.takeoffContact,
                      "settleToRest": anchor.settleToRest, "earlyLanding": anchor.earlyLanding,
-                     "takeoffContact": anchor.takeoffContact]
+                     "takeoffContact": anchor.takeoffContact,
+                     "turnLanding": anchor.turnLanding.map { [$0.x, $0.y, $0.z] } as Any? ?? NSNull(),
+                     "turnLandingYaw": anchor.turnLandingYaw]
                 }
             ]
         }

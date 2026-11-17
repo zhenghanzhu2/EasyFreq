@@ -231,7 +231,8 @@ def main():
             breath = deltas.get(meta.get('breathKey', ''), np.zeros_like(basis))
             report['maximumBreathingSoleDelta'] = max(report['maximumBreathingSoleDelta'], float(np.linalg.norm(breath[sole], axis=1).max()))
         report['minimumSupportFeet'] = min(report['minimumSupportFeet'], count)
-    upper_keys = [meta.get('breathKey'), meta.get('accelerationForwardKey'), meta.get('accelerationBrakeKey')]
+    upper_keys = [meta.get('breathKey'), meta.get('accelerationForwardKey'), meta.get('accelerationBrakeKey'),
+                  meta.get('turnLeftKey'), meta.get('turnRightKey')]
     all_paw = np.unique(np.concatenate([np.asarray(v) for v in meta['patchIndices'].values()]))
     for name in upper_keys:
         if name:

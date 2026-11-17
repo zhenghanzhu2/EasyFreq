@@ -4,6 +4,8 @@ Input: JSON array/JSONL, or console lines beginning groundingDynamics=.
 Required fields: time, dt, speed, acceleration, position (or rootPosition).
 Optional: target (XYZ or null), desiredSpeed, event, accelerationLimit,
 brakingLimit, jerkLimit, arrivalRadius. Units are scene units and seconds.
+--check-turns independently differentiates heading and checks the optional
+yawVelocity/yawAcceleration angular telemetry (radians and seconds).
 Run each deterministic route at 60, 30, and 15 Hz; sparse half-second morph
 logs cannot establish acceleration or jerk bounds.
 """
@@ -38,6 +40,109 @@ def position(row):
 
 def length(a):
     return math.sqrt(sum(v * v for v in a))
+
+
+def wrap_angle(value):
+    return math.atan2(math.sin(value), math.cos(value))
+
+
+def audit_turns(rows, args):
+    """Angular continuity is separate from sole locking and visual judgement."""
+    result = {'units': 'radians, scene units, and seconds', 'samples': len(rows),
+              'maximumYawVelocity': 0., 'maximumYawAcceleration': 0., 'maximumYawJerk': 0.,
+              'maximumObservedYawVelocity': 0., 'maximumObservedYawAcceleration': 0.,
+              'maximumObservedYawVelocityStep': 0., 'maximumHeadingIntegrationError': 0.,
+              'turnStateSamples': {}, 'pivotAngleTravel': 0., 'pivotRootPathLength': 0.,
+              'maximumPivotRootSpeed': 0., 'flightAngleTravel': 0., 'bridgeAngleTravel': 0.,
+              'brakeAndWaitAngleTravel': 0., 'settledAfterTurningSamples': 0,
+              'angularDirectionReversals': 0, 'violations': [],
+              'limitations': 'Bounds establish continuity, not natural appearance. Small curved-run steering is allowed; pivot must use grounded walk. Foot twist and cadence need pose telemetry.'}
+    previous = None
+    measured_previous = None
+    saw_turn = False
+    for index, row in enumerate(rows):
+        if previous is not None and row['time'] < previous['time'] - 1e-6:
+            previous, measured_previous, saw_turn = None, None, False
+        required = ['heading', 'yawVelocity', 'yawAcceleration', 'turnState']
+        missing = [key for key in required if key not in row]
+        if missing:
+            result['violations'].append({'sample': index, 'time': row['time'], 'reasons': ['missing angular telemetry: ' + ', '.join(missing)]})
+            previous, measured_previous = None, None
+            continue
+        dt = row['dt']
+        velocity, acceleration = row['yawVelocity'], row['yawAcceleration']
+        assert all(math.isfinite(value) for value in [velocity, acceleration, row['heading']]), 'Non-finite angular telemetry'
+        speed_limit = row.get('angularSpeedLimit', args.angular_speed_limit)
+        acceleration_limit = row.get('angularAccelerationLimit', args.angular_acceleration_limit)
+        jerk_limit = row.get('angularJerkLimit', args.angular_jerk_limit)
+        state = row['turnState']
+        result['turnStateSamples'][state] = result['turnStateSamples'].get(state, 0) + 1
+        result['maximumYawVelocity'] = max(result['maximumYawVelocity'], abs(velocity))
+        result['maximumYawAcceleration'] = max(result['maximumYawAcceleration'], abs(acceleration))
+        reason = []
+        if abs(velocity) > speed_limit + 1e-4:
+            reason.append('angular velocity outside configured bound')
+        if abs(acceleration) > acceleration_limit + 1e-4:
+            reason.append('angular acceleration outside configured bound')
+        if state == 'pivot':
+            saw_turn = True
+            result['maximumPivotRootSpeed'] = max(result['maximumPivotRootSpeed'], row['speed'])
+            if row.get('expectedFlight', False) or row.get('runBlend', 0) > .001 or row.get('gaitTransition', 0) != 0:
+                reason.append('pivot began before grounded walk was established')
+            if row['speed'] > args.pivot_speed_tolerance:
+                reason.append('pivot began before longitudinal braking completed')
+        if saw_turn and state == 'none' and row['speed'] == 0 and row['acceleration'] == 0 and velocity == 0 and acceleration == 0:
+            result['settledAfterTurningSamples'] += 1
+        if previous is not None:
+            delta = wrap_angle(row['heading'] - previous['heading'])
+            measured = delta / dt
+            result['maximumObservedYawVelocity'] = max(result['maximumObservedYawVelocity'], abs(measured))
+            integration_error = abs(delta - (velocity + previous['yawVelocity']) * .5 * dt)
+            result['maximumHeadingIntegrationError'] = max(result['maximumHeadingIntegrationError'], integration_error)
+            # Float32 heading roundoff is amplified by small physics dt; compare
+            # integrated angle first, with an absolute angular tolerance.
+            if integration_error > 2e-6 + acceleration_limit * dt * dt:
+                reason.append('heading displacement disagrees with angular state')
+            observed_state_acceleration = abs(velocity - previous['yawVelocity']) / dt
+            jerk = abs(acceleration - previous['yawAcceleration']) / dt
+            result['maximumYawJerk'] = max(result['maximumYawJerk'], jerk)
+            if observed_state_acceleration > acceleration_limit + 1e-3:
+                reason.append('observed yaw state changed faster than angular acceleration bound')
+            if jerk > jerk_limit + 1e-3:
+                reason.append('angular jerk outside configured bound')
+            if abs(measured) > speed_limit + 1e-3:
+                reason.append('heading changed faster than angular velocity bound')
+            if measured_previous is not None:
+                step = abs(measured - measured_previous)
+                observed_acceleration = step / ((dt + previous['dt']) * .5)
+                result['maximumObservedYawVelocityStep'] = max(result['maximumObservedYawVelocityStep'], step)
+                result['maximumObservedYawAcceleration'] = max(result['maximumObservedYawAcceleration'], observed_acceleration)
+                roundoff = 4e-6 / (min(dt, previous['dt']) ** 2)
+                if observed_acceleration > acceleration_limit + max(.01, roundoff):
+                    reason.append('heading angular acceleration outside configured bound')
+                if measured * measured_previous < 0 and abs(measured) > .001 and abs(measured_previous) > .001:
+                    result['angularDirectionReversals'] += 1
+            measured_previous = measured
+            if state == 'pivot':
+                result['pivotAngleTravel'] += abs(delta)
+                result['pivotRootPathLength'] += length([a - b for a, b in zip(position(row), position(previous))])
+            if row.get('expectedFlight', False):
+                result['flightAngleTravel'] += abs(delta)
+            if row.get('gaitTransition', 0) != 0:
+                result['bridgeAngleTravel'] += abs(delta)
+            if state in ['brake', 'waitLanding']:
+                result['brakeAndWaitAngleTravel'] += abs(delta)
+        if reason:
+            result['violations'].append({'sample': index, 'time': row['time'], 'turnState': state, 'reasons': reason,
+                                         'yawVelocity': velocity, 'yawAcceleration': acceleration})
+        previous = row
+    if args.require_turn_coverage:
+        if result['pivotAngleTravel'] < math.radians(20):
+            result['violations'].append({'reasons': ['insufficient pivot coverage (less than 20 degrees)']})
+        if result['settledAfterTurningSamples'] == 0:
+            result['violations'].append({'reasons': ['no exact settled state observed after turning']})
+    result['passed'] = not result['violations']
+    return result
 
 
 def audit(path, args):
@@ -144,6 +249,9 @@ def audit_rows(rows, args, label):
                                          'speed': speed, 'acceleration': acceleration})
         previous = row
     result['passed'] = not result['violations']
+    if args.check_turns or args.require_turn_coverage:
+        result['turns'] = audit_turns(rows, args)
+        result['passed'] = result['passed'] and result['turns']['passed']
     return result
 
 
@@ -156,15 +264,26 @@ if __name__ == '__main__':
     parser.add_argument('--jerk-limit', type=float, default=1.8)
     parser.add_argument('--arrival-radius', type=float, default=.025)
     parser.add_argument('--overshoot-tolerance', type=float, default=.002)
+    parser.add_argument('--check-turns', action='store_true', help='Require angular telemetry and audit heading continuity')
+    parser.add_argument('--require-turn-coverage', action='store_true', help='Also require a >=20 degree pivot and subsequent exact rest')
+    parser.add_argument('--angular-speed-limit', type=float, default=.85)
+    parser.add_argument('--angular-acceleration-limit', type=float, default=2.4)
+    parser.add_argument('--angular-jerk-limit', type=float, default=12.)
+    parser.add_argument('--pivot-speed-tolerance', type=float, default=.025)
     args = parser.parse_args()
     report = audit(args.input, args)
     (args.output or args.input.with_suffix('.dynamics-audit.json')).write_text(json.dumps(report, indent=2) + '\n')
     compact = {key: value for key, value in report.items() if key not in ['violations', 'epochStartSamples', 'streams']}
+    if 'turns' in compact:
+        compact['turns'] = {key: value for key, value in report['turns'].items() if key != 'violations'}
+        compact['turns']['violationCount'] = len(report['turns']['violations'])
+        compact['turns']['firstViolations'] = report['turns']['violations'][:10]
     if 'violations' in report:
         compact['violationCount'] = len(report['violations'])
         compact['firstViolations'] = report['violations'][:10]
     if 'streams' in report:
         compact['streamSamples'] = {key: value['samples'] for key, value in report['streams'].items()}
         compact['streamViolationCounts'] = {key: len(value['violations']) for key, value in report['streams'].items()}
+        compact['streamTurnViolationCounts'] = {key: len(value['turns']['violations']) for key, value in report['streams'].items() if 'turns' in value}
     print(json.dumps(compact, indent=2))
     raise SystemExit(0 if report['passed'] else 1)

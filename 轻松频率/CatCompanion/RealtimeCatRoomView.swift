@@ -84,6 +84,14 @@ final class Cat3DClipLibrary: ObservableObject {
                 + motion.correctiveNames.values.flatMap(\.all)
             requiredKeys += [motion.idleMorphTarget, motion.accelerationForwardKey,
                              motion.accelerationBrakeKey].compactMap { $0 }
+            if motion.turnLeftKey != nil || motion.turnRightKey != nil || motion.turnLeadAngleDegrees != nil {
+                guard let left = motion.turnLeftKey, let right = motion.turnRightKey,
+                      let angle = motion.turnLeadAngleDegrees, angle.isFinite, angle > 0 else {
+                    throw NSError(domain: "cat3d", code: 5,
+                        userInfo: [NSLocalizedDescriptionKey: "Incomplete turn anticipation metadata"])
+                }
+                requiredKeys += [left, right]
+            }
             if let run = motion.run {
                 guard run.sourceStride.isFinite, run.sourceStride > 0,
                       run.sourceCycleSeconds.isFinite, run.sourceCycleSeconds > 0,

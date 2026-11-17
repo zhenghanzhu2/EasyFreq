@@ -15,7 +15,7 @@ blender --background --python-exit-code 1 --python scripts/cat_render/audit_grou
 
 - 113 个整数帧及子帧的实际导出动画，与实际形态键重建结果一致。
 - 支撑期间每个足底顶点在直行世界坐标下的位置、完整足掌形状、地面高度、至少两足支撑、周期闭合。
-- 呼吸与加减速倾身形态键对所有足掌顶点的位移为零。
+- 呼吸、加减速倾身与可选头颈先导形态键对所有足掌顶点的位移为零。
 - 导出实际形态键、网格边和来源哈希，供运行日志独立重建。缓存哈希不匹配会拒绝继续，不能拿旧资产缓存证明新资产通过。
 
 存在独立跑步时还会读取原始 `cat_Walk.usdz`（可用 `--run-reference-asset` 覆盖），检查 15 个不同姿态加闭合帧的 61 个子帧样本。`canonicalWalkFrameKeys` 与跑步姿态在所有相位共享完整足掌模板，使混合后的平移/旋转修正仍然成立。跑步允许元数据明确声明的腾空窗口；不把合理的零支撑帧判成错误悬浮，也不把每一帧最低点强行抬到地面。可传 `--baseline /path/to/previous.usdz`，逐个验证主体和辅助网格的所有旧形态键与 Basis 完全不变。
@@ -50,6 +50,34 @@ python3 scripts/cat_render/check_grounded_dynamics.py dynamics.log \
 当前包含独立跑步的实现使用 `--acceleration-limit 2 --braking-limit 2.5 --jerk-limit 8`。额外覆盖腾空中改目标、腾空中取消、已有悬空脚时停车，以及相位推进加快后的足部修正释放和落地；这些条件比普通直行更容易暴露“支撑阶段正确，但切入触地时跳脚”的缺陷。
 
 最终运行检查还追加 `--require-idle-rest`：必须观察到移动后恢复休息，且没有极小非零速度/加速度使状态机持续运行。收脚期间允许有限等待，不能靠展开面板暂停来掩盖没有进入休息的问题。
+
+## 4. 验证转向连续性
+
+在动力学命令追加 `--check-turns`，要求 `heading`、`yawVelocity`、`yawAcceleration`、`turnState`。`--require-turn-coverage` 还要求至少 20° 的原地转身与其后精确归零的休息状态。角度单位为弧度；默认上限为角速度 `0.85`、角加速度 `2.4`、角 jerk `12`，逐记录的 `angular*Limit` 字段优先。
+
+脚本独立对真实 heading 差分，验证角速度和角加速度，并核对积分位移与记录的角状态，避免只验证自报数值。大幅转身的 `pivot` 阶段应已停止平移并回到非腾空、非过渡的步行姿态。普通小角度曲线跑步仍可调整方向，制动时残余角速度也应平滑释放，因此不会笼统禁止所有腾空帧或过渡帧的微小旋转。
+
+足底零漂移不能证明髋膝没有扭转，也不能证明换脚节奏自然。使用同一份 Dense 日志单独列出转身用时、脚掌落地次数、步频、最大足部修正及 yaw：
+
+```sh
+python3 scripts/cat_render/profile_grounded_turns.py runtime.log \
+  --metadata /path/to/grounded_cat_motion.json \
+  --output /tmp/cat-turn-profile.json
+```
+
+离线镜像可传 `--poses /path/to/pose-samples.json`，输入文件使用对应的逐 tick dynamics JSON；它不能冒充真实 RealityKit 组件读回。
+
+新增头颈先导键时，先用第 1 步的 `--baseline` 建立新缓存，再检查实际导出增量：
+
+```sh
+python3 scripts/cat_render/check_grounded_turn_shapes.py \
+  --cache-dir /tmp/cat-grounding-audit \
+  --metadata /path/to/grounded_cat_motion.json \
+  --regions /path/to/turn-shapes.npz \
+  --output /tmp/cat-turn-shapes.json
+```
+
+`--regions` 可省略；提供时仅使用其中的固定区顶点索引，不使用其形态增量作验证证据。检查旧键精确保留、全部足掌和辅助网格不受先导键影响、Z 方向不改变，以及步行/跑步/休息与三档幅度、倾身和头转极值的 4500 个组合。新增边长统计用于定位局部颈部变形，仍须看同机位前后图判断外观。
 
 ## 坐标与单位
 
