@@ -20,6 +20,8 @@ blender --background --python-exit-code 1 --python scripts/cat_render/audit_grou
 
 存在独立跑步时还会读取原始 `cat_Walk.usdz`（可用 `--run-reference-asset` 覆盖），检查 15 个不同姿态加闭合帧的 61 个子帧样本。`canonicalWalkFrameKeys` 与跑步姿态在所有相位共享完整足掌模板，使混合后的平移/旋转修正仍然成立。跑步允许元数据明确声明的腾空窗口；不把合理的零支撑帧判成错误悬浮，也不把每一帧最低点强行抬到地面。可传 `--baseline /path/to/previous.usdz`，逐个验证主体和辅助网格的所有旧形态键与 Basis 完全不变。
 
+存在 `turnLeft` / `turnRight` 时，还分别检查 97 个含子帧的姿态、未旋转的共同足掌模板、名义累计根角、支撑脚世界方向和闭合端点。名义足朝向来自元数据，由运行时施加；它没有烘进新姿态的脚掌几何。子帧中心线性插值与圆弧的弦差单独报告，实际世界锁脚仍须用运行日志检查。新转身没有历史源动作，不能将它的制作姿态冒称真实猫参考动作。
+
 ## 2. 验证 RealityKit 实际权重
 
 以 Debug 参数 `-CatGroundingAudit` 启动 App，保存包含 `groundingAudit=` 的日志。审计代码在写入组件后读回 body 的形态权重；`bodyKeyCount` 应与资产缓存自动计算的数量一致，`maxAssignedWeightError` 应为零。
@@ -51,19 +53,28 @@ python3 scripts/cat_render/check_grounded_dynamics.py dynamics.log \
 
 最终运行检查还追加 `--require-idle-rest`：必须观察到移动后恢复休息，且没有极小非零速度/加速度使状态机持续运行。收脚期间允许有限等待，不能靠展开面板暂停来掩盖没有进入休息的问题。
 
+专用转身另用 `--require-disjoint-paw-footprints` 检查同时真实接地的足底凸包是否相交。该保守几何检查独立于单脚锁地，并保留最差脚对和帧；仍不代替完整腿部的形变与外观检查。
+
 ## 4. 验证转向连续性
 
 在动力学命令追加 `--check-turns`，要求 `heading`、`yawVelocity`、`yawAcceleration`、`turnState`。`--require-turn-coverage` 还要求至少 20° 的原地转身与其后精确归零的休息状态。角度单位为弧度；默认上限为角速度 `0.85`、角加速度 `2.4`、角 jerk `12`，逐记录的 `angular*Limit` 字段优先。
 
 脚本独立对真实 heading 差分，验证角速度和角加速度，并核对积分位移与记录的角状态，避免只验证自报数值。大幅转身的 `pivot` 阶段应已停止平移并回到非腾空、非过渡的步行姿态。普通小角度曲线跑步仍可调整方向，制动时残余角速度也应平滑释放，因此不会笼统禁止所有腾空帧或过渡帧的微小旋转。
 
+专用 `turnEnter` / `turnStep` / `turnJunction` / `turnExit` 使用独立的角运动限制，并逐条写入日志。其五次曲线是解析求值，端点速度的梯形积分存在有界误差，检查使用 `J × dt³ / 12` 加 Float 舍入容差；不能仍假定每段都是旧的梯形数值积分，也不能任意放宽检查来隐藏转角跳变。
+
 足底零漂移不能证明髋膝没有扭转，也不能证明换脚节奏自然。使用同一份 Dense 日志单独列出转身用时、脚掌落地次数、步频、最大足部修正及 yaw：
 
 ```sh
 python3 scripts/cat_render/profile_grounded_turns.py runtime.log \
   --metadata /path/to/grounded_cat_motion.json \
+  --mesh-report /tmp/cat-grounding-runtime.json \
   --output /tmp/cat-turn-profile.json
 ```
+
+Debug 启动参数 `-CatGroundingAuditDense -CatAgileTurnScenario` 会通过普通 `setTarget` 接口运行有界的目标序列，覆盖静止大转向、长路径与连续改目标。结束后测试模式冻结引擎，必须重新无参数启动 App 才是正常交付状态。场景标签只表示测试意图；必须从实际角度、跑姿和腾空字段判断是否真的覆盖，不能因为事件名叫 `moving_reverse` 就宣称测到了跑中掉头。
+
+响应报告以 `targetRevision` / `targetReceivedTime` 的控制器时钟配对，不使用场景计时器，也不冒充触屏端到端延迟。分别报告身体转出 1°、完整足掌离地、转至 90°/175°、进入目标 ±5° 并保持 0.2 秒、开始向目标移动以及落脚次数。提前换目标的事件按删失处理，未观察到的指标为 `null`。只有传入同一日志的 `--mesh-report` 才能给出实际脚掌离地时间；additive 头部先导层的响应不是包含新转身姿态在内的总头部转角。
 
 离线镜像可传 `--poses /path/to/pose-samples.json`，输入文件使用对应的逐 tick dynamics JSON；它不能冒充真实 RealityKit 组件读回。
 

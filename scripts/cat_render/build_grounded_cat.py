@@ -270,6 +270,91 @@ np.savez_compressed(W/'turn-shapes.npz',**turnDeltas[BODY],
                     shoulderIndices=np.where(turnShoulder)[0],fixedZeroIndices=np.where(turnZero)[0])
 print('TURN_FIELD','head',int(turnHead.sum()),'shoulder',int(turnShoulder.sum()),'iterations',turnIteration,
       'maxNeighborDelta',float(abs(turnWeight[ea]-turnWeight[eb]).max()))
+# Dedicated 90-degree turn cycles. Paw positions follow the authored root rotation;
+# paw shapes stay unrotated canonical, with nominal yaw supplied only as metadata.
+AGILE_N=24;AGILE_FPS=30;AGILE_ANGLE=math.pi/2
+def quintic(t):
+ t=float(np.clip(t,0,1));return t*t*t*(10+t*(-15+6*t))
+def zrot(v,angle):
+ c=math.cos(angle);sine=math.sin(angle)
+ out=np.array(v,copy=True);out[...,0]=v[...,0]*c-v[...,1]*sine;out[...,1]=v[...,0]*sine+v[...,1]*c
+ return out
+def agile_yaw(u,direction):
+ cycle=math.floor(u);phase=u-cycle;half=0 if phase<.5 else 1
+ return direction*(cycle*AGILE_ANGLE+half*AGILE_ANGLE/2+AGILE_ANGLE/2*quintic(phase*2-half))
+def field_yaw(points,pivot,angles):
+ local=points-pivot;c=np.cos(angles);sine=np.sin(angles)
+ out=local.copy();out[:,0]=local[:,0]*c-local[:,1]*sine;out[:,1]=local[:,0]*sine+local[:,1]*c
+ return out+pivot
+idleFootCenters={name:np.median(idle[BODY][0][soles[name]],axis=0)-np.median(canonical[name][soles[name]],axis=0) for name in feet}
+frontY=float(np.mean([idleFootCenters[n][1] for n in ['LF','RF']]))
+hindY=float(np.mean([idleFootCenters[n][1] for n in ['LH','RH']]))
+# Keep a native-width stance. A small fore/aft stagger leaves whole-paw room
+# during diagonal exchange without widening the hips or crossing the feet.
+agileNeutral={name:np.array([(.060 if name[0]=='L' else -.060),
+ (frontY+(.020 if name[0]=='L' else -.020)) if name[1]=='F' else
+ (hindY+(-.020 if name[0]=='L' else .020)),0.]) for name in feet}
+print('AGILE_NEUTRAL','frontY',frontY,'hindY',hindY,'rawIdleFeet',{n:q.tolist() for n,q in idleFootCenters.items()})
+def agile_body(u,direction,name):
+ raw=idle[name][0].copy();pulse=math.sin(2*math.pi*u)**2
+ if name==BODY:
+  raw=field_yaw(raw,turnPivot,np.radians(direction*(8+4*pulse)*turnWeight))
+  shoulder=np.exp(-((idle[name][0][:,1]+.055)/.095)**2)*upper
+  raw=field_yaw(raw,np.array([0.,-.055,.20]),np.radians(direction*3*math.sin(2*math.pi*u+.25)**2*shoulder))
+ hip=np.exp(-((idle[name][0][:,1]-.13)/.16)**2)
+ if name==BODY:hip*=upper
+ raw=field_yaw(raw,np.array([0.,.13,.18]),np.radians(-direction*4*math.sin(2*math.pi*u-.40)**2*hip))
+ if name==BODY:raw[:,2]-=.003*math.sin(2*math.pi*u)**2*upper
+ return raw
+agileCycles={};agilePoints={};agileDetails={};agileReferences={}
+for side,direction in [('Left',1.),('Right',-1.)]:
+ firstPair=['LF','RH'] if direction>0 else ['RF','LH']
+ windows={name:(2/AGILE_N,10/AGILE_N) if name in firstPair else (14/AGILE_N,22/AGILE_N) for name in feet}
+ poses=[];details=[];references=[];frames=[]
+ for f in range(AGILE_N):
+  u=f/AGILE_N;rootYaw=agile_yaw(u,direction);reference=agile_body(u,direction,BODY);pose=reference.copy();fm={}
+  for name,(lift,land) in windows.items():
+   stanceYaw=agile_yaw(lift+1,direction)-agile_yaw(land,direction)
+   leadYaw=stanceYaw*.5
+   # Foot center and toe heading have different purposes: center lands in the
+   # cycle's final stance, toe preorientation shares the stance's yaw travel.
+   # Using toe lead for both folds opposing paws into the same landing area.
+   landingLocal=zrot(agileNeutral[name],direction*AGILE_ANGLE-agile_yaw(land,direction))
+   contact=u<=lift or u>=land
+   if contact:
+    lastLand=land if u>=land else land-1
+    center=zrot(landingLocal,agile_yaw(lastLand,direction)-rootYaw)
+    nominalYaw=leadYaw-(rootYaw-agile_yaw(lastLand,direction));swing=0.
+   else:
+    swing=(u-lift)/(land-lift);h=quintic(swing)
+    worldLift=zrot(landingLocal,agile_yaw(land-1,direction))
+    worldLand=zrot(landingLocal,agile_yaw(land,direction))
+    world=worldLift*(1-h)+worldLand*h
+    radial=(worldLift+worldLand)*.5;radial[2]=0.;radial/=max(np.linalg.norm(radial),.001)
+    world+=radial*.012*math.sin(math.pi*swing)**2
+    center=zrot(world,-rootYaw);center[2]=.026*math.sin(math.pi*swing)**2
+    nominalYaw=-leadYaw*(1-h)+leadYaw*h
+   pose+=weights[name][:,None]*(canonical[name]+center-reference)
+   fm[name]={'center':center.tolist(),'contact':int(contact),'swingProgress':swing,'yawRadians':nominalYaw,
+             'minHeight':float(center[2]),'minHeightOffset':0.}
+  for name in feet:
+   fm[name]['minHeight']=float(pose[patches[name],2].min());fm[name]['minHeightOffset']=fm[name]['minHeight']-fm[name]['center'][2]
+  poses.append(pose);details.append(agile_body(u,direction,DETAILS));references.append(reference)
+  frames.append({'frame':f,'time':f/AGILE_FPS,'rootDistance':0.,'rootYawRadians':rootYaw,'rootOffset':[0.,0.,0.],'feet':fm})
+ poses=np.array(poses);poses=np.concatenate([poses,poses[:1]])
+ details=np.array(details);details=np.concatenate([details,details[:1]])
+ references=np.array(references);references=np.concatenate([references,references[:1]])
+ frames.append({**frames[0],'frame':AGILE_N,'time':AGILE_N/AGILE_FPS,'rootYawRadians':direction*AGILE_ANGLE})
+ prefix='turn_'+side.lower()+'_'
+ agileCycles['turn'+side]={'frameKeys':[f'{prefix}{f:03d}' for f in range(AGILE_N+1)],'frames':frames,
+  'cycleFrames':AGILE_N,'fps':AGILE_FPS,'sourceCycleSeconds':AGILE_N/AGILE_FPS,'sourceYawRadians':direction*AGILE_ANGLE,
+  'entryPhases':[0.,.5],'exitPhases':[0.,.5,1.],'includesHeadLead':True,
+  'pawYawIsBaked':False,'pawShape':'unrotated_canonical_at_all_phases',
+  'swingWindows':{name:[a,b] for name,(a,b) in windows.items()}}
+ agilePoints[side]=poses;agileDetails[side]=details;agileReferences[side]=references
+np.savez_compressed(W/'turn-gait-geometry.npz',leftPoints=agilePoints['Left'],rightPoints=agilePoints['Right'],
+ leftAuxiliary=agileDetails['Left'],rightAuxiliary=agileDetails['Right'],leftReference=agileReferences['Left'],
+ rightReference=agileReferences['Right'],edges=edges)
 # Validation arrays, independent of the exported USD rig wrapper.
 npz={'points':corrected,'referencePoints':np.concatenate([p,p[:1]]),'edges':edges,'restPoints':rest,'eyes':detailPoints}
 for name in feet:
@@ -322,6 +407,11 @@ for name,points,restPts,breathDelta in [(BODY,corrected,rest,breath),(DETAILS,de
  for key,delta in turnDeltas[name].items():
   k=o.shape_key_add(name=key);k.data.foreach_set('co',(points[0]+delta).astype(np.float32).ravel())
   k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
+ for side in ['Left','Right']:
+  poses=agilePoints[side] if name==BODY else agileDetails[side]
+  for f,vertices in enumerate(poses):
+   k=o.shape_key_add(name=f'turn_{side.lower()}_{f:03d}');k.data.foreach_set('co',vertices.astype(np.float32).ravel())
+   k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
  # Blender 5 layered action channels; avoid Bezier overshoot between one-hot sample frames.
  action=o.data.shape_keys.animation_data.action
  for layer in action.layers:
@@ -364,6 +454,7 @@ metadata={'version':1,'source':'cat_Sneak.usdz','sourceSHA256':hashlib.sha256((S
  'correctiveAxes':'Names X/Y/Z are runtime Y-up; 1 weight = 1 source length unit. yawSin weights=±sin(deltaYaw), yawCosMinusOne=1-cos(deltaYaw).',
  'correctiveNames':{name:{field:f'ground_{name}_{suffix}' for field,suffix in [('xPos','XPos'),('xNeg','XNeg'),('yPos','YPos'),('yNeg','YNeg'),('zPos','ZPos'),('zNeg','ZNeg'),('yawSinPos','SinPos'),('yawSinNeg','SinNeg'),('yawCosMinusOne','CosMinusOne')]} for name in feet},
  'soleIndices':{name:soles[name].tolist() for name in feet},'patchIndices':{name:patches[name].tolist() for name in feet}}
+metadata.update(agileCycles)
 np.savez_compressed(W/'correctives.npz',**correctiveDeltas)
 (W/'grounded_cat_motion.json').write_text(json.dumps(metadata,indent=2))
 bpy.ops.file.pack_all();bpy.ops.wm.save_as_mainfile(filepath=str(W/'grounded-cat.blend'))

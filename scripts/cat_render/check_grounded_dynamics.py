@@ -52,6 +52,7 @@ def audit_turns(rows, args):
               'maximumYawVelocity': 0., 'maximumYawAcceleration': 0., 'maximumYawJerk': 0.,
               'maximumObservedYawVelocity': 0., 'maximumObservedYawAcceleration': 0.,
               'maximumObservedYawVelocityStep': 0., 'maximumHeadingIntegrationError': 0.,
+              'maximumHeadingIntegrationBudgetFraction': 0.,
               'turnStateSamples': {}, 'pivotAngleTravel': 0., 'pivotRootPathLength': 0.,
               'maximumPivotRootSpeed': 0., 'flightAngleTravel': 0., 'bridgeAngleTravel': 0.,
               'brakeAndWaitAngleTravel': 0., 'settledAfterTurningSamples': 0,
@@ -84,7 +85,9 @@ def audit_turns(rows, args):
             reason.append('angular velocity outside configured bound')
         if abs(acceleration) > acceleration_limit + 1e-4:
             reason.append('angular acceleration outside configured bound')
-        if state == 'pivot':
+        dedicated = state in ['turnEnter', 'turnStep', 'turnJunction', 'turnHold', 'turnExit']
+        pivot = state == 'pivot' or dedicated
+        if pivot:
             saw_turn = True
             result['maximumPivotRootSpeed'] = max(result['maximumPivotRootSpeed'], row['speed'])
             if row.get('expectedFlight', False) or row.get('runBlend', 0) > .001 or row.get('gaitTransition', 0) != 0:
@@ -99,9 +102,15 @@ def audit_turns(rows, args):
             result['maximumObservedYawVelocity'] = max(result['maximumObservedYawVelocity'], abs(measured))
             integration_error = abs(delta - (velocity + previous['yawVelocity']) * .5 * dt)
             result['maximumHeadingIntegrationError'] = max(result['maximumHeadingIntegrationError'], integration_error)
-            # Float32 heading roundoff is amplified by small physics dt; compare
-            # integrated angle first, with an absolute angular tolerance.
-            if integration_error > 2e-6 + acceleration_limit * dt * dt:
+            # The native turn uses an analytic C2 curve; trapezoidal velocity
+            # integration is not exact. If |d²omega/dt²| <= J, its quadrature
+            # error is bounded by J*dt³/12, even across a C2 segment boundary.
+            # Add Float32 endpoint quantization rather than an arbitrary A*dt².
+            step_jerk_limit = max(jerk_limit, previous.get('angularJerkLimit', args.angular_jerk_limit))
+            heading_roundoff = 2e-6 + max(1., abs(row['heading']), abs(previous['heading'])) * 2 ** -23
+            integration_budget = heading_roundoff + step_jerk_limit * dt ** 3 / 12
+            result['maximumHeadingIntegrationBudgetFraction'] = max(result['maximumHeadingIntegrationBudgetFraction'], integration_error / integration_budget)
+            if integration_error > integration_budget:
                 reason.append('heading displacement disagrees with angular state')
             observed_state_acceleration = abs(velocity - previous['yawVelocity']) / dt
             jerk = abs(acceleration - previous['yawAcceleration']) / dt
@@ -123,7 +132,7 @@ def audit_turns(rows, args):
                 if measured * measured_previous < 0 and abs(measured) > .001 and abs(measured_previous) > .001:
                     result['angularDirectionReversals'] += 1
             measured_previous = measured
-            if state == 'pivot':
+            if pivot:
                 result['pivotAngleTravel'] += abs(delta)
                 result['pivotRootPathLength'] += length([a - b for a, b in zip(position(row), position(previous))])
             if row.get('expectedFlight', False):

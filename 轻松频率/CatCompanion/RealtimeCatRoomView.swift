@@ -106,6 +106,15 @@ final class Cat3DClipLibrary: ObservableObject {
                 }
                 requiredKeys += run.frameKeys + walkKeys
             }
+            if motion.turnLeft != nil || motion.turnRight != nil {
+                guard let left = motion.turnLeft, let right = motion.turnRight,
+                      Self.validTurnCycle(left, direction: 1),
+                      Self.validTurnCycle(right, direction: -1) else {
+                    throw NSError(domain: "cat3d", code: 6,
+                        userInfo: [NSLocalizedDescriptionKey: "Incomplete dedicated turn metadata"])
+                }
+                requiredKeys += left.frameKeys + right.frameKeys
+            }
             guard motion.version == 1, motion.cycleFrames > 1,
                   motion.frames.count == motion.cycleFrames + 1,
                   motion.frameKeys.count == motion.frames.count,
@@ -116,7 +125,8 @@ final class Cat3DClipLibrary: ObservableObject {
             }
             let scale = Self.targetHeight / motion.referenceHeight
             entity.name = "grounded_cat_host"
-            let gaitStatus = motion.run == nil ? "grounded walk" : "grounded walk + run"
+            let gaitStatus = (motion.run == nil ? "grounded walk" : "grounded walk + run")
+                + (motion.turnLeft == nil ? "" : " + turn")
             finishSetup(entity: entity, clips: [:], statusNote: gaitStatus, manualScale: scale)
             clipHosts = ["Walk": entity, "Idle": entity]
             if motion.run != nil { clipHosts["Run"] = entity }
@@ -129,6 +139,48 @@ final class Cat3DClipLibrary: ObservableObject {
             #if DEBUG
             print("[CatGrounding] \(status)")
             #endif
+        }
+    }
+
+    private static func validTurnCycle(_ cycle: GroundedCatMotion.TurnCycle, direction: Float) -> Bool {
+        guard cycle.pawYawIsBaked == false,
+              cycle.cycleFrames > 1, cycle.fps.isFinite, cycle.fps > 0,
+              cycle.sourceCycleSeconds.isFinite, cycle.sourceCycleSeconds > 0,
+              cycle.sourceYawRadians.isFinite, cycle.sourceYawRadians * direction > 0,
+              cycle.frames.count == cycle.cycleFrames + 1,
+              cycle.frameKeys.count == cycle.frames.count,
+              let first = cycle.frames.first, let last = cycle.frames.last,
+              let firstYaw = first.rootYawRadians, let lastYaw = last.rootYawRadians,
+              abs(firstYaw) < 0.0001,
+              abs(lastYaw - cycle.sourceYawRadians) < 0.0001,
+              abs(last.time - cycle.sourceCycleSeconds) < 0.0001 else { return false }
+        var previousTime: Float = -1
+        var previousYaw: Float = 0
+        for (index, frame) in cycle.frames.enumerated() {
+            guard frame.frame == index, frame.time.isFinite, frame.time > previousTime,
+                  let yaw = frame.rootYawRadians, yaw.isFinite,
+                  (yaw - previousYaw) * direction >= -0.0001,
+                  let offset = frame.rootOffset, offset.count == 3,
+                  offset.allSatisfy(\.isFinite),
+                  ["LF", "RF", "LH", "RH"].allSatisfy({ name in
+                      guard let foot = frame.feet[name], foot.center.count == 3,
+                            foot.center.allSatisfy(\.isFinite),
+                            foot.contact == 0 || foot.contact == 1,
+                            foot.swingProgress.isFinite, (0...1).contains(foot.swingProgress),
+                            let height = foot.minHeight, height.isFinite,
+                            let footYaw = foot.yawRadians, footYaw.isFinite else { return false }
+                      return true
+                  }) else { return false }
+            previousTime = frame.time
+            previousYaw = yaw
+        }
+        // All four paws are stable at the cycle boundary; a mismatched closing
+        // contact cannot be blended into the shared standing/walking template.
+        return ["LF", "RF", "LH", "RH"].allSatisfy { name in
+            guard let a = first.feet[name], let b = last.feet[name],
+                  a.contact == 1, b.contact == 1 else { return false }
+            return zip(a.center, b.center).allSatisfy { pair in abs(pair.0 - pair.1) < 0.0001 }
+                && abs((a.yawRadians ?? 0) - (b.yawRadians ?? 0)) < 0.0001
         }
     }
 

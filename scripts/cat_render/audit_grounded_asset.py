@@ -87,6 +87,63 @@ def evaluated_points(obj):
     return result
 
 
+def turn_gait_audit(poses, spec, meta, rest):
+    """Check local canonical paws plus nominal root/foot yaw, not raw paw spin.
+
+    Linear interpolation of stance centers approximates a circular arc. Report
+    its chord error separately; actual runtime anchor correctives must remove it.
+    """
+    def rz(angle):
+        c, s = np.cos(angle), np.sin(angle)
+        return np.array([[c, -s, 0], [s, c, 0], [0, 0, 1]])
+    n = spec['cycleFrames']
+    result = {'samplesIncludingSubframes': n * 4 + 1, 'lengthUnit': 'source asset unit',
+        'minimumSupportFeet': 4, 'minimumBodyAboveGround': float('inf'),
+        'maximumRigidPawShapeError': 0., 'maximumSolePlaneError': 0.,
+        'maximumAuthoredIntegerStanceSoleDrift': 0., 'maximumNominalSubframeStanceSoleDrift': 0.,
+        'maximumStanceWorldYawDriftRadians': 0.,
+        'cycleEndpointError': float(np.linalg.norm(poses[0] - poses[-1], axis=1).max()),
+        'rootYawExtentRadians': spec['frames'][-1]['rootYawRadians'] - spec['frames'][0]['rootYawRadians'],
+        'referenceKind': 'new authored turn; no historical source turn animation',
+        'limitations': 'Nominal sole calculation includes foot yaw from metadata. Subframe center chord error still needs runtime translation correction.'}
+    previous = {}
+    for quarter in range(n * 4 + 1):
+        phase = quarter / 4
+        lo, hi, mix = int(phase), min(int(phase) + 1, n), phase % 1
+        a, b = spec['frames'][lo], spec['frames'][hi]
+        points = poses[lo] * (1 - mix) + poses[hi] * mix
+        root_yaw = a['rootYawRadians'] * (1 - mix) + b['rootYawRadians'] * mix
+        root_offset = np.asarray(a.get('rootOffset', [0, 0, 0])) * (1 - mix) + np.asarray(b.get('rootOffset', [0, 0, 0])) * mix
+        result['minimumBodyAboveGround'] = min(result['minimumBodyAboveGround'], float(points[:, 2].min() - meta['sourceGround']))
+        supports = 0
+        for name in meta['patchIndices']:
+            fa, fb = a['feet'][name], b['feet'][name]
+            center = np.asarray(fa['center']) * (1 - mix) + np.asarray(fb['center']) * mix
+            patch, sole = np.asarray(meta['patchIndices'][name]), np.asarray(meta['soleIndices'][name])
+            expected = rest[patch] - np.asarray(meta['restFeet'][name]['center'])
+            result['maximumRigidPawShapeError'] = max(result['maximumRigidPawShapeError'], float(np.linalg.norm(points[patch] - center - expected, axis=1).max()))
+            if fa['contact'] * (1 - mix) + fb['contact'] * mix < .999:
+                previous.pop(name, None)
+                continue
+            supports += 1
+            foot_yaw = fa['yawRadians'] * (1 - mix) + fb['yawRadians'] * mix
+            world = ((points[sole] - center) @ rz(foot_yaw).T + center) @ rz(root_yaw).T + root_offset
+            previous.setdefault(name, (world, root_yaw + foot_yaw))
+            distance = float(np.linalg.norm(world - previous[name][0], axis=1).max())
+            result['maximumNominalSubframeStanceSoleDrift'] = max(result['maximumNominalSubframeStanceSoleDrift'], distance)
+            if quarter % 4 == 0:
+                result['maximumAuthoredIntegerStanceSoleDrift'] = max(result['maximumAuthoredIntegerStanceSoleDrift'], distance)
+            result['maximumSolePlaneError'] = max(result['maximumSolePlaneError'], float(np.abs(world[:, 2] - meta['sourceGround']).max()))
+            angle = root_yaw + foot_yaw - previous[name][1]
+            result['maximumStanceWorldYawDriftRadians'] = max(result['maximumStanceWorldYawDriftRadians'], abs(float(np.arctan2(np.sin(angle), np.cos(angle)))))
+        result['minimumSupportFeet'] = min(result['minimumSupportFeet'], supports)
+    result['passed'] = (result['minimumSupportFeet'] >= 2 and result['minimumBodyAboveGround'] >= -1e-5
+        and abs(result['rootYawExtentRadians'] - spec['sourceYawRadians']) < 1e-6
+        and all(result[key] < 1e-5 for key in ['maximumRigidPawShapeError', 'maximumSolePlaneError',
+            'maximumAuthoredIntegerStanceSoleDrift', 'maximumStanceWorldYawDriftRadians', 'cycleEndpointError']))
+    return result
+
+
 def mesh_key_snapshot():
     return {obj.name: {key.name: np.array([obj.matrix_world @ point.co for point in key.data])
                        for key in obj.data.shape_keys.key_blocks}
@@ -161,6 +218,9 @@ def main():
         arrays['canonicalWalkPoints'] = np.stack([basis + deltas[name] for name in meta['canonicalWalkFrameKeys']])
     if meta.get('run'):
         arrays['runPoints'] = np.stack([basis + deltas[name] for name in meta['run']['frameKeys']])
+    for name in ['turnLeft', 'turnRight']:
+        if meta.get(name):
+            arrays[name + 'Points'] = np.stack([basis + deltas[key] for key in meta[name]['frameKeys']])
     if args.reference_asset.is_file():
         bpy.ops.wm.read_factory_settings(use_empty=True)
         bpy.ops.wm.usd_import(filepath=str(args.reference_asset.resolve()))
@@ -247,6 +307,9 @@ def main():
         report['gaits']['canonicalWalk'] = gait_audit(arrays['canonicalWalkPoints'], meta, meta, rest, rigid_all_phases=True)
     if 'runPoints' in arrays:
         report['gaits']['run'] = gait_audit(arrays['runPoints'], meta['run'], meta, rest, rigid_all_phases=True, running=True)
+    for name in ['turnLeft', 'turnRight']:
+        if name + 'Points' in arrays:
+            report['gaits'][name] = turn_gait_audit(arrays[name + 'Points'], meta[name], meta, rest)
     report['passed'] = report['passed'] and all(gait['passed'] for gait in report['gaits'].values())
     report['passed'] = report['passed'] and all(item['oldKeysExactlyEqual'] for item in preservation.values())
     (args.output_dir / 'asset-audit.json').write_text(json.dumps(report, indent=2) + '\n')

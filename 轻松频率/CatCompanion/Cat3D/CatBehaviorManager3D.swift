@@ -24,6 +24,12 @@ final class CatBehaviorManager3D {
     /// 每帧驱动（挂在 SceneEvents.Update 同一订阅里，先于 engine.update 或后均可）
     func update(_ dt: Float) {
         nowTick += dt
+        #if DEBUG
+        if agileTurnScenarioEnabled {
+            updateAgileTurnScenario(dt)
+            return
+        }
+        #endif
         switch state {
         case .idle:
             if nowTick >= nextDecision { decide() }
@@ -38,6 +44,84 @@ final class CatBehaviorManager3D {
     }
 
     private var nowTick: Float = 0
+
+    #if DEBUG
+    // A deterministic, opt-in simulator exercise of the real engine and actual
+    // RealityKit weights. It issues ordinary targets and never teleports the cat.
+    private let agileTurnScenarioEnabled = ProcessInfo.processInfo.arguments.contains("-CatAgileTurnScenario")
+    private var scenarioStep = 0
+    private var scenarioElapsed: Float = 0
+    private var scenarioTotal: Float = 0
+    private var scenarioIdle: Float = 0
+    private var scenarioFinished = false
+
+    private func updateAgileTurnScenario(_ dt: Float) {
+        guard !scenarioFinished, engine.configuredGroundedGait,
+              let stage, let root = engine.rootEntity else { return }
+        scenarioElapsed += dt
+        scenarioTotal += dt
+        scenarioIdle = engine.hasArrived ? scenarioIdle + dt : 0
+        let settled = scenarioIdle >= 0.45
+
+        func issue(_ label: String, _ point: SIMD3<Float>?) {
+            engine.setTarget(point)
+            let event: [String: Any] = ["event": label, "step": scenarioStep,
+                "time": scenarioTotal, "position": [engine.catPosition.x, engine.catPosition.y, engine.catPosition.z],
+                "target": point.map { [$0.x, $0.y, $0.z] } as Any? ?? NSNull()]
+            if let data = try? JSONSerialization.data(withJSONObject: event, options: [.sortedKeys]),
+               let json = String(data: data, encoding: .utf8) {
+                print("[CatGrounding] agileTurnScenario=\(json)")
+            }
+            scenarioStep += 1
+            scenarioElapsed = 0
+            scenarioIdle = 0
+        }
+        func relativeTarget(_ radians: Float, distance: Float = 0.30) -> SIMD3<Float> {
+            let forward = root.orientation.act(SIMD3<Float>(0, 0, 1))
+            let direction = simd_quatf(angle: radians, axis: SIMD3<Float>(0, 1, 0)).act(forward)
+            return stage.constrained(engine.catPosition + direction * distance)
+        }
+        func corner(_ x: CGFloat, _ y: CGFloat) -> SIMD3<Float> {
+            stage.constrained(stage.floorPoint(at: CGPoint(x: x, y: y)) ?? stage.initialPosition)
+        }
+        switch scenarioStep {
+        case 0 where scenarioElapsed >= 0.6:
+            issue("standing_180", relativeTarget(.pi))
+        case 1 where settled || scenarioElapsed >= 12:
+            issue("standing_left_90", relativeTarget(.pi / 2))
+        case 2 where settled || scenarioElapsed >= 10:
+            issue("standing_right_180", relativeTarget(-.pi + 0.01))
+        case 3 where settled || scenarioElapsed >= 12:
+            issue("position_for_run", corner(0.38, 0.60))
+        case 4 where settled || scenarioElapsed >= 12:
+            issue("long_run", corner(0.74, 0.69))
+        case 5 where (engine.currentSpeed > 0.58 && scenarioElapsed > 0.4) || scenarioElapsed >= 8:
+            issue("moving_reverse", corner(0.38, 0.60))
+        case 6 where scenarioElapsed >= 0.38:
+            issue("rapid_retarget", corner(0.72, 0.60))
+        case 7 where scenarioElapsed >= 0.42:
+            issue("rapid_reverse", corner(0.40, 0.69))
+        case 8 where scenarioElapsed >= 0.65:
+            issue("cancel", nil)
+        case 9 where settled || scenarioElapsed >= 8:
+            issue("entry_interrupt_start", relativeTarget(.pi))
+        case 10 where scenarioElapsed > 0:
+            issue("entry_interrupt_reverse", relativeTarget(0))
+        case 11 where scenarioElapsed >= 0.10:
+            issue("entry_interrupt_cancel", nil)
+        case 12 where settled || scenarioElapsed >= 8:
+            issue("finished", nil)
+            scenarioFinished = true
+            engine.setActive(false)
+        default: break
+        }
+        if scenarioTotal > 85 && !scenarioFinished {
+            issue("timeout", nil)
+            scenarioFinished = true
+            engine.setActive(false)
+        }
+    }
+    #endif
 
     // MARK: 状态入口
 
