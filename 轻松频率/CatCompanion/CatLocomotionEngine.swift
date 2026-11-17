@@ -23,6 +23,8 @@ final class CatLocomotionEngine {
     // MARK: 可调参数
     /// 移动速度 m/s（与走路动画迈步节奏的视觉匹配靠微调这个值）
     var baseWalkSpeed: Float = 0.25
+    /// 原始动作以1倍播放时的支撑足后移速度，经模型缩放换算。
+    var walkReferenceSpeed: Float = 1.46
     var turnSpring: Float = 14              // 转弯弹簧刚度（0.1s 级快速转向）
     var turnDamping: Float = 8              // 转弯阻尼
     /// 由当前机位提供地板边界；目标与每帧实际位置使用同一约束。
@@ -127,6 +129,24 @@ final class CatLocomotionEngine {
         return out
     }
 
+    /// USD 的轨道绑定相对于 SkelRoot，而不是文件最外层的聚合节点。
+    private func trackBindings(_ name: String) -> [(Entity, AnimationResource)] {
+        guard let host = clipHosts[name] else {
+            return trackSet(name).compactMap { animation in
+                animationHost.map { ($0, animation) }
+            }
+        }
+        var bindings: [(Entity, AnimationResource)] = []
+        func collect(_ owner: Entity) {
+            for animation in owner.availableAnimations where (animation.name ?? "").contains("/Anim[") {
+                bindings.append((owner, animation))
+            }
+            for child in owner.children { collect(child) }
+        }
+        collect(host)
+        return bindings
+    }
+
     /// 只切换可见网格；公共容器的位置、航向、目标和暂停状态保持不变。
     /// 调用前须停止旧控制器，避免隐藏宿主仍继续求值。
     private func activateHost(for name: String) -> Entity? {
@@ -149,9 +169,9 @@ final class CatLocomotionEngine {
     /// 一次性动作：整组轨道单次播放，结束自动回 idle
     func playAction(duration: Float, onComplete: (() -> Void)? = nil, clipName: String) {
         stopWalk(); stopIdle()
-        guard let host = activateHost(for: clipName) else { return }
-        for anim in trackSet(clipName) {
-            let controller = host.playAnimation(anim, transitionDuration: 0.12)
+        guard activateHost(for: clipName) != nil else { return }
+        for (owner, anim) in trackBindings(clipName) {
+            let controller = owner.playAnimation(anim, transitionDuration: 0.12)
             if !isActive { controller.pause() }
             idleControllers.append(controller)
         }
@@ -161,10 +181,10 @@ final class CatLocomotionEngine {
     private func playWalk() {
         guard walkControllers.isEmpty else { return }
         stopIdle()
-        guard let host = activateHost(for: "Walk") else { return }
+        guard activateHost(for: "Walk") != nil else { return }
         // 显式 .repeat()：.default 模式只播一遍就定格（雕像 bug 的根源）
-        for anim in trackSet("Walk") {
-            let controller = host.playAnimation(anim.repeat(), transitionDuration: 0.15)
+        for (owner, anim) in trackBindings("Walk") {
+            let controller = owner.playAnimation(anim.repeat(), transitionDuration: 0.15)
             if !isActive { controller.pause() }
             walkControllers.append(controller)
         }
@@ -173,9 +193,9 @@ final class CatLocomotionEngine {
     private func playIdle() {
         guard idleControllers.isEmpty else { return }
         stopWalk()
-        guard let host = activateHost(for: idleClipName) else { return }
-        for anim in trackSet(idleClipName) {
-            let controller = host.playAnimation(anim.repeat(), transitionDuration: 0.25)
+        guard activateHost(for: idleClipName) != nil else { return }
+        for (owner, anim) in trackBindings(idleClipName) {
+            let controller = owner.playAnimation(anim.repeat(), transitionDuration: 0.25)
             if !isActive { controller.pause() }
             idleControllers.append(controller)
         }
@@ -198,6 +218,18 @@ final class CatLocomotionEngine {
         debugTick += dt
         if debugTick > 1 {
             debugTick = 0
+            if !walkControllers.isEmpty, let host = clipHosts["Walk"] {
+                func weights(_ entity: Entity) {
+                    if let component = entity.components[BlendShapeWeightsComponent.self] {
+                        for set in component.weightSet {
+                            let active = zip(set.weightNames, set.weights).filter { abs($0.1) > 0.02 }
+                            CatDebugLog.walk.log("weights \(entity.name) \(String(describing: active)) time=\(self.walkControllers.first?.time ?? -1) rate=\(self.walkControllers.first?.speed ?? -1)")
+                        }
+                    }
+                    for child in entity.children { weights(child) }
+                }
+                weights(host)
+            }
             CatDebugLog.walk.log("pos=\(root.position) speed=\(self.speed) idleN=\(self.idleControllers.count) walkN=\(self.walkControllers.count)")
         }
         #endif
@@ -228,6 +260,7 @@ final class CatLocomotionEngine {
         }
         speed += (targetSpeed - speed) * min(1, dt * 5)
         if target == nil { speed = max(0, speed - dt * 1.5) }
+        let previousPosition = root.position
         if speed > 0.001 {
             var stepLength = speed * dt
             if let t = target { stepLength = min(stepLength, simd_distance(t, root.position)) }
@@ -240,6 +273,11 @@ final class CatLocomotionEngine {
         } else if oneShot == nil && idleControllers.isEmpty {
             playIdle()
         }
+
+        // 用实际移动距离同步步频；转弯/减速/触碰边界时也不让脚原速蹬地。
+        let travelledSpeed = simd_distance(root.position, previousPosition) / max(dt, 0.0001)
+        let playbackSpeed = travelledSpeed / max(walkReferenceSpeed, 0.0001)
+        for controller in walkControllers { controller.speed = playbackSpeed }
 
         // 一次性动作：结束自动回 idle
         if let shot = oneShot, now >= shot.stopAt {

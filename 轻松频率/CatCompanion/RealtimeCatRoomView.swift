@@ -28,6 +28,7 @@ final class Cat3DClipLibrary: ObservableObject {
     @Published private(set) var status: String = "loading"
     private(set) var master: Entity?
     private(set) var clipHosts: [String: Entity] = [:]
+    private(set) var walkReferenceSpeed: Float = 0.25
     /// 每个动作对应一组动画轨道（骨骼/形态键/对象分开导出，必须整组播放）
     private(set) var clips: [String: [AnimationResource]] = [:]
 
@@ -184,6 +185,8 @@ final class Cat3DClipLibrary: ObservableObject {
             container.addChild(entity)
         }
         clipHosts = entities
+        // 四爪支撑窗逐帧顶点拟合，源速度1.36021251单位/s；不是猜测的屏幕移速。
+        walkReferenceSpeed = 1.36021251 * masterEntity.scale.x
     }
 
     /// 单文件低模骨骼猫：visualBounds 会把骨架节点 spread 算进去（量出 2.26m 谎报），
@@ -318,9 +321,8 @@ final class CatRig: ObservableObject {
     init() {
         let e = CatLocomotionEngine()
         e.idleClipName = Cat3DClip.idle.rawValue
-        // 移动速度：munchkin 的走路是原地烘焙（脚在任何速度下都会相对地面滑），
-        // 维持现有慢步速度；动作切换绑定各自网格，精确步幅仍需资产侧标定。
-        e.baseWalkSpeed = 0.18
+        // 房间内缓步前进；播放倍率由实际位移 / 原动作接触速度实时计算。
+        e.baseWalkSpeed = 0.55
         self.engine = e
         self.behavior = CatBehaviorManager3D(engine: e)
         RoomNavigation.debugGridEnabled = false
@@ -350,6 +352,7 @@ struct RealtimeCatRoomView: View {
             if !library.isReady { await library.load() }
             rig.engine.clips = library.clips
             rig.engine.clipHosts = library.clipHosts
+            rig.engine.walkReferenceSpeed = library.walkReferenceSpeed
         }
     }
 }

@@ -1,0 +1,183 @@
+{
+  "fps": 24,
+  "periodFrames": 16,
+  "periodSeconds": 0.6666666666666666,
+  "scale": 1.0733055343087665,
+  "fits": [
+    {
+      "foot": "RF",
+      "frames": [
+        8,
+        11
+      ],
+      "n": 4,
+      "sourceVelocity": 1.8369142413139328,
+      "scaledVelocity": 1.971570221252833,
+      "rmsError": 0.009914652625734165,
+      "maxError": 0.014352403581142426,
+      "footVerticalRange": [
+        -0.0038215001113712788,
+        0.014319606125354767
+      ]
+    },
+    {
+      "foot": "RF",
+      "frames": [
+        24,
+        27
+      ],
+      "n": 4,
+      "sourceVelocity": 1.8369037985801706,
+      "scaledVelocity": 1.971559013008893,
+      "rmsError": 0.009915009096476234,
+      "maxError": 0.014352658390998974,
+      "footVerticalRange": [
+        -0.003821559716016054,
+        0.0143195241689682
+      ]
+    },
+    {
+      "foot": "RH",
+      "frames": [
+        13,
+        17
+      ],
+      "n": 5,
+      "sourceVelocity": 1.5446162536740322,
+      "scaledVelocity": 1.6578451734516124,
+      "rmsError": 0.029256282723860376,
+      "maxError": 0.04052972029894597,
+      "footVerticalRange": [
+        0.001823902828618884,
+        0.006374599412083626
+      ]
+    },
+    {
+      "foot": "LF",
+      "frames": [
+        6,
+        10
+      ],
+      "n": 5,
+      "sourceVelocity": 1.7572837762534619,
+      "scaledVelocity": 1.8861024024038489,
+      "rmsError": 0.010971222927541716,
+      "maxError": 0.020371288061142356,
+      "footVerticalRange": [
+        -0.007644404657185078,
+        0.010318422690033913
+      ]
+    },
+    {
+      "foot": "LF",
+      "frames": [
+        22,
+        26
+      ],
+      "n": 5,
+      "sourceVelocity": 1.7572912596166106,
+      "scaledVelocity": 1.8861104343389317,
+      "rmsError": 0.010971318423806262,
+      "maxError": 0.0203715622425078,
+      "footVerticalRange": [
+        -0.007644339464604855,
+        0.010318486019968987
+      ]
+    },
+    {
+      "foot": "LH",
+      "frames": [
+        14,
+        20
+      ],
+      "n": 7,
+      "sourceVelocity": 1.0674167381200415,
+      "scaledVelocity": 1.1456642924380518,
+      "rmsError": 0.01608727102571585,
+      "maxError": 0.03148172346741995,
+      "footVerticalRange": [
+        -0.0026737090665847063,
+        0.010851128026843071
+      ]
+    }
+  ],
+  "sourceContactVelocity": 1.4536569451584538,
+  "scaledContactVelocity": 1.5602180442249436,
+  "sourceStride": 0.9691046301056359,
+  "scaledStride": 1.040145362816629,
+  "pooledRMS": 0.02660076422391216,
+  "balancedOneStancePerFoot": {
+    "sourceVelocity": 1.36021250553148,
+    "scaledVelocity": 1.4599236100229311,
+    "sourceStride": 0.9068083370209866,
+    "scaledStride": 0.9732824066819541,
+    "rmsResidual": 0.028076397307409438,
+    "speedAt0_18": 0.12329412221586904,
+    "fits": [
+      {
+        "foot": "RF",
+        "frames": [
+          24,
+          27
+        ],
+        "n": 4,
+        "sourceVelocity": 1.8369037985801706,
+        "scaledVelocity": 1.971559013008893,
+        "rmsError": 0.009915009096476234,
+        "maxError": 0.014352658390998974,
+        "footVerticalRange": [
+          -0.003821559716016054,
+          0.0143195241689682
+        ]
+      },
+      {
+        "foot": "RH",
+        "frames": [
+          13,
+          17
+        ],
+        "n": 5,
+        "sourceVelocity": 1.5446162536740322,
+        "scaledVelocity": 1.6578451734516124,
+        "rmsError": 0.029256282723860376,
+        "maxError": 0.04052972029894597,
+        "footVerticalRange": [
+          0.001823902828618884,
+          0.006374599412083626
+        ]
+      },
+      {
+        "foot": "LF",
+        "frames": [
+          22,
+          26
+        ],
+        "n": 5,
+        "sourceVelocity": 1.7572912596166106,
+        "scaledVelocity": 1.8861104343389317,
+        "rmsError": 0.010971318423806262,
+        "maxError": 0.0203715622425078,
+        "footVerticalRange": [
+          -0.007644339464604855,
+          0.010318486019968987
+        ]
+      },
+      {
+        "foot": "LH",
+        "frames": [
+          14,
+          20
+        ],
+        "n": 7,
+        "sourceVelocity": 1.0674167381200415,
+        "scaledVelocity": 1.1456642924380518,
+        "rmsError": 0.01608727102571585,
+        "maxError": 0.03148172346741995,
+        "footVerticalRange": [
+          -0.0026737090665847063,
+          0.010851128026843071
+        ]
+      }
+    ]
+  }
+}
