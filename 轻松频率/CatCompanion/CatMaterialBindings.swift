@@ -26,6 +26,7 @@ enum StylizedCatMaterial {
     }
 
     private static func apply(to entity: Entity, device: MTLDevice, library: MTLLibrary) {
+        guard entity.name != "cat_contact_shadow" else { return }
         if var model = entity.components[ModelComponent.self] {
             model.materials = model.materials.map { original in
                 guard let shader = try? CustomMaterial.SurfaceShader(named: "catSurfaceShader", in: library),

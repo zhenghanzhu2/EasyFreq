@@ -4,6 +4,51 @@ import RealityKit
 // MARK: - 点击落点标记的桥接引用（RealityView make 闭包创建锚点，手势闭包往里放标记）
 final class CatStageRef {
     var markerAnchor: AnchorEntity?
+    var viewportSize: CGSize = .zero
+    let cameraPosition = SIMD3<Float>(0, 1.6, 4.2)
+    let cameraTarget = SIMD3<Float>(0, 0.85, 0)
+    let fieldOfView: Float = 55
+    var isActive = true
+
+    var cameraOrientation: simd_quatf {
+        let forward = simd_normalize(cameraTarget - cameraPosition)
+        let right = simd_normalize(simd_cross(forward, SIMD3<Float>(0, 1, 0)))
+        let up = simd_cross(right, forward)
+        return simd_quatf(float3x3(columns: (right, up, -forward)))
+    }
+
+    // 背景中的空地以屏幕坐标标定；同一相机同时用于点击、漫步和边界约束。
+    // 保留猫身/尾巴的边距，底边避开抽屉，不能把图片坐标线性当作世界坐标。
+    func floorPoint(at point: CGPoint) -> SIMD3<Float>? {
+        guard viewportSize.width > 0, viewportSize.height > 0 else { return nil }
+        let tangent = tanf(fieldOfView * .pi / 360)
+        let aspect = Float(viewportSize.width / viewportSize.height)
+        let ray = cameraOrientation.act(SIMD3<Float>(
+            (Float(point.x) * 2 - 1) * tangent * aspect,
+            (1 - Float(point.y) * 2) * tangent, -1))
+        guard ray.y < -0.001 else { return nil }
+        return cameraPosition + ray * (-cameraPosition.y / ray.y)
+    }
+
+    func screenPoint(for position: SIMD3<Float>) -> CGPoint? {
+        guard viewportSize.height > 0 else { return nil }
+        let local = cameraOrientation.inverse.act(position - cameraPosition)
+        guard local.z < -0.001 else { return nil }
+        let tangent = tanf(fieldOfView * .pi / 360)
+        let aspect = Float(viewportSize.width / viewportSize.height)
+        return CGPoint(x: CGFloat(0.5 + local.x / (-local.z * tangent * aspect) * 0.5),
+                       y: CGFloat(0.5 - local.y / (-local.z * tangent) * 0.5))
+    }
+
+    func constrained(_ position: SIMD3<Float>) -> SIMD3<Float> {
+        guard let screen = screenPoint(for: position) else { return initialPosition }
+        return floorPoint(at: CGPoint(x: min(0.76, max(0.36, screen.x)),
+                                      y: min(0.70, max(0.58, screen.y)))) ?? position
+    }
+
+    var initialPosition: SIMD3<Float> {
+        floorPoint(at: CGPoint(x: 0.56, y: 0.64)) ?? .zero
+    }
 }
 
 // MARK: - CatStageView（技术规范见 docs/资产契约.md 附录）
@@ -40,29 +85,39 @@ struct CatStageView<Overlay: View>: View {
         self.stageRef = stageRef
     }
 
-    /// 虚拟相机参数：在模拟器里微调这三项使透视与木地板重合
-    var cameraPosition: SIMD3<Float> = [0, 3.2, 2.6]   // 相机位置（米）
-    var cameraTarget: SIMD3<Float> = [0, 0, 0.3]       // 视线落点（房间中部地板）
-    var cameraFieldOfView: Float = 55                  // 垂直视场角
+    // 与导航反投影共用机位，低俯角保留猫的腿部和侧面轮廓。
+    private var calibration: CatStageRef { stageRef ?? fallbackStage }
+    @State private var fallbackStage = CatStageRef()
+    var isActive = true
+
+    func activeStage(_ active: Bool) -> Self {
+        var copy = self
+        copy.isActive = active
+        return copy
+    }
 
     /// 点击落点提示：0.7 秒双层放大涟漪，确保用户明确感知点击生效
     private func spawnTapMarker(at worldPos: SIMD3<Float>) {
         guard let anchor = stageRef?.markerAnchor else { return }
-        var mat = UnlitMaterial(color: .init(white: 1.0, alpha: 0.45))
-        mat.blending = .transparent(opacity: .init(scale: 1.0))
+        var mat = UnlitMaterial(color: .white)
+        mat.blending = .transparent(opacity: .init(scale: 0.45))
         // 外圈（压扁的环，不是球）
         let outer = ModelEntity(mesh: .generateSphere(radius: 0.09), materials: [mat])
         outer.position = [worldPos.x, 0.010, worldPos.z]
         outer.transform.scale = [0.3, 0.045, 0.3]
         anchor.addChild(outer)
-        outer.move(to: Transform(scale: [2.4, 0.08, 2.4]), relativeTo: anchor,
+        var outerEnd = outer.transform
+        outerEnd.scale = [2.4, 0.08, 2.4]
+        outer.move(to: outerEnd, relativeTo: anchor,
                    duration: 0.7, timingFunction: .easeOut)
         // 内圈（延迟一点跟上，形成双环）
         let inner = ModelEntity(mesh: .generateSphere(radius: 0.06), materials: [mat])
         inner.position = [worldPos.x, 0.012, worldPos.z]
         inner.transform.scale = [0.2, 0.035, 0.2]
         anchor.addChild(inner)
-        inner.move(to: Transform(scale: [1.6, 0.06, 1.6]), relativeTo: anchor,
+        var innerEnd = inner.transform
+        innerEnd.scale = [1.6, 0.06, 1.6]
+        inner.move(to: innerEnd, relativeTo: anchor,
                    duration: 0.55, timingFunction: .easeOut)
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.72) {
             outer.removeFromParent()
@@ -70,36 +125,24 @@ struct CatStageView<Overlay: View>: View {
         }
     }
 
-    /// 相机朝向：标准 lookAt（前向 = -Z 局部；right = fwd × worldUp 保证右手系）
-    private var cameraOrientation: simd_quatf {
-        let fwd = simd_normalize(cameraTarget - cameraPosition)
-        var right = simd_cross(fwd, SIMD3<Float>(0, 1, 0))
-        if simd_length(right) < 0.0001 { right = [1, 0, 0] }
-        right = simd_normalize(right)
-        let up = simd_cross(right, fwd)
-        let m = float4x4(columns: (
-            SIMD4<Float>(right, 0), SIMD4<Float>(up, 0), SIMD4<Float>(-fwd, 0), SIMD4<Float>(0, 0, 0, 1)
-        ))
-        return simd_quatf(m)
-    }
-
     var body: some View {
         GeometryReader { geo in
         ZStack(alignment: .top) {
-            // 底层：2.5D 房间背景
-            bundleArtwork("art-room")
-                .resizable()
-                .scaledToFill()
-                .allowsHitTesting(false)
-
             // 中层：透明 RealityView（3D 内容层）
             RealityView { content in
+                calibration.viewportSize = geo.size
+                calibration.isActive = isActive
+                behavior.stage = calibration
+                let stage = calibration
+                locomotion.constrainPosition = { [weak stage] position in
+                    stage?.constrained(position) ?? position
+                }
                 // 虚拟相机：必须显式切到 .virtual，否则 PerspectiveCamera 实体被忽略
                 content.camera = .virtual
                 let camera = PerspectiveCamera()
-                camera.camera.fieldOfViewInDegrees = cameraFieldOfView
-                camera.orientation = cameraOrientation
-                camera.position = cameraPosition
+                camera.camera.fieldOfViewInDegrees = calibration.fieldOfView
+                camera.orientation = calibration.cameraOrientation
+                camera.position = calibration.cameraPosition
                 let camAnchor = AnchorEntity(world: .zero)
                 camAnchor.addChild(camera)
                 content.add(camAnchor)
@@ -122,16 +165,13 @@ struct CatStageView<Overlay: View>: View {
 
                 // 窗边斜射光：左上方暖白 DirectionalLight + 阴影
                 let light = DirectionalLight()
-                light.light.intensity = 1.35
+                light.light.intensity = 1200
                 light.light.color = .init(red: 1.0, green: 0.957, blue: 0.878, alpha: 1.0) // #FFF4E0 暖阳光
                 light.shadow = DirectionalLightComponent.Shadow() // 实体级阴影，默认即柔和投影
-                let lightEntity = Entity()
-                lightEntity.components.set(light.light)
-                // 与房间左侧窗户入射角一致：从左上前方斜向右下后方
-                lightEntity.orientation = simd_quatf(angle: -50 * .pi / 180, axis: [1, 0, 0])
-                    * simd_quatf(angle: -35 * .pi / 180, axis: [0, 1, 0])
-                let lightAnchor = AnchorEntity(world: [-3, 4, 2])
-                lightAnchor.addChild(lightEntity)
+                // 添加 DirectionalLight 本身，保留 Shadow 组件；不要只复制 light 组件丢掉阴影。
+                light.look(at: [0, 0, 0], from: [-3, 4, 2], relativeTo: nil)
+                let lightAnchor = AnchorEntity(world: .zero)
+                lightAnchor.addChild(light)
                 content.add(lightAnchor)
 
                 // 点击落点标记锚点（手势闭包经 stageRef 访问）
@@ -148,8 +188,9 @@ struct CatStageView<Overlay: View>: View {
                 }
 
                 // 订阅每帧更新：动画求值后写骨骼，实现 Post-Animation Override
-                _ = content.subscribe(to: SceneEvents.Update.self) { [locomotion, behavior] event in
-                    behavior.update(Float(event.deltaTime))
+                _ = content.subscribe(to: SceneEvents.Update.self) { [locomotion, behavior, weak stage] event in
+                    guard stage?.isActive == true else { return }
+                    behavior.update(Float(min(event.deltaTime, 1.0 / 15)))
                     locomotion.update(event)
                 }
 
@@ -158,17 +199,22 @@ struct CatStageView<Overlay: View>: View {
                     catEntity.name = "cat_rt"
                     let catAnchor = AnchorEntity(world: [0, 0, 0])
                     catAnchor.name = "cat_rt_anchor"
+                    catEntity.position = calibration.initialPosition
                     catAnchor.addChild(catEntity)
                     content.add(catAnchor)
                     locomotion.attach(to: catEntity)
                     StylizedCatMaterial.apply(to: catEntity)
                 }
             } update: { content in
+                calibration.viewportSize = geo.size
+                calibration.isActive = isActive
+                locomotion.setActive(isActive)
                 // 实时 3D：实体异步加载完成后补挂（make 闭包早于加载执行）
                 if let catEntity, !content.entities.contains(where: { $0.name == "cat_rt_anchor" }) {
                     catEntity.name = "cat_rt"
                     let catAnchor = AnchorEntity(world: [0, 0, 0])
                     catAnchor.name = "cat_rt_anchor"
+                    catEntity.position = calibration.initialPosition
                     catAnchor.addChild(catEntity)
                     content.add(catAnchor)
                     locomotion.attach(to: catEntity)
@@ -185,29 +231,23 @@ struct CatStageView<Overlay: View>: View {
                         CatDebugLog.tap.log("gesture fired entity=\(value.entity.name)")
                         #endif
                         guard value.entity.name == "cat_floor" else { return }
-                        let size = geo.size
-                        let loc = value.location          // RealityView 本地坐标
-                        let ndcX = Float(loc.x / size.width) * 2 - 1
-                        let ndcY = 1 - Float(loc.y / size.height) * 2
-                        let tanV = tanf(cameraFieldOfView * .pi / 360)
-                        let aspect = Float(size.width / size.height)
-                        let dirCam = SIMD3<Float>(ndcX * tanV * aspect, ndcY * tanV, -1)
-                        // 相机世界变换：与 make 闭包同一组常量（局部 -Z 前向）
-                        let dirWorld = simd_normalize(cameraOrientation.act(dirCam))
-                        let camPos = cameraPosition
-                        guard abs(dirWorld.y) > 0.001 else { return }
-                        let t = -camPos.y / dirWorld.y
-                        guard t > 0, t < 50 else { return }
-                        let hit = camPos + dirWorld * t
+                        guard calibration.isActive else { return }
+                        let loc = value.location
+                        guard let rawHit = calibration.floorPoint(at: CGPoint(
+                            x: loc.x / geo.size.width, y: loc.y / geo.size.height)) else { return }
+                        let hit = calibration.constrained(rawHit)
                         spawnTapMarker(at: hit)
                         behavior.respondToTap(worldPos: hit)
                     }
             )
+            .frame(width: geo.size.width, height: geo.size.height)
             .background(Color.clear)
 
             // 上层：悬浮 UI
             overlay()
         }
+        .frame(width: geo.size.width, height: geo.size.height)
+        .clipped()
         }
     }
 }

@@ -3,7 +3,7 @@ import RealityKit
 import simd
 
 // MARK: - 实时 3D 猫房间（替代离线渲染视频路线）
-// 猫 = Blender 逐动作导出的 usdz 片段库（真实 PBR 贴图 + 骨骼 + 眨眼 blendshape），
+// 猫 = 逐动作导出的 USDZ 片段库（PBR 贴图 + morph 动画），
 // RealityKit 实时渲染：可换视角机位、实时光照阴影、点击地板召唤。
 // 结构复用 CatStageView：art-room 背景 → 透明 RealityView → 上层 UI 由 HomeView 叠加。
 
@@ -22,17 +22,18 @@ enum Cat3DClip: String, CaseIterable {
     }
 }
 
-/// 片段库：加载全部动作 usdz，主实体取 idle_stand 那份，其余只取动画资源
+/// 片段库：每段 morph 动作保留自己的网格宿主，共用站姿校准和运动容器。
 @MainActor
 final class Cat3DClipLibrary: ObservableObject {
     @Published private(set) var status: String = "loading"
     private(set) var master: Entity?
+    private(set) var clipHosts: [String: Entity] = [:]
     /// 每个动作对应一组动画轨道（骨骼/形态键/对象分开导出，必须整组播放）
     private(set) var clips: [String: [AnimationResource]] = [:]
 
     var isReady: Bool { master != nil && !clips.isEmpty }
 
-    /// 目标肩高（米）：房间地板坐标系约 4m×3m，奶猫站高 0.435m（0.30 基准 × 1.45）比例合适
+    /// 目标可见网格高度（场景单位），以顶点计算，不使用膨胀的动画 bounds。
     static let targetHeight: Float = 0.30 * 1.45
     /// 模型烘焙朝向与引擎 +Z 前向相差 180° 时设为 .pi（munchkin 模型出厂前向即 +Z，故为 0；
     /// 换新模型如果倒着走就调这个）
@@ -53,7 +54,7 @@ final class Cat3DClipLibrary: ObservableObject {
     private func loadSingleFile(_ url: URL) async {
         let entity: Entity
         do {
-            entity = try await Entity.load(contentsOf: url)
+            entity = try await Entity(contentsOf: url)
         } catch {
             status = "LOAD_ERROR: \(error.localizedDescription)"
             return
@@ -105,7 +106,7 @@ final class Cat3DClipLibrary: ObservableObject {
         // 伴生 _Idle 文件：其绑定动画覆盖 Idle 语义（骨骼模型单文件只能绑一个动画源）
         if let idleURL = Bundle.main.url(forResource: "Cat_Low_Poly_Idle",
                                          withExtension: "usdz", subdirectory: "Cat3D"),
-           let idleEntity = try? await Entity.load(contentsOf: idleURL) {
+           let idleEntity = try? await Entity(contentsOf: idleURL) {
             var idleTracks: [AnimationResource] = []
             func collectReal(_ e: Entity) {
                 for a in e.availableAnimations {
@@ -133,6 +134,7 @@ final class Cat3DClipLibrary: ObservableObject {
     private func loadMunchkinClips() async {
         var loaded: [String: [AnimationResource]] = [:]
         var masterEntity: Entity?
+        var entities: [String: Entity] = [:]
         for clip in Cat3DClip.allCases {
             guard let url = Bundle.main.url(forResource: "cat_\(clip.rawValue)",
                                             withExtension: "usdz", subdirectory: "Cat3D") else {
@@ -140,7 +142,7 @@ final class Cat3DClipLibrary: ObservableObject {
                 return
             }
             do {
-                let entity = try await Entity.load(contentsOf: url)
+                let entity = try await Entity(contentsOf: url)
                 // 选中真实动画轨道：USD 导出忽略动作名，真实轨道名以 "/Anim[" 结尾，
                 // 其余 "default subtree/global scene animation" 是空壳噪声必须排除
                 var matched: [AnimationResource] = []
@@ -159,6 +161,7 @@ final class Cat3DClipLibrary: ObservableObject {
                     return
                 }
                 loaded[clip.rawValue] = matched
+                entities[clip.rawValue] = entity
                 if clip == .idle { masterEntity = entity }
                 #if DEBUG
                 let names = matched.map { "\($0.name)" }.joined(separator: " | ")
@@ -172,6 +175,15 @@ final class Cat3DClipLibrary: ObservableObject {
         }
         guard let masterEntity else { status = "NO_MASTER"; return }
         finishSetup(entity: masterEntity, clips: loaded, statusNote: "munchkin clips=\(loaded.count)")
+        // 每个 USDZ 的 morph target 集合不同，动画只能播放在自己的网格上。
+        // 共用站姿校准，避免切换动作时比例/原点跳动；外层容器的位移和朝向保持不变。
+        guard let container = master else { return }
+        for (name, entity) in entities where name != Cat3DClip.idle.rawValue {
+            entity.transform = masterEntity.transform
+            entity.isEnabled = false
+            container.addChild(entity)
+        }
+        clipHosts = entities
     }
 
     /// 单文件低模骨骼猫：visualBounds 会把骨架节点 spread 算进去（量出 2.26m 谎报），
@@ -211,22 +223,28 @@ final class Cat3DClipLibrary: ObservableObject {
 
     /// 接触阴影：128px 径向渐变（中心 #3A2618 30% → 边缘全透），贴地平面薄片跟随猫
     private static func makeContactShadow() async throws -> ModelEntity {
-        let img = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128)).image { ctx in
-            let center = CGPoint(x: 64, y: 64)
-            let colors = [UIColor(red: 0x3A / 255, green: 0x26 / 255, blue: 0x18 / 255, alpha: 0.30).cgColor,
-                          UIColor(red: 0x3A / 255, green: 0x26 / 255, blue: 0x18 / 255, alpha: 0).cgColor] as CFArray
-            if let grad = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
-                                     colors: colors, locations: [0, 1]) {
-                ctx.cgContext.drawRadialGradient(grad, startCenter: center, startRadius: 6,
-                                                 endCenter: center, endRadius: 60, options: [])
+        // 显式灰度 opacity 贴图：不能把颜色贴图的 alpha 当作不透明度纹理。
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        format.opaque = true
+        let img = UIGraphicsImageRenderer(size: CGSize(width: 128, height: 128), format: format).image { ctx in
+            UIColor.black.setFill()
+            ctx.fill(CGRect(x: 0, y: 0, width: 128, height: 128))
+            let colors = [UIColor.white.cgColor, UIColor.black.cgColor] as CFArray
+            if let gradient = CGGradient(colorsSpace: CGColorSpaceCreateDeviceRGB(),
+                                         colors: colors, locations: [0, 1]) {
+                ctx.cgContext.drawRadialGradient(gradient,
+                    startCenter: CGPoint(x: 64, y: 64), startRadius: 0,
+                    endCenter: CGPoint(x: 64, y: 64), endRadius: 62, options: [])
             }
         }
         guard let cg = img.cgImage else { throw NSError(domain: "cat3d", code: 1) }
-        let tex = try await TextureResource(image: cg, options: .init(semantic: .color))
-        var mat = UnlitMaterial(texture: tex)
-        // 真·透明混合（opacityThreshold 是剪裁测试，会出抖动网点）
-        mat.blending = .transparent(opacity: .init(scale: 1.0))
-        return ModelEntity(mesh: .generatePlane(width: 0.62, depth: 0.44), materials: [mat])
+        let tex = try await TextureResource(image: cg, options: .init(semantic: .raw))
+        var mat = UnlitMaterial(color: .init(red: 0.08, green: 0.05, blue: 0.03, alpha: 1))
+        mat.blending = .transparent(opacity: .init(scale: 0.32, texture: .init(tex)))
+        let shadow = ModelEntity(mesh: .generatePlane(width: 0.44, depth: 0.82), materials: [mat])
+        shadow.name = "cat_contact_shadow"
+        return shadow
     }
 
     /// 递归打印整个层级的动画轨道（Xcode 控制台 + 统一日志），排查"雕像"（没绑定/没循环）
@@ -245,7 +263,35 @@ final class Cat3DClipLibrary: ObservableObject {
 
     /// 归一化到目标站高，脚底落在 y=0、水平中心对齐实体原点（包围盒推算，动画位移不受影响）
     private func normalizeScale(of entity: Entity) {
-        let bounds = entity.visualBounds(relativeTo: nil)
+        // visualBounds(recursive:) 包含 USD 骨架的占位 extent，导致猫缩小、脚被抬高。
+        // 只累计真正可绘制的顶点；mesh.bounds 本身也可能是膨胀的动画包围盒。
+        var minimum = SIMD3<Float>(repeating: .greatestFiniteMagnitude)
+        var maximum = SIMD3<Float>(repeating: -.greatestFiniteMagnitude)
+        var meshCount = 0
+        func collect(_ node: Entity) {
+            if let model = node.components[ModelComponent.self] {
+                let contents = model.mesh.contents
+                for meshModel in contents.models {
+                    let instances = contents.instances.filter { $0.model == meshModel.id }
+                    let transforms = instances.isEmpty ? [matrix_identity_float4x4] : instances.map(\.transform)
+                    for part in meshModel.parts {
+                        for point in part.positions {
+                            for transform in transforms {
+                                let local = transform * SIMD4<Float>(point, 1)
+                                let world = node.convert(position: SIMD3(local.x, local.y, local.z), to: nil)
+                                minimum = simd_min(minimum, world)
+                                maximum = simd_max(maximum, world)
+                            }
+                        }
+                    }
+                }
+                meshCount += 1
+            }
+            for child in node.children { collect(child) }
+        }
+        collect(entity)
+        guard meshCount > 0 else { return }
+        let bounds = BoundingBox(min: minimum, max: maximum)
         let h = bounds.extents.y
         guard h > 0.0001 else { return }
         let s = Self.targetHeight / h
@@ -273,7 +319,7 @@ final class CatRig: ObservableObject {
         let e = CatLocomotionEngine()
         e.idleClipName = Cat3DClip.idle.rawValue
         // 移动速度：munchkin 的走路是原地烘焙（脚在任何速度下都会相对地面滑），
-        // 取接近自然步幅的 0.18 m/s 让滑动感最小；要更快会明显滑冰
+        // 维持现有慢步速度；动作切换绑定各自网格，精确步幅仍需资产侧标定。
         e.baseWalkSpeed = 0.18
         self.engine = e
         self.behavior = CatBehaviorManager3D(engine: e)
@@ -284,6 +330,7 @@ final class CatRig: ObservableObject {
 // MARK: - 实时 3D 房间视图（只负责 3D 层；上层 UI 由调用方叠加）
 
 struct RealtimeCatRoomView: View {
+    var isActive = true
     @StateObject private var library = Cat3DClipLibrary()
     @StateObject private var rig = CatRig()
 
@@ -293,6 +340,7 @@ struct RealtimeCatRoomView: View {
                 CatStageView(overlay: { EmptyView() }, catEntity: cat,
                              locomotion: rig.engine, behavior: rig.behavior,
                              stageRef: rig.stageRef)
+                    .activeStage(isActive)
             } else {
                 // 加载中：只铺背景，不挡上层 UI
                 Color.clear
@@ -301,6 +349,7 @@ struct RealtimeCatRoomView: View {
         .task {
             if !library.isReady { await library.load() }
             rig.engine.clips = library.clips
+            rig.engine.clipHosts = library.clipHosts
         }
     }
 }

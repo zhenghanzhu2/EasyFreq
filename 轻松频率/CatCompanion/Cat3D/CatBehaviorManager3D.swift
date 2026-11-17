@@ -11,13 +11,13 @@ final class CatBehaviorManager3D {
     }
 
     private let engine: CatLocomotionEngine
+    /// 当前视口/相机的地板投影，避免把屏幕比例直接当作世界米数。
+    var stage: CatStageRef?
     private var state: State = .idle
     private var nextDecision: Float = 0
 
     /// 陪伴听音模式
     private var companion = false
-    /// 阳光区中心（世界坐标；单位(0.48,0.68) → 世界，与 StylizedCatMaterial.sunbeamPolygon 一致）
-    private let sunspot = SIMD3<Float>(-0.08, 0, 0.84)
 
     init(engine: CatLocomotionEngine) { self.engine = engine }
 
@@ -48,20 +48,25 @@ final class CatBehaviorManager3D {
             // 停留 5~12s 后重新决策
             nextDecision = nowTick + Float.random(in: 5...12)
         case .wander:
-            // 多边形内随机目标，距当前 >0.4m
+            // 在可见空地上采样，再通过当前相机反投影到同一 y=0 平面。
+            guard let stage else { enter(.idle); return }
             for _ in 0..<24 {
-                let u = CGFloat.random(in: 0.2...0.8), w = CGFloat.random(in: 0.5...0.82)
-                let world = SIMD3<Float>(RoomNavigation.worldX(u), 0, RoomNavigation.worldZ(w))
-                if simd_distance(world, engine.catPosition) > 0.4 {
+                let point = CGPoint(x: CGFloat.random(in: 0.40...0.72),
+                                    y: CGFloat.random(in: 0.60...0.68))
+                guard let floor = stage.floorPoint(at: point) else { continue }
+                let world = stage.constrained(floor)
+                if simd_distance(world, engine.catPosition) > 0.25 {
                     engine.setTarget(world)
                     return
                 }
             }
-            engine.setTarget(SIMD3<Float>(0, 0, 0.3))
+            enter(.idle)
         case .respondToTap:
             break // 目标已由 respondToTap 设置
         case .companion:
-            engine.setTarget(sunspot)
+            if let stage, let floor = stage.floorPoint(at: CGPoint(x: 0.56, y: 0.67)) {
+                engine.setTarget(stage.constrained(floor))
+            }
         }
     }
 
@@ -78,12 +83,8 @@ final class CatBehaviorManager3D {
     /// 落点先约束回可行走多边形（点在墙上/房间外时收向区域内，不会指令猫撞墙）
     func respondToTap(worldPos: SIMD3<Float>) {
         let cur = engine.catPosition
-        var u = CGFloat((worldPos.x + 2) / 4), v = CGFloat((worldPos.z + 1.2) / 3)
-        u = min(1, max(0, u)); v = min(1, max(0, v))
-        let p = RoomNavigation.clamp(CGPoint(x: u, y: v),
-                                      from: CGPoint(x: CGFloat((cur.x + 2) / 4),
-                                                    y: CGFloat((cur.z + 1.2) / 3)))
-        let target = SIMD3<Float>(RoomNavigation.worldX(p.x), 0, RoomNavigation.worldZ(p.y))
+        guard let stage else { return }
+        let target = stage.constrained(worldPos)
         let dist = simd_distance(target, cur)
         guard dist > 0.12 else { return }   // 点在自己脚下=摸摸，不挪窝
         // 先朝向（faceTowards 会清空 target），再下发走路目标；状态锁为 respondToTap，

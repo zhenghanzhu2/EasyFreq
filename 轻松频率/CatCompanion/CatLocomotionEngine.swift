@@ -25,11 +25,15 @@ final class CatLocomotionEngine {
     var baseWalkSpeed: Float = 0.25
     var turnSpring: Float = 14              // 转弯弹簧刚度（0.1s 级快速转向）
     var turnDamping: Float = 8              // 转弯阻尼
+    /// 由当前机位提供地板边界；目标与每帧实际位置使用同一约束。
+    var constrainPosition: ((SIMD3<Float>) -> SIMD3<Float>)?
     /// 锁死俯仰/侧翻：每帧把模型节点旋转中动画引入的 Pitch/Roll 增量剥离（只允许绕 Y 偏航）
     var lockPitchRoll = true
 
     /// 动画片段库（Blender 从 munchkin_cat.glb 分割导出；每个动作一组轨道，键为动作名）
     var clips: [String: [AnimationResource]] = [:]
+    /// Morph 片段保留各自网格和 target 名称；不得把 Walk 权重绑定到 Idle 网格。
+    var clipHosts: [String: Entity] = [:]
     /// 闲置时播放的片段名
     var idleClipName = "Idle"
 
@@ -39,6 +43,16 @@ final class CatLocomotionEngine {
     private var animationHost: Entity?
     private var walkControllers: [AnimationPlaybackController] = []
     private var idleControllers: [AnimationPlaybackController] = []
+    private var isActive = true
+
+    /// 遮挡/后台时同时冻结轨道和位移，恢复后延续当前动作进度。
+    func setActive(_ active: Bool) {
+        guard active != isActive else { return }
+        isActive = active
+        for controller in walkControllers + idleControllers {
+            if active { controller.resume() } else { controller.pause() }
+        }
+    }
 
     // MARK: 运动状态
     private var target: SIMD3<Float>?
@@ -69,7 +83,7 @@ final class CatLocomotionEngine {
     }
 
     func setTarget(_ p: SIMD3<Float>?) {
-        target = p
+        target = p.map { constrainPosition?($0) ?? $0 }
         #if DEBUG
         if let p { CatDebugLog.walk.log("setTarget \(p) rootNil=\(self.root == nil)") }
         #endif
@@ -81,7 +95,7 @@ final class CatLocomotionEngine {
     /// 模型是否有指定动作（行为状态机决定能不能安排对应表演）
     func hasClip(_ name: String) -> Bool {
         if let set = clips[name], !set.isEmpty { return true }
-        guard let host = animationHost else { return false }
+        guard let host = clipHosts[name] ?? animationHost else { return false }
         return host.availableAnimations.contains { "\($0.name)".contains(name) }
     }
     /// 原地转向看向某点
@@ -100,14 +114,33 @@ final class CatLocomotionEngine {
     /// 取动作名对应的整组轨道（无匹配时回退宿主实体上的真实轨道，排除空壳默认值）
     private func trackSet(_ name: String) -> [AnimationResource] {
         if let set = clips[name], !set.isEmpty { return set }
-        guard let host = animationHost else { return [] }
+        guard let host = clipHosts[name] ?? animationHost else { return [] }
         var out: [AnimationResource] = []
+        var seen = Set<ObjectIdentifier>()
         func collect(_ e: Entity) {
-            out.append(contentsOf: e.availableAnimations.filter { "\($0.name)".contains("/Anim[") })
+            for animation in e.availableAnimations where "\(animation.name)".contains("/Anim[") {
+                if seen.insert(ObjectIdentifier(animation)).inserted { out.append(animation) }
+            }
             for c in e.children { collect(c) }
         }
         collect(host)
         return out
+    }
+
+    /// 只切换可见网格；公共容器的位置、航向、目标和暂停状态保持不变。
+    /// 调用前须停止旧控制器，避免隐藏宿主仍继续求值。
+    private func activateHost(for name: String) -> Entity? {
+        guard let host = clipHosts[name] ?? animationHost else { return nil }
+        if clipHosts[name] != nil {
+            var seen = Set<ObjectIdentifier>()
+            for candidate in clipHosts.values where seen.insert(ObjectIdentifier(candidate)).inserted {
+                candidate.isEnabled = candidate === host
+            }
+        }
+        #if DEBUG
+        CatDebugLog.walk.log("clipHost=\(name) entity=\(host.name)")
+        #endif
+        return host
     }
 
     private func stopWalk() { walkControllers.forEach { $0.stop() }; walkControllers = [] }
@@ -115,28 +148,36 @@ final class CatLocomotionEngine {
 
     /// 一次性动作：整组轨道单次播放，结束自动回 idle
     func playAction(duration: Float, onComplete: (() -> Void)? = nil, clipName: String) {
-        guard let host = animationHost else { return }
         stopWalk(); stopIdle()
+        guard let host = activateHost(for: clipName) else { return }
         for anim in trackSet(clipName) {
-            idleControllers.append(host.playAnimation(anim, transitionDuration: 0.12))
+            let controller = host.playAnimation(anim, transitionDuration: 0.12)
+            if !isActive { controller.pause() }
+            idleControllers.append(controller)
         }
         oneShot = (now + duration, onComplete)
     }
 
     private func playWalk() {
-        guard let host = animationHost, walkControllers.isEmpty else { return }
+        guard walkControllers.isEmpty else { return }
         stopIdle()
+        guard let host = activateHost(for: "Walk") else { return }
         // 显式 .repeat()：.default 模式只播一遍就定格（雕像 bug 的根源）
         for anim in trackSet("Walk") {
-            walkControllers.append(host.playAnimation(anim.repeat(), transitionDuration: 0.15))
+            let controller = host.playAnimation(anim.repeat(), transitionDuration: 0.15)
+            if !isActive { controller.pause() }
+            walkControllers.append(controller)
         }
     }
 
     private func playIdle() {
-        guard let host = animationHost, idleControllers.isEmpty else { return }
+        guard idleControllers.isEmpty else { return }
         stopWalk()
+        guard let host = activateHost(for: idleClipName) else { return }
         for anim in trackSet(idleClipName) {
-            idleControllers.append(host.playAnimation(anim.repeat(), transitionDuration: 0.25))
+            let controller = host.playAnimation(anim.repeat(), transitionDuration: 0.25)
+            if !isActive { controller.pause() }
+            idleControllers.append(controller)
         }
     }
 
@@ -149,8 +190,9 @@ final class CatLocomotionEngine {
     // MARK: 每帧回调（RealityView content.subscribe(to: SceneEvents.Update) 注入）
 
     func update(_ event: SceneEvents.Update) {
-        guard let root else { return }
-        let dt = Float(event.deltaTime)
+        guard isActive, let root else { return }
+        // 恢复前台时不能把停顿的整段时间一次性积分成位移。
+        let dt = min(Float(event.deltaTime), 0.1)
         now += dt
         #if DEBUG
         debugTick += dt
@@ -160,42 +202,44 @@ final class CatLocomotionEngine {
         }
         #endif
 
-        // 速度曲线：SmoothDamp 起步/到达减速
-        let moving = target != nil
-        var targetSpeed: Float = 0
-        if moving, let t = target {
-            let dist = simd_distance(t, root.position)
-            targetSpeed = dist > 0.35 ? baseWalkSpeed : baseWalkSpeed * max(dist / 0.35, 0.12) // 到达减速
-            if dist < 0.04 { target = nil }
-        }
-        let accel = (targetSpeed - speed) * min(1, dt * 5)
-        speed += accel
-        let v = speed
-
-        // 位移 + 平滑转弯（绕 Y 是唯一被允许的旋转轴）
-        if moving, let t = target {
+        // 朝向独立于位移更新，faceTowards 在静止状态也能生效。
+        if let t = target {
             let dir = t - root.position
-            desiredHeading = atan2(dir.x, dir.z)
-            var delta = desiredHeading - heading
-            while delta > .pi { delta -= 2 * Float.pi }
-            while delta < -.pi { delta += 2 * Float.pi }
-            let angularAccel = delta * turnSpring - turnVelocity * turnDamping
-            turnVelocity += angularAccel * dt
-            heading += turnVelocity * dt
-            root.orientation = simd_quatf(angle: heading, axis: SIMD3<Float>(0, 1, 0))
-            let sh: Float = fsin(heading)
-            let ch: Float = fcos(heading)
-            let step = SIMD3<Float>(sh, 0, ch) * SIMD3<Float>(v * dt, v * dt, v * dt)
-            root.position = root.position + step
-        } else if speed > 0.01 {
-            speed = max(0, speed - dt * 1.5)
-            let sh2: Float = fsin(heading); let ch2: Float = fcos(heading); let sv: Float = speed * dt
-            root.position = root.position + SIMD3<Float>(sh2 * sv, 0, ch2 * sv)
-        } else if idleControllers.isEmpty {
+            if simd_length(dir) < 0.04 {
+                target = nil
+            } else {
+                desiredHeading = atan2(dir.x, dir.z)
+            }
+        }
+        var delta = desiredHeading - heading
+        while delta > .pi { delta -= 2 * Float.pi }
+        while delta < -.pi { delta += 2 * Float.pi }
+        let angularAccel = delta * turnSpring - turnVelocity * turnDamping
+        turnVelocity += angularAccel * dt
+        heading += turnVelocity * dt
+        root.orientation = simd_quatf(angle: heading, axis: SIMD3<Float>(0, 1, 0))
+
+        // 转身时先减速，避免朝着旧方向继续跑出地板；接近目标平滑停下。
+        var targetSpeed: Float = 0
+        if let t = target {
+            let distance = simd_distance(t, root.position)
+            let alignment = max(0, fcos(desiredHeading - heading))
+            targetSpeed = baseWalkSpeed * min(1, max(distance / 0.35, 0.12)) * alignment
+        }
+        speed += (targetSpeed - speed) * min(1, dt * 5)
+        if target == nil { speed = max(0, speed - dt * 1.5) }
+        if speed > 0.001 {
+            var stepLength = speed * dt
+            if let t = target { stepLength = min(stepLength, simd_distance(t, root.position)) }
+            let proposed = root.position + SIMD3<Float>(fsin(heading), 0, fcos(heading)) * stepLength
+            root.position = constrainPosition?(proposed) ?? proposed
+        }
+        let isWalking = target != nil || speed > 0.02
+        if isWalking {
+            if walkControllers.isEmpty { playWalk() }
+        } else if oneShot == nil && idleControllers.isEmpty {
             playIdle()
         }
-        let isWalking = moving || speed > 0.02
-        if isWalking && walkControllers.isEmpty { playWalk() }
 
         // 一次性动作：结束自动回 idle
         if let shot = oneShot, now >= shot.stopAt {
