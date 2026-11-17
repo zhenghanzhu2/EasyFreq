@@ -1,0 +1,255 @@
+"""Blender 5: preserve source meshes/materials; correct Sneak morphs into planted walking.
+Run: blender --background --python build_grounded_cat.py -- --output-dir /path/to/staging
+Optional --source-dir overrides the repository's Cat3D source directory.
+Originals stay read only; generated assets and audit arrays go only to the staging directory.
+"""
+import bpy, numpy as np, json, math, hashlib, shutil, heapq, argparse, sys
+from pathlib import Path
+from mathutils import Matrix
+parser=argparse.ArgumentParser()
+parser.add_argument('--source-dir', type=Path,
+                    default=Path(__file__).resolve().parents[2] / '轻松频率/CatCompanion/Assets/Cat3D',
+                    help='Original cat_Idle.usdz and cat_Sneak.usdz directory (read only).')
+parser.add_argument('--output-dir', type=Path, required=True,
+                    help='Separate staging directory; generated candidates may be replaced on a rerun.')
+args=parser.parse_args(sys.argv[sys.argv.index('--')+1:] if '--' in sys.argv else [])
+W=args.output_dir.resolve();SRC=args.source_dir.resolve()
+if W == SRC:
+ parser.error('--output-dir must differ from the read-only source directory')
+for name in ['cat_Idle.usdz', 'cat_Sneak.usdz']:
+ if not (SRC/name).is_file():parser.error('Missing source asset: '+str(SRC/name))
+W.mkdir(parents=True,exist_ok=True)
+FPS=24;N=28;STRIDE=.32
+# Muchkin1_001 is the rear/tail auxiliary mesh, not a separate eyeball mesh.
+BODY='Muchkin1';DETAILS='Muchkin1_001'
+TOPOLOGY={}
+def capture(path,frames):
+ bpy.ops.wm.read_factory_settings(use_empty=True);bpy.ops.wm.usd_import(filepath=str(path));s=bpy.context.scene
+ out={n:[] for n in [BODY,DETAILS]}
+ for n in out:
+  mesh=bpy.data.objects[n].data
+  signatures=(len(mesh.vertices),tuple(tuple(poly.vertices) for poly in mesh.polygons),tuple(tuple(uv.uv) for uv in mesh.uv_layers.active.data))
+  if n in TOPOLOGY and signatures!=TOPOLOGY[n]:raise RuntimeError('Idle/Sneak topology or UV/index order mismatch: '+n)
+  TOPOLOGY[n]=signatures
+ for f in frames:
+  s.frame_set(f);dg=bpy.context.evaluated_depsgraph_get()
+  for n in out:
+   e=bpy.data.objects[n].evaluated_get(dg);m=e.to_mesh();out[n].append(np.array([e.matrix_world@v.co for v in m.vertices],dtype=np.float64));e.to_mesh_clear()
+ return {n:np.array(a) for n,a in out.items()}
+idle=capture(SRC/'cat_Idle.usdz',[1,24])
+source=capture(SRC/'cat_Sneak.usdz',range(1,N+1));p=source[BODY];avg=p.mean(0)
+edges=np.array([e.vertices[:] for e in bpy.data.objects[BODY].data.edges],dtype=np.int32)
+# Contact starts and durations, zero-based source frames. RH extends to phase 0
+# so cycle phase 0 is a stable four-paw start/stop pose.
+CONFIG={'RF':(-1,-1,12,19),'LF':(1,-1,26,19),'RH':(-1,1,8,20),'LH':(1,1,21,19)}
+def smooth(t):
+ t=np.clip(t,0,1);return t*t*(3-2*t)
+feet={};weights={};soles={};patches={};canonical={};centers={};meta=[]
+for name,(sx,sy,a,S) in CONFIG.items():
+ ids=np.where((sx*avg[:,0]>.015)&(sy*avg[:,1]>.03))[0];low=ids[np.argsort(avg[ids,2])[:30]]
+ q=np.median(p[:,low,:],axis=1);anchor=q.mean(0)
+ radial=np.linalg.norm(avg[:,:2]-anchor[:2],axis=1)
+ w=smooth((.205-avg[:,2])/(.205-.065)) * smooth((.125-radial)/(.125-.080))
+ # Prevent the opposite leg from sharing a correction while keeping derivatives smooth.
+ w*=smooth((sx*avg[:,0]-.002)/.013)
+ w*=smooth((sy*avg[:,1]-.005)/.035)
+ patch=np.where(w>1-1e-10)[0];ref=(a+S//2)%N;tpl=p[ref].copy()
+ bottom=patch[np.argsort(tpl[patch,2])[:24]]
+ z0=float(tpl[bottom,2].min());c=np.median(tpl[bottom,:2],axis=0)
+ local=tpl.copy();local[:,0]-=c[0];local[:,1]-=c[1];local[:,2]-=z0
+ # A small sole patch is a genuinely planar footprint; toe/fur above it stay intact.
+ sole=patch[local[patch,2]<.004]
+ if len(sole)<8:sole=bottom[:8]
+ local[sole,2]=0
+ # Set target stance center by least-squares agreement with the original planted path.
+ phases=np.array([(f-a)%N for f in range(N)])
+ mask=phases<=S
+ slope=STRIDE/N
+ startY=float(np.mean(q[mask,1]-slope*phases[mask]));centerX=float(np.mean(q[mask,0]))
+ centers[name]=(centerX,startY)
+ feet[name]={'start':a,'duration':S,'phase':phases,'q':q,'template':local,'reference':ref,'low':low}
+ weights[name]=w;soles[name]=sole;patches[name]=patch;canonical[name]=local
+ print('FOOT',name,'fullPatch',len(patch),'sole',len(sole),'start',a,'stance',S,'origin',centerX,startY)
+# Topology-based continuous weights: no coordinate-sign cut across an inner shin.
+vCount=len(avg);lengths=np.linalg.norm(avg[edges[:,0]]-avg[edges[:,1]],axis=1)
+adj=[[] for _ in range(vCount)]
+for (a,b),length in zip(edges,lengths):
+ adj[a].append((b,float(length)));adj[b].append((a,float(length)))
+def geodesic(seeds):
+ d=np.full(vCount,np.inf);heap=[]
+ for i in seeds:d[i]=0.;heapq.heappush(heap,(0.,int(i)))
+ while heap:
+  dist,i=heapq.heappop(heap)
+  if dist>d[i]:continue
+  for j,ln in adj[i]:
+   nd=dist+ln
+   if nd<d[j]:d[j]=nd;heapq.heappush(heap,(nd,j))
+ return d
+D={name:geodesic(soles[name]) for name in feet}
+cores={name:np.where(d<=.045)[0] for name,d in D.items()}
+ea,eb=edges[:,0],edges[:,1];conductance=1/np.maximum(lengths,.002)
+degree=np.bincount(ea,conductance,minlength=vCount)+np.bincount(eb,conductance,minlength=vCount)
+def neighbor_sum(v):
+ return np.bincount(ea,conductance*v[eb],minlength=vCount)+np.bincount(eb,conductance*v[ea],minlength=vCount)
+for name in feet:
+ fixed=(avg[:,2]>=.235)|(D[name]>=.29)|(degree==0)
+ for other in feet:
+  if other!=name:fixed[cores[other]]=True
+ fixed[cores[name]]=True
+ boundary=np.zeros(vCount);boundary[cores[name]]=1.
+ free=np.where(~fixed)[0];diag=degree[free];rhs=neighbor_sum(boundary)[free]
+ def A(x):
+  allx=np.zeros(vCount);allx[free]=x
+  return diag*x-neighbor_sum(allx)[free]
+ x=np.zeros(len(free));r=rhs.copy();z=r/diag;direction=z.copy();rz=float(r@z)
+ for iteration in range(1200):
+  ad=A(direction);den=float(direction@ad)
+  if den<1e-30:break
+  alpha=rz/den;x+=alpha*direction;r-=alpha*ad
+  if np.linalg.norm(r)<1e-9:break
+  z=r/diag;nextRz=float(r@z);direction=z+(nextRz/rz)*direction;rz=nextRz
+ w=boundary;w[free]=np.clip(x,0,1);weights[name]=w;patches[name]=cores[name]
+ # Rebuild canonical sole from the now-complete paw, not an arbitrary X half-space.
+ ref=feet[name]['reference'];tpl=p[ref].copy();patch=cores[name]
+ z0=float(tpl[patch,2].min());bottom=patch[np.argsort(tpl[patch,2])[:30]];c=np.median(tpl[bottom,:2],axis=0)
+ tpl-=np.array([c[0],c[1],z0]);sole=patch[tpl[patch,2]<.004]
+ tpl[sole,2]=0.;canonical[name]=tpl;soles[name]=sole
+ print('HARMONIC',name,'core',len(patch),'sole',len(sole),'iterations',iteration,'maxNeighborDelta',float(abs(w[ea]-w[eb]).max()))
+corrected=[]
+for f in range(N):
+ frame=p[f].copy();fm={}
+ for name,foot in feet.items():
+  S=foot['duration'];phase=float(foot['phase'][f]);cx,y0=centers[name];w=weights[name];tpl=canonical[name]
+  contact=phase<=S
+  if contact:
+   center=np.array([cx,y0+STRIDE*phase/N,0.]);desired=tpl+center
+   swing=0.
+  else:
+   swing=(phase-S)/(N-S)
+   # Match the linear stance velocity at lift/touchdown, then return the foot smoothly.
+   h=smooth(swing)
+   yy=y0+STRIDE*phase/N-STRIDE*h
+   clearance=.038*math.sin(math.pi*swing)**2
+   center=np.array([cx,yy,clearance])
+   # Original swing anatomy blended out at both endpoints; planted patch remains exact.
+   q=foot['q'][f];orig=p[f].copy()-np.array([q[0],q[1],float(p[f][soles[name],2].min())])
+   blend=math.sin(math.pi*swing)**2
+   desired=tpl*(1-blend)+orig*blend+center
+  frame += w[:,None]*(desired-p[f])
+  fm[name]={'center':center.tolist(),'contact':1 if contact else 0,'swingProgress':swing,'stancePhase':phase}
+ for name in feet:
+  fm[name]['minHeight']=float(frame[patches[name],2].min())
+  fm[name]['minHeightOffset']=fm[name]['minHeight']-fm[name]['center'][2]
+ corrected.append(frame);meta.append({'frame':f,'time':f/FPS,'rootDistance':STRIDE*f/N,'feet':fm})
+corrected=np.array(corrected);corrected=np.concatenate([corrected,corrected[:1]])
+# Auxiliary tail detail retains source geometry/UV/materials and the original Sneak cycle.
+detailPoints=np.concatenate([source[DETAILS],source[DETAILS][:1]])
+meta.append({'frame':N,'time':N/FPS,'rootDistance':STRIDE,'feet':meta[0]['feet']})
+# Rest pose uses the original Idle upper body, but feet match the stable phase-0 stance.
+rest=idle[BODY][0].copy()
+for name in feet:
+ w=weights[name];center=np.array(meta[0]['feet'][name]['center']);desired=canonical[name]+center
+ rest += w[:,None]*(desired-idle[BODY][0])
+restDetails=idle[DETAILS][0].copy()
+# Keep leg corrections out of breathing; matching Idle source delta supplies natural micro-motion.
+upper=1-np.clip(sum(weights.values()),0,1)
+breath=(idle[BODY][1]-idle[BODY][0])*upper[:,None]
+breathDetails=idle[DETAILS][1]-idle[DETAILS][0]
+# Acceleration is a small upper-body weight response, not a rotation of the host.
+# Both meshes share the same source-space pivot. Positive source-X leans toward -Y.
+# The existing harmonic leg fields provide a continuous transition to planted paws.
+leanPivot=np.array([0.,0.,.10])
+leanWeight=upper.copy()
+for patch in patches.values():leanWeight[patch]=0.
+leanAngles={'ground_lean_forward':3.,'ground_lean_back':-2.}
+def lean_delta(points,weight,degrees):
+ theta=math.radians(degrees);c=math.cos(theta);s=math.sin(theta)
+ rotation=np.array([[1.,0.,0.],[0.,c,-s],[0.,s,c]])
+ local=points-leanPivot
+ return (local@rotation.T-local)*weight[:,None]
+leanDeltas={BODY:{key:lean_delta(corrected[0],leanWeight,deg) for key,deg in leanAngles.items()},
+            DETAILS:{key:lean_delta(detailPoints[0],np.ones(len(detailPoints[0])),deg) for key,deg in leanAngles.items()}}
+for delta in leanDeltas[BODY].values():
+ for patch in patches.values():
+  assert np.count_nonzero(delta[patch])==0,'Acceleration response must not move any paw patch vertex'
+np.savez_compressed(W/'acceleration-shapes.npz',
+                    **{key:delta for key,delta in leanDeltas[BODY].items()},
+                    # Preserve legacy audit-array field names for existing validators.
+                    **{'eyes_'+key:delta for key,delta in leanDeltas[DETAILS].items()},
+                    bodyWeights=leanWeight,pivot=leanPivot)
+# Validation arrays, independent of the exported USD rig wrapper.
+npz={'points':corrected,'referencePoints':np.concatenate([p,p[:1]]),'edges':edges,'restPoints':rest,'eyes':detailPoints}
+for name in feet:
+ npz['sole'+name]=soles[name];npz['patch'+name]=patches[name];npz['weights'+name]=weights[name];npz['canonical'+name]=canonical[name]
+np.savez_compressed(W/'grounded-geometry.npz',**npz)
+correctiveDeltas={}
+# Existing meshes have identical indices across source actions. Preserve their topology and UVs.
+for name,points,restPts,breathDelta in [(BODY,corrected,rest,breath),(DETAILS,detailPoints,restDetails,breathDetails)]:
+ o=bpy.data.objects[name];o.shape_key_clear();o.animation_data_clear()
+ for mod in list(o.modifiers):o.modifiers.remove(mod)
+ o.parent=None;o.matrix_world=Matrix.Identity(4)
+ o.data.vertices.foreach_set('co',points[0].astype(np.float32).ravel())
+ o.shape_key_add(name='Basis')
+ for f,vertices in enumerate(points):
+  k=o.shape_key_add(name=f'grounded_{f:03d}');k.data.foreach_set('co',vertices.astype(np.float32).ravel())
+  for keyframe in range(1,N+2):
+   k.value=1. if keyframe==f+1 else 0.;k.keyframe_insert('value',frame=keyframe)
+  k.value=0
+ k=o.shape_key_add(name='ground_rest');k.data.foreach_set('co',restPts.astype(np.float32).ravel())
+ k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
+ k=o.shape_key_add(name='ground_breathe');k.data.foreach_set('co',(points[0]+breathDelta).astype(np.float32).ravel())
+ k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
+ if name==BODY:
+  for foot in feet:
+   w=weights[foot][:,None];local=canonical[foot]
+   # Corrective axis names use RealityKit Y-up: source (x,y,z)->RK(x,z,-y).
+   offsets={'XPos':np.tile([1.,0,0],(len(w),1)),'XNeg':np.tile([-1.,0,0],(len(w),1)),
+            'YPos':np.tile([0.,0,1],(len(w),1)),'YNeg':np.tile([0.,0,-1],(len(w),1)),
+            'ZPos':np.tile([0.,-1,0],(len(w),1)),'ZNeg':np.tile([0.,1,0],(len(w),1)),
+            'SinPos':np.stack([-local[:,1],local[:,0],np.zeros(len(w))],axis=1),
+            'SinNeg':np.stack([local[:,1],-local[:,0],np.zeros(len(w))],axis=1),
+            'CosMinusOne':np.stack([-local[:,0],-local[:,1],np.zeros(len(w))],axis=1)}
+   for suffix,delta in offsets.items():
+    correctiveDeltas[f'ground_{foot}_{suffix}']=delta*w
+    k=o.shape_key_add(name=f'ground_{foot}_{suffix}')
+    k.data.foreach_set('co',(points[0]+delta*w).astype(np.float32).ravel());k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
+ # Append rather than reorder keys: all pre-existing gait/rest/foot-corrective keys stay identical.
+ for key,delta in leanDeltas[name].items():
+  k=o.shape_key_add(name=key)
+  k.data.foreach_set('co',(points[0]+delta).astype(np.float32).ravel())
+  k.value=0;k.keyframe_insert('value',frame=1);k.keyframe_insert('value',frame=N+1)
+ # Blender 5 layered action channels; avoid Bezier overshoot between one-hot sample frames.
+ action=o.data.shape_keys.animation_data.action
+ for layer in action.layers:
+  for strip in layer.strips:
+   for bag in strip.channelbags:
+    for curve in bag.fcurves:
+     for key in curve.keyframe_points:key.interpolation='LINEAR'
+# Only the two textured meshes remain; exporter synthesizes its own blend-shape wrapper.
+for o in list(bpy.data.objects):
+ if o.name not in [BODY,DETAILS]:bpy.data.objects.remove(o,do_unlink=True)
+s=bpy.context.scene;s.render.fps=FPS;s.frame_start=1;s.frame_end=N+1;s.frame_set(1)
+for o in bpy.context.selected_objects:o.select_set(False)
+for name in [BODY,DETAILS]:bpy.data.objects[name].select_set(True)
+bpy.context.view_layer.objects.active=bpy.data.objects[BODY]
+for path in [SRC/'cat_Idle.usdz', SRC/'cat_Sneak.usdz']:
+ dst=W/'originals'/path.name;dst.parent.mkdir(exist_ok=True)
+ if not dst.exists():shutil.copy2(path,dst)
+minimum=np.minimum(corrected[0].min(0),detailPoints[0].min(0));maximum=np.maximum(corrected[0].max(0),detailPoints[0].max(0))
+keys=[f'grounded_{f:03d}' for f in range(N+1)]
+metadata={'version':1,'source':'cat_Sneak.usdz','sourceSHA256':hashlib.sha256((SRC/'cat_Sneak.usdz').read_bytes()).hexdigest(),
+ 'sourceHashes':{name:hashlib.sha256((SRC/name).read_bytes()).hexdigest() for name in ['cat_Idle.usdz','cat_Sneak.usdz']},
+ 'sourceCoordinateSystem':'Z_UP_FORWARD_NEGATIVE_Y','runtimeCoordinateTransform':'(x,z,-y)', 'sourceGround':0.,
+ 'fps':FPS,'cycleFrames':N,'sourceCycleSeconds':N/FPS,'sourceStride':STRIDE,'referenceHeight':float(maximum[2]),
+ 'referenceBounds':{'min':minimum.tolist(),'max':maximum.tolist()},'bodyMesh':BODY,'frameKeys':keys,'frames':meta,
+ 'restFrameIndex':0,'restKey':'ground_rest','restFeet':meta[0]['feet'],'breathKey':'ground_breathe','idleMorphTarget':'ground_breathe','idlePeriodSeconds':4.0,'breathAmplitude':.18,
+ 'accelerationForwardKey':'ground_lean_forward','accelerationBrakeKey':'ground_lean_back',
+ 'accelerationLeanDegrees':leanAngles,'accelerationPivot':leanPivot.tolist(),
+ 'correctiveAxes':'Names X/Y/Z are runtime Y-up; 1 weight = 1 source length unit. yawSin weights=±sin(deltaYaw), yawCosMinusOne=1-cos(deltaYaw).',
+ 'correctiveNames':{name:{field:f'ground_{name}_{suffix}' for field,suffix in [('xPos','XPos'),('xNeg','XNeg'),('yPos','YPos'),('yNeg','YNeg'),('zPos','ZPos'),('zNeg','ZNeg'),('yawSinPos','SinPos'),('yawSinNeg','SinNeg'),('yawCosMinusOne','CosMinusOne')]} for name in feet},
+ 'soleIndices':{name:soles[name].tolist() for name in feet},'patchIndices':{name:patches[name].tolist() for name in feet}}
+np.savez_compressed(W/'correctives.npz',**correctiveDeltas)
+(W/'grounded_cat_motion.json').write_text(json.dumps(metadata,indent=2))
+bpy.ops.file.pack_all();bpy.ops.wm.save_as_mainfile(filepath=str(W/'grounded-cat.blend'))
+bpy.ops.wm.usd_export(filepath=str(W/'cat_GroundedWalk.usdz'),selected_objects_only=True,export_animation=True,export_materials=True,export_textures_mode="NEW",export_shapekeys=True,export_armatures=False)
+print('CANDIDATE',W/'cat_GroundedWalk.usdz','HEIGHT',metadata['referenceHeight'])

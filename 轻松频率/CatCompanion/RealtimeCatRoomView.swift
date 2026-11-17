@@ -29,10 +29,13 @@ final class Cat3DClipLibrary: ObservableObject {
     private(set) var master: Entity?
     private(set) var clipHosts: [String: Entity] = [:]
     private(set) var walkReferenceSpeed: Float = 0.25
+    private(set) var groundedMotion: GroundedCatMotion?
+    private(set) var groundedSourceScale: Float = 1
+    private(set) var groundedSourceOffset = SIMD3<Float>.zero
     /// 每个动作对应一组动画轨道（骨骼/形态键/对象分开导出，必须整组播放）
     private(set) var clips: [String: [AnimationResource]] = [:]
 
-    var isReady: Bool { master != nil && !clips.isEmpty }
+    var isReady: Bool { master != nil && (groundedMotion != nil || !clips.isEmpty) }
 
     /// 目标可见网格高度（场景单位），以顶点计算，不使用膨胀的动画 bounds。
     static let targetHeight: Float = 0.30 * 1.45
@@ -41,6 +44,9 @@ final class Cat3DClipLibrary: ObservableObject {
     static let yawOffset: Float = 0
 
     func load() async {
+        // 修正版仅加载一份含慢步/休息/足部校正的网格，避免保留三份旧动作模型。
+        await loadGroundedGaitIfAvailable()
+        if isReady { return }
         // 优先：单文件低模骨骼猫（Cat_Low_Poly.usdz，自带动作按名映射）
         if let url = Bundle.main.url(forResource: "Cat_Low_Poly",
                                      withExtension: "usdz", subdirectory: "Cat3D") {
@@ -49,6 +55,55 @@ final class Cat3DClipLibrary: ObservableObject {
         }
         // 回退：munchkin morph 三段库
         await loadMunchkinClips()
+
+    }
+
+    /// 接地修正版保留 source ground=0 和共同模型尺度，不再逐动作按最低点抬高。
+    private func loadGroundedGaitIfAvailable() async {
+        guard let motionURL = Bundle.main.url(forResource: "grounded_cat_motion", withExtension: "json", subdirectory: "Cat3D"),
+              let modelURL = Bundle.main.url(forResource: "cat_GroundedWalk", withExtension: "usdz", subdirectory: "Cat3D") else { return }
+        do {
+            let motion = try JSONDecoder().decode(GroundedCatMotion.self, from: Data(contentsOf: motionURL))
+            guard motion.referenceHeight.isFinite, motion.referenceHeight > 0,
+                  motion.sourceCycleSeconds.isFinite, motion.sourceCycleSeconds > 0,
+                  motion.sourceStride.isFinite, motion.sourceStride > 0 else {
+                throw NSError(domain: "cat3d", code: 2,
+                    userInfo: [NSLocalizedDescriptionKey: "Invalid grounded gait scale or cycle"])
+            }
+            let entity = try await Entity(contentsOf: modelURL)
+            // 在展示前确认形态键实际可写；损坏或不匹配的模型走旧资产回退。
+            var availableKeys = Set<String>()
+            func collectKeys(_ node: Entity) {
+                if let component = node.components[BlendShapeWeightsComponent.self] {
+                    for set in component.weightSet { availableKeys.formUnion(set.weightNames) }
+                }
+                for child in node.children { collectKeys(child) }
+            }
+            collectKeys(entity)
+            let requiredKeys = motion.frameKeys + [motion.restKey]
+                + motion.correctiveNames.values.flatMap(\.all)
+            guard motion.version == 1, motion.cycleFrames > 1,
+                  motion.frames.count == motion.cycleFrames + 1,
+                  motion.frameKeys.count == motion.frames.count,
+                  motion.restFrameIndex == 0,
+                  requiredKeys.allSatisfy(availableKeys.contains) else {
+                throw NSError(domain: "cat3d", code: 3,
+                    userInfo: [NSLocalizedDescriptionKey: "Grounded gait morph targets do not match metadata"])
+            }
+            let scale = Self.targetHeight / motion.referenceHeight
+            entity.name = "grounded_cat_host"
+            finishSetup(entity: entity, clips: [:], statusNote: "grounded gait", manualScale: scale)
+            clipHosts = ["Walk": entity, "Idle": entity]
+            groundedMotion = motion
+            groundedSourceScale = scale
+            groundedSourceOffset = .zero
+            status = "OK grounded gait"
+        } catch {
+            status = "GROUNDED_LOAD_ERROR: \(error.localizedDescription)"
+            #if DEBUG
+            print("[CatGrounding] \(status)")
+            #endif
+        }
     }
 
     /// 单文件加载：收集全部真实动画轨道（排除空壳默认轨道），按关键词做语义映射
@@ -215,7 +270,7 @@ final class Cat3DClipLibrary: ObservableObject {
         // 接触阴影：径向渐变贴片贴地跟随，弥补模拟器上方向光阴影不落地的问题
         Task {
             if let shadow = try? await Self.makeContactShadow() {
-                shadow.position = [0, 0.004, 0]
+                shadow.position = [0, 0.0005, 0]
                 container.addChild(shadow)
             }
         }
@@ -335,10 +390,11 @@ struct RealtimeCatRoomView: View {
     var isActive = true
     @StateObject private var library = Cat3DClipLibrary()
     @StateObject private var rig = CatRig()
+    @State private var rigReady = false
 
     var body: some View {
         Group {
-            if library.isReady, let cat = library.master {
+            if rigReady, library.isReady, let cat = library.master {
                 CatStageView(overlay: { EmptyView() }, catEntity: cat,
                              locomotion: rig.engine, behavior: rig.behavior,
                              stageRef: rig.stageRef)
@@ -349,10 +405,18 @@ struct RealtimeCatRoomView: View {
             }
         }
         .task {
+            guard !rigReady else { return }
             if !library.isReady { await library.load() }
             rig.engine.clips = library.clips
             rig.engine.clipHosts = library.clipHosts
             rig.engine.walkReferenceSpeed = library.walkReferenceSpeed
+            if let motion = library.groundedMotion {
+                rig.engine.baseWalkSpeed = motion.sourceStride * library.groundedSourceScale / motion.sourceCycleSeconds
+                rig.engine.configureGroundedGait(motion,
+                    sourceScale: library.groundedSourceScale,
+                    sourceOffset: library.groundedSourceOffset)
+            }
+            rigReady = true
         }
     }
 }

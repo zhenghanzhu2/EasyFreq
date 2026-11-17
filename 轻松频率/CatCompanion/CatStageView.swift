@@ -9,6 +9,9 @@ final class CatStageRef {
     let cameraTarget = SIMD3<Float>(0, 0.85, 0)
     let fieldOfView: Float = 55
     var isActive = true
+    var updateSubscription: EventSubscription?
+
+    deinit { updateSubscription?.cancel() }
 
     var cameraOrientation: simd_quatf {
         let forward = simd_normalize(cameraTarget - cameraPosition)
@@ -88,12 +91,24 @@ struct CatStageView<Overlay: View>: View {
     // 与导航反投影共用机位，低俯角保留猫的腿部和侧面轮廓。
     private var calibration: CatStageRef { stageRef ?? fallbackStage }
     @State private var fallbackStage = CatStageRef()
+    @State private var viewVisible = true
     var isActive = true
 
     func activeStage(_ active: Bool) -> Self {
         var copy = self
         copy.isActive = active
         return copy
+    }
+
+    private func subscribeToUpdates(_ content: RealityViewCameraContent) {
+        let stage = calibration
+        guard viewVisible, stage.updateSubscription == nil else { return }
+        stage.updateSubscription = content.subscribe(to: SceneEvents.Update.self) {
+            [weak locomotion, weak behavior, weak stage] event in
+            guard let stage, stage.isActive, let locomotion, let behavior else { return }
+            behavior.update(Float(min(event.deltaTime, 1.0 / 15)))
+            locomotion.update(event)
+        }
     }
 
     /// 点击落点提示：0.7 秒双层放大涟漪，确保用户明确感知点击生效
@@ -131,7 +146,9 @@ struct CatStageView<Overlay: View>: View {
             // 中层：透明 RealityView（3D 内容层）
             RealityView { content in
                 calibration.viewportSize = geo.size
-                calibration.isActive = isActive
+                calibration.isActive = isActive && viewVisible
+                calibration.updateSubscription?.cancel()
+                calibration.updateSubscription = nil
                 behavior.stage = calibration
                 let stage = calibration
                 locomotion.constrainPosition = { [weak stage] position in
@@ -187,19 +204,18 @@ struct CatStageView<Overlay: View>: View {
                     }
                 }
 
-                // 订阅每帧更新：动画求值后写骨骼，实现 Post-Animation Override
-                _ = content.subscribe(to: SceneEvents.Update.self) { [locomotion, behavior, weak stage] event in
-                    guard stage?.isActive == true else { return }
-                    behavior.update(Float(min(event.deltaTime, 1.0 / 15)))
-                    locomotion.update(event)
-                }
+                // 保存并取消订阅；弱捕获避免离开首页后旧场景仍持有引擎继续运行。
+                subscribeToUpdates(content)
 
                 // 3D 猫（契约见 docs/资产契约.md；模型缺失时跳过，2D 层继续兜底）
                 if let catEntity {
                     catEntity.name = "cat_rt"
                     let catAnchor = AnchorEntity(world: [0, 0, 0])
                     catAnchor.name = "cat_rt_anchor"
-                    catEntity.position = calibration.initialPosition
+                    // RealityView 重建时沿用同一只猫的位置，避免旧足锚点被突然拉回出生点。
+                    if locomotion.rootEntity !== catEntity {
+                        catEntity.position = calibration.initialPosition
+                    }
                     catAnchor.addChild(catEntity)
                     content.add(catAnchor)
                     locomotion.attach(to: catEntity)
@@ -207,14 +223,17 @@ struct CatStageView<Overlay: View>: View {
                 }
             } update: { content in
                 calibration.viewportSize = geo.size
-                calibration.isActive = isActive
-                locomotion.setActive(isActive)
+                calibration.isActive = isActive && viewVisible
+                locomotion.setActive(calibration.isActive)
+                subscribeToUpdates(content)
                 // 实时 3D：实体异步加载完成后补挂（make 闭包早于加载执行）
                 if let catEntity, !content.entities.contains(where: { $0.name == "cat_rt_anchor" }) {
                     catEntity.name = "cat_rt"
                     let catAnchor = AnchorEntity(world: [0, 0, 0])
                     catAnchor.name = "cat_rt_anchor"
-                    catEntity.position = calibration.initialPosition
+                    if locomotion.rootEntity !== catEntity {
+                        catEntity.position = calibration.initialPosition
+                    }
                     catAnchor.addChild(catEntity)
                     content.add(catAnchor)
                     locomotion.attach(to: catEntity)
@@ -248,6 +267,18 @@ struct CatStageView<Overlay: View>: View {
         }
         .frame(width: geo.size.width, height: geo.size.height)
         .clipped()
+        }
+        .onAppear {
+            viewVisible = true
+            calibration.isActive = isActive
+            locomotion.setActive(isActive)
+        }
+        .onDisappear {
+            viewVisible = false
+            calibration.isActive = false
+            locomotion.setActive(false)
+            calibration.updateSubscription?.cancel()
+            calibration.updateSubscription = nil
         }
     }
 }

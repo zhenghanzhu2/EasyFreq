@@ -79,7 +79,7 @@ final class CatBehaviorManager3D {
 
     // MARK: 交互
 
-    /// 用户点击地板：最高优先级——立即打断随机漫步，0.1s 内转身直线走向落点
+    /// 用户点击地板：打断随机目标，以小步转向落点；到达后四足收稳才返回闲置
     /// 落点先约束回可行走多边形（点在墙上/房间外时收向区域内，不会指令猫撞墙）
     func respondToTap(worldPos: SIMD3<Float>) {
         let cur = engine.catPosition
@@ -87,9 +87,7 @@ final class CatBehaviorManager3D {
         let target = stage.constrained(worldPos)
         let dist = simd_distance(target, cur)
         guard dist > 0.12 else { return }   // 点在自己脚下=摸摸，不挪窝
-        // 先朝向（faceTowards 会清空 target），再下发走路目标；状态锁为 respondToTap，
-        // 期间的 decide() 不会触发，随机漫步无法劫持
-        engine.faceTowards(target)
+        // 只下发目标；引擎以抬脚小步完成转向，不在静止支撑足上原地旋转。
         engine.setTarget(target - simd_normalize(target - cur) * 0.08)
         state = .respondToTap
         #if DEBUG

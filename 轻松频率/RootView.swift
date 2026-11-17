@@ -355,7 +355,8 @@ struct HomeView: View {
         GeometryReader { geo in
             ZStack(alignment: .top) {
                 // 小猫在控件下方。优先级：实时 3D（RealityKit 渲染）→ 离线渲染视频 → 2D 兜底。
-                if Bundle.main.url(forResource: "Cat_Low_Poly", withExtension: "usdz", subdirectory: "Cat3D") != nil
+                if Bundle.main.url(forResource: "cat_GroundedWalk", withExtension: "usdz", subdirectory: "Cat3D") != nil
+                    || Bundle.main.url(forResource: "Cat_Low_Poly", withExtension: "usdz", subdirectory: "Cat3D") != nil
                     || Bundle.main.url(forResource: "cat_Idle", withExtension: "usdz", subdirectory: "Cat3D") != nil {
                     RealtimeCatRoomView(isActive: sceneVisible && scenePhase == .active && !sheetExpanded && !showWeatherDetail)
                         .frame(width: geo.size.width, height: geo.size.height)
