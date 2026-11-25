@@ -32,8 +32,8 @@ struct LibraryListView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(spacing: 14) {
+            ResponsiveScrollView(showsIndicators: false) {
+                LazyVStack(spacing: 12) {
                     if page == .history {
                         historyContent
                     } else {
@@ -48,6 +48,7 @@ struct LibraryListView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("关闭") { dismiss() }
+                        .foregroundStyle(Palette.sage)
                 }
             }
         }
@@ -68,24 +69,24 @@ struct LibraryListView: View {
                     onSelect(track)
                 } label: {
                     HStack(spacing: 14) {
-                        TrackArtwork(track: track, size: 62)
-                        VStack(alignment: .leading, spacing: 5) {
+                        TrackArtwork(track: track, size: 58)
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(track.title)
-                                .font(.display(17))
+                                .font(.display(17, weight: .medium))
                                 .foregroundStyle(Palette.text)
                             Text(track.scene)
                                 .font(.bodyFont(12))
-                                .foregroundStyle(Palette.text.opacity(0.6))
+                                .foregroundStyle(Palette.muted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Image(systemName: "play.circle.fill")
                             .font(.system(size: 27))
                             .foregroundStyle(Palette.sage)
                     }
-                    .padding(14)
-                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
+                    .padding(13)
+                    .paperCard(cornerRadius: 20, shadowRadius: 7)
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressFeedback)
             }
         }
     }
@@ -97,181 +98,220 @@ struct LibraryListView: View {
         } else {
             if !player.listeningHistory.isEmpty {
                 Text("聆听")
-                    .font(.display(20))
+                    .font(.display(19, weight: .medium))
                     .foregroundStyle(Palette.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 ForEach(player.listeningHistory) { record in
                     let track = player.track(for: record.trackID)
                     HStack(spacing: 12) {
-                        TrackArtwork(track: track, size: 50)
+                        TrackArtwork(track: track, size: 48)
                         VStack(alignment: .leading, spacing: 4) {
                             Text(track.title)
-                                .font(.bodyFont(15, weight: .medium))
+                                .font(.bodyFont(14.5, weight: .medium))
                                 .foregroundStyle(Palette.text)
                             Text("\(record.date.formatted(date: .abbreviated, time: .shortened)) · \(String(format: "%.1f", record.seconds / 60)) 分钟")
-                                .font(.bodyFont(11))
-                                .foregroundStyle(Palette.text.opacity(0.6))
+                                .font(.bodyFont(11.5))
+                                .foregroundStyle(Palette.muted)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                     }
                     .padding(12)
-                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 17))
+                    .paperCard(cornerRadius: 18, shadowRadius: 6)
                 }
             }
             if !player.checkInRecords.isEmpty {
                 Text("签到")
-                    .font(.display(20))
+                    .font(.display(19, weight: .medium))
                     .foregroundStyle(Palette.text)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.top, 10)
                 ForEach(player.checkInRecords) { record in
                     HStack {
-                        VStack(alignment: .leading, spacing: 5) {
+                        VStack(alignment: .leading, spacing: 4) {
                             Text(record.kind.title)
-                                .font(.bodyFont(16, weight: .medium))
+                                .font(.bodyFont(15, weight: .medium))
                                 .foregroundStyle(Palette.text)
                             Text(record.date.formatted(date: .abbreviated, time: .shortened))
-                                .font(.bodyFont(11))
-                                .foregroundStyle(Palette.text.opacity(0.6))
+                                .font(.bodyFont(11.5))
+                                .foregroundStyle(Palette.muted)
                             Text(record.summary)
                                 .font(.bodyFont(12))
-                                .foregroundStyle(Palette.text.opacity(0.6))
-                                .padding(.top, 3)
+                                .foregroundStyle(Palette.muted)
+                                .padding(.top, 2)
                         }
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Text("\(record.score)")
                             .font(.display(26))
                             .foregroundStyle(Palette.peach)
                     }
-                    .padding(16)
-                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 18))
+                    .padding(15)
+                    .paperCard(cornerRadius: 18, shadowRadius: 6)
                 }
             }
         }
     }
 }
 
-// MARK: - 设置
+// MARK: - 设置（统一暖燕麦棉纸手账风）
+
+private enum SettingsDestination: Hashable {
+    case experience, reminder, offline, accessibility, companion, support, data
+}
 
 struct SettingsView: View {
-    @EnvironmentObject private var player: CalmPlayer
     @Environment(\.dismiss) private var dismiss
     @AppStorage("quietflow.appearance") private var appTheme: AppTheme = .dark
 
+    @State private var destination: SettingsDestination?
+
     var body: some View {
         NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 18) {
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("播放设置").font(.display(20))
-                        HStack {
-                            Image(systemName: "speaker.wave.2.fill")
-                                .foregroundStyle(Palette.sage)
-                            Slider(value: Binding(get: { player.volume }, set: { player.setVolume($0) }), in: 0...1)
-                                .tint(Palette.sage)
-                        }
-                        Picker("播放模式", selection: Binding(get: { player.playbackMode }, set: { player.setPlaybackMode($0) })) {
-                            ForEach(PlaybackMode.allCases) { mode in
-                                Label(mode.title, systemImage: mode.icon).tag(mode)
-                            }
-                        }
-                        .pickerStyle(.menu)
-                        .tint(Palette.sage)
-                    }
-                    .foregroundStyle(Palette.text)
-                    .padding(18)
-                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
-
-                    VStack(alignment: .leading, spacing: 14) {
-                        Text("界面主题").font(.display(20))
-                        HStack(spacing: 10) {
+            ResponsiveScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 22) {
+                    // 界面外观（精致斜切主题预览卡）
+                    SettingsSection(title: "界面外观") {
+                        HStack(spacing: 12) {
                             ForEach(AppTheme.allCases) { theme in
+                                let selected = appTheme == theme
                                 Button {
-                                    appTheme = theme
+                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                        appTheme = theme
+                                    }
                                 } label: {
                                     VStack(spacing: 9) {
-                                        ThemePreview(theme: theme, isSelected: appTheme == theme)
+                                        ThemePreview(theme: theme, isSelected: selected)
                                         HStack(spacing: 4) {
                                             Image(systemName: theme.icon)
+                                                .font(.system(size: 10.5))
                                             Text(theme.title)
+                                                .font(.bodyFont(12, weight: selected ? .semibold : .regular))
                                         }
-                                        .font(.bodyFont(11, weight: appTheme == theme ? .semibold : .regular))
-                                        .foregroundStyle(appTheme == theme ? Palette.sage : Palette.text.opacity(0.6))
+                                        .foregroundStyle(selected ? Palette.sage : Palette.muted)
                                     }
                                     .frame(maxWidth: .infinity)
                                 }
-                                .buttonStyle(.plain)
+                                .buttonStyle(.pressFeedback)
                                 .accessibilityLabel(theme.title)
                             }
                         }
+                        .padding(16)
                     }
-                    .foregroundStyle(Palette.text)
-                    .padding(18)
-                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
 
+                    // 3. 更多设置（统一暖陶橘 & 蜂蜜杏双色调图标）
                     SettingsSection(title: "更多设置") {
-                        NavigationLink { LocalExperienceView() } label: {
-                            SettingsRow(icon: "iphone.gen3", title: "使用方式", subtitle: "本地体验 · 无需登录或订阅", showsChevron: true)
+                        Button { destination = .experience } label: {
+                            SettingsRow(icon: "iphone.gen3", title: "使用方式", subtitle: "本地体验 · 无需登录或订阅", color: Palette.sage, showsChevron: true)
                         }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 63)
-                        NavigationLink { ReminderSettingsView() } label: {
+                        .buttonStyle(.pressFeedback)
+                        Divider().overlay(Palette.border).padding(.leading, 62)
+
+                        Button { destination = .reminder } label: {
                             SettingsRow(icon: "bell", title: "聆听提醒", subtitle: "设置每日安静时刻", color: Palette.peach, showsChevron: true)
                         }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 63)
-                        NavigationLink { OfflineContentView() } label: {
-                            SettingsRow(icon: "arrow.down.circle", title: "离线内容", subtitle: "声景与文章 · 已随应用安装", color: Palette.green, showsChevron: true)
+                        .buttonStyle(.pressFeedback)
+                        Divider().overlay(Palette.border).padding(.leading, 62)
+
+                        Button { destination = .offline } label: {
+                            SettingsRow(icon: "arrow.down.circle", title: "离线内容", subtitle: "声景与文章 · 已随应用安装", color: Palette.sage, showsChevron: true)
                         }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 63)
-                        NavigationLink { AccessibilitySettingsView() } label: {
-                            SettingsRow(icon: "accessibility", title: "辅助功能", subtitle: "文字大小、动态与触感反馈", color: Palette.purple, showsChevron: true)
+                        .buttonStyle(.pressFeedback)
+                        Divider().overlay(Palette.border).padding(.leading, 62)
+
+                        Button { destination = .accessibility } label: {
+                            SettingsRow(icon: "accessibility", title: "辅助功能", subtitle: "文字大小、动态与触感反馈", color: Palette.sage, showsChevron: true)
                         }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 63)
-                        NavigationLink { SupportView() } label: {
-                            SettingsRow(icon: "questionmark.circle", title: "支持", subtitle: "使用帮助与联系方式", showsChevron: true)
+                        .buttonStyle(.pressFeedback)
+                        Divider().overlay(Palette.border).padding(.leading, 62)
+
+                        Button { destination = .companion } label: {
+                            SettingsRow(icon: "pawprint.fill", title: "橘子与里程碑", subtitle: "语气包、共听收集与无期限共同里程碑", color: Palette.peach, showsChevron: true)
                         }
-                        .buttonStyle(.plain)
-                        Divider().padding(.leading, 63)
-                        NavigationLink { MyDataView() } label: {
-                            SettingsRow(icon: "internaldrive", title: "我的数据", subtitle: "导出或删除本地记录", color: Palette.peach, showsChevron: true)
+                        .buttonStyle(.pressFeedback)
+                        Divider().overlay(Palette.border).padding(.leading, 62)
+
+                        Button { destination = .support } label: {
+                            SettingsRow(icon: "questionmark.circle", title: "支持", subtitle: "使用帮助与联系方式", color: Palette.sage, showsChevron: true)
                         }
-                        .buttonStyle(.plain)
+                        .buttonStyle(.pressFeedback)
+                        Divider().overlay(Palette.border).padding(.leading, 62)
+
+                        Button { destination = .data } label: {
+                            SettingsRow(icon: "internaldrive", title: "我的数据", subtitle: "导出或删除本地记录", color: Palette.sage, showsChevron: true)
+                        }
+                        .buttonStyle(.pressFeedback)
                     }
 
-                    VStack(alignment: .leading, spacing: 12) {
-                        Text("关于 轻松频率").font(.display(20))
-                        Text("以原创音乐为核心的本地放松播放器。收藏、聆听与签到数据仅保存在这台设备上，无需账号。文章正文和配图已随应用收录；主动打开官网或联系支持时需要网络。")
-                            .font(.bodyFont(14))
-                            .foregroundStyle(Palette.text.opacity(0.6))
-                            .lineSpacing(4)
-                        Text("自查结果只用于记录当下感受，不构成医学诊断。")
-                            .font(.bodyFont(12))
-                            .foregroundStyle(Palette.text.opacity(0.6))
+                    // 4. 关于
+                    SettingsSection(title: "关于轻松频率") {
+                        VStack(alignment: .leading, spacing: 10) {
+                            Text("以原创音乐为核心的本地放松播放器。收藏、聆听与签到数据仅保存在这台设备上，无需账号。文章正文和配图已随应用收录；主动打开官网或联系支持时需要网络。")
+                                .font(.bodyFont(13))
+                                .foregroundStyle(Palette.text.opacity(0.76))
+                                .lineSpacing(5)
+                            Text("自查结果只用于记录当下感受，不构成医学诊断。")
+                                .font(.bodyFont(11.5))
+                                .foregroundStyle(Palette.muted)
+                        }
+                        .padding(16)
                     }
-                    .foregroundStyle(Palette.text)
-                    .padding(18)
-                    .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 20))
 
                     Text("轻松频率 0.4 · iPhone 本地体验")
-                        .font(.bodyFont(12))
-                        .foregroundStyle(Palette.text.opacity(0.5))
+                        .font(.bodyFont(11.5))
+                        .foregroundStyle(Palette.muted.opacity(0.8))
                         .frame(maxWidth: .infinity)
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 6)
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.vertical, 16)
             }
             .background(Palette.background.ignoresSafeArea())
+            .navigationDestination(item: $destination) { destination in
+                switch destination {
+                case .experience: LocalExperienceView()
+                case .reminder: ReminderSettingsView()
+                case .offline: OfflineContentView()
+                case .accessibility: AccessibilitySettingsView()
+                case .companion: CompanionPersonalizationView()
+                case .support: SupportView()
+                case .data: MyDataView()
+                }
+            }
             .navigationTitle("设置")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItem(placement: .topBarTrailing) {
                     Button("完成") { dismiss() }
+                        .font(.bodyFont(15, weight: .semibold))
+                        .foregroundStyle(Palette.sage)
                 }
             }
         }
+        .preferredColorScheme(appTheme.colorScheme)
+    }
+
+    private func settingsIconTile(_ systemName: String, color: Color) -> some View {
+        Image(systemName: systemName)
+            .font(.system(size: 14.5, weight: .semibold))
+            .foregroundStyle(color)
+            .frame(width: 34, height: 34)
+            .background(Palette.surfaceLight, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    .stroke(Palette.border.opacity(0.75), lineWidth: 0.8)
+            )
+    }
+}
+
+// MARK: - 45° 斜切主题骨架预览卡（无汉字劈裂）
+
+private struct DiagonalHalfShape: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: rect.maxX, y: rect.minY))
+        path.addLine(to: CGPoint(x: rect.maxX, y: rect.maxY))
+        path.addLine(to: CGPoint(x: rect.minX, y: rect.maxY))
+        path.closeSubpath()
+        return path
     }
 }
 
@@ -279,55 +319,74 @@ private struct ThemePreview: View {
     let theme: AppTheme
     let isSelected: Bool
 
-    private let lightBackground = Color(red: 0.996, green: 0.992, blue: 0.973)
-    private let darkBackground = Color(red: 0.047, green: 0.192, blue: 0.039)
-    private let lightInk = Color(red: 0.078, green: 0.153, blue: 0.051)
-    private let darkInk = Color(red: 1.0, green: 0.992, blue: 0.965)
+    private let lightBg = Color(red: 0.965, green: 0.945, blue: 0.914)    // #F6F1E9
+    private let lightCard = Color(red: 1.000, green: 0.992, blue: 0.984)  // #FFFDFB
+    private let lightLine = Color(red: 0.216, green: 0.169, blue: 0.129).opacity(0.22)
+
+    private let darkBg = Color(red: 0.118, green: 0.098, blue: 0.086)     // #1E1916
+    private let darkCard = Color(red: 0.184, green: 0.153, blue: 0.133)   // #2F2722
+    private let darkLine = Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.26)
 
     var body: some View {
-        ZStack {
-            if theme == .system {
-                HStack(spacing: 0) {
-                    lightBackground
-                    darkBackground
-                }
-            } else {
-                theme == .light ? lightBackground : darkBackground
-            }
-
-            VStack(spacing: 6) {
-                previewTitle
-                RoundedRectangle(cornerRadius: 4)
-                    .fill(Palette.sage.opacity(theme == .light ? 0.75 : 0.9))
-                    .frame(width: 52, height: 14)
-                HStack(spacing: 3) {
-                    ForEach(0..<4, id: \.self) { _ in
-                        Capsule()
-                            .fill(Palette.sage.opacity(0.5))
-                            .frame(width: 8, height: 2)
+        ZStack(alignment: .topTrailing) {
+            Group {
+                switch theme {
+                case .light:
+                    miniCanvas(bg: lightBg, card: lightCard, line: lightLine)
+                case .dark:
+                    miniCanvas(bg: darkBg, card: darkCard, line: darkLine)
+                case .system:
+                    ZStack {
+                        miniCanvas(bg: lightBg, card: lightCard, line: lightLine)
+                        miniCanvas(bg: darkBg, card: darkCard, line: darkLine)
+                            .clipShape(DiagonalHalfShape())
                     }
                 }
             }
+            .frame(maxWidth: .infinity)
+            .frame(height: 70)
+            .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .stroke(isSelected ? Palette.sage : Palette.border, lineWidth: isSelected ? 2 : 1)
+            )
+
+            if isSelected {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 14))
+                    .foregroundStyle(Palette.sage)
+                    .background(Circle().fill(Palette.surface).padding(2))
+                    .offset(x: -5, y: 5)
+            }
         }
-        .frame(maxWidth: .infinity)
-        .frame(height: 72)
-        .clipShape(RoundedRectangle(cornerRadius: 12))
-        .overlay(
-            RoundedRectangle(cornerRadius: 12)
-                .stroke(isSelected ? Palette.sage : Palette.border, lineWidth: isSelected ? 2 : 1)
-        )
     }
 
-    @ViewBuilder
-    private var previewTitle: some View {
-        if theme == .system {
-            Text("轻")
-                .font(.system(size: 13, weight: .semibold, design: .serif))
-                .foregroundStyle(LinearGradient(colors: [lightInk, darkInk], startPoint: .leading, endPoint: .trailing))
-        } else {
-            Text("轻")
-                .font(.system(size: 13, weight: .semibold, design: .serif))
-                .foregroundStyle(theme == .light ? lightInk : darkInk)
+    private func miniCanvas(bg: Color, card: Color, line: Color) -> some View {
+        ZStack {
+            bg
+            VStack(alignment: .leading, spacing: 6) {
+                RoundedRectangle(cornerRadius: 6, style: .continuous)
+                    .fill(card)
+                    .frame(height: 26)
+                    .overlay(alignment: .leading) {
+                        HStack(spacing: 5) {
+                            Circle()
+                                .fill(Palette.sage)
+                                .frame(width: 11, height: 11)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Capsule().fill(line).frame(width: 28, height: 3)
+                                Capsule().fill(line.opacity(0.65)).frame(width: 18, height: 2.5)
+                            }
+                        }
+                        .padding(.horizontal, 7)
+                    }
+
+                HStack(spacing: 5) {
+                    Capsule().fill(Palette.sage.opacity(0.85)).frame(width: 22, height: 6)
+                    Capsule().fill(card).frame(height: 6)
+                }
+            }
+            .padding(10)
         }
     }
 }
@@ -341,7 +400,6 @@ struct CheckInContainerView: View {
     @State private var step = 0
     @State private var answers: [Int] = []
     @State private var completedRecord: CheckInRecord?
-    @State private var isAnswering = false
 
     var body: some View {
         NavigationStack {
@@ -360,6 +418,7 @@ struct CheckInContainerView: View {
             .toolbar {
                 ToolbarItem(placement: .topBarLeading) {
                     Button("关闭") { dismiss() }
+                        .foregroundStyle(Palette.sage)
                 }
             }
         }
@@ -368,14 +427,14 @@ struct CheckInContainerView: View {
     }
 
     private var chooserView: some View {
-        ScrollView(showsIndicators: false) {
+        ResponsiveScrollView(showsIndicators: false) {
             VStack(alignment: .leading, spacing: 20) {
                 Text("你希望完成哪一次自查？")
                     .font(.display(25))
                     .foregroundStyle(Palette.text)
                 Text("选择最贴近此刻需要的一项，答案只保存在本机。")
                     .font(.bodyFont(13))
-                    .foregroundStyle(Palette.text.opacity(0.6))
+                    .foregroundStyle(Palette.muted)
                 ForEach(CheckInKind.allCases) { item in
                     Button {
                         kind = item
@@ -397,20 +456,21 @@ struct CheckInContainerView: View {
                                 .lineSpacing(4)
                             Text("开始自查")
                                 .font(.bodyFont(14, weight: .semibold))
+                                .foregroundStyle(Palette.sage)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
-                                .background(Palette.background.opacity(0.88), in: Capsule())
+                                .background(Palette.background.opacity(0.92), in: Capsule())
                         }
                         .foregroundStyle(Palette.background)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(20)
-                        .background(Palette.sage, in: RoundedRectangle(cornerRadius: 24))
+                        .background(Palette.sage, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     }
-                    .buttonStyle(.plain)
+                    .buttonStyle(.pressFeedback)
                 }
                 Text("这是一项日常状态记录，不是医学量表或诊断。")
                     .font(.bodyFont(12))
-                    .foregroundStyle(Palette.text.opacity(0.6))
+                    .foregroundStyle(Palette.muted)
             }
             .padding(20)
         }
@@ -427,16 +487,17 @@ struct CheckInContainerView: View {
             }
             Text("最近两周，这句话与你的感受有多相符？")
                 .font(.bodyFont(13))
-                .foregroundStyle(Palette.text.opacity(0.6))
+                .foregroundStyle(Palette.muted)
             Text(kind.questions[step])
                 .font(.display(27))
                 .foregroundStyle(Palette.text)
                 .lineSpacing(6)
                 .padding(.bottom, 8)
             VStack(spacing: 12) {
+                let questionIndex = step
                 ForEach(Array(CheckInOptions.titles.enumerated()), id: \.offset) { index, title in
                     Button {
-                        answer(index)
+                        answer(index, for: questionIndex)
                     } label: {
                         HStack {
                             Text(title)
@@ -444,13 +505,13 @@ struct CheckInContainerView: View {
                             Spacer()
                             Image(systemName: "chevron.right")
                                 .font(.system(size: 12))
+                                .foregroundStyle(Palette.muted)
                         }
                         .foregroundStyle(Palette.text)
                         .padding(18)
-                        .background(Palette.surface.opacity(0.35), in: RoundedRectangle(cornerRadius: 17))
+                        .paperCard(cornerRadius: 18, shadowRadius: 6)
                     }
-                    .buttonStyle(.plain)
-                    .disabled(isAnswering)
+                    .buttonStyle(.pressFeedback)
                 }
             }
             Spacer()
@@ -460,24 +521,19 @@ struct CheckInContainerView: View {
                     step -= 1
                 }
                 .font(.bodyFont(14, weight: .medium))
-                .foregroundStyle(Palette.text.opacity(0.6))
-                .disabled(isAnswering)
+                .foregroundStyle(Palette.muted)
             }
         }
         .padding(20)
     }
 
-    private func answer(_ value: Int) {
-        guard let kind, !isAnswering else { return }
-        isAnswering = true
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.18) {
-            answers.append(value)
-            if answers.count == kind.questions.count {
-                completedRecord = player.saveCheckIn(kind: kind, answers: answers)
-            } else {
-                step += 1
-            }
-            isAnswering = false
+    private func answer(_ value: Int, for questionIndex: Int) {
+        guard let kind, completedRecord == nil, step == questionIndex, answers.count == questionIndex else { return }
+        answers.append(value)
+        if answers.count == kind.questions.count {
+            completedRecord = player.saveCheckIn(kind: kind, answers: answers)
+        } else {
+            step += 1
         }
     }
 
@@ -502,7 +558,7 @@ struct CheckInContainerView: View {
                 .padding(.horizontal, 10)
             Text("分数只用于和自己的身体感受做对照，不用于诊断。如果不适持续或影响生活，请考虑寻求专业支持。")
                 .font(.bodyFont(12))
-                .foregroundStyle(Palette.text.opacity(0.6))
+                .foregroundStyle(Palette.muted)
                 .multilineTextAlignment(.center)
                 .lineSpacing(3)
             Spacer()

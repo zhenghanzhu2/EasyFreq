@@ -67,7 +67,9 @@ private struct ScienceCollection: Codable {
 }
 
 enum ScienceLibrary {
-    static func loadArticles() -> [ScienceArticle] {
+    static let articles = Task.detached(priority: .userInitiated) { loadArticles() }
+
+    private static func loadArticles() -> [ScienceArticle] {
         guard let url = Bundle.main.url(forResource: "science", withExtension: "json", subdirectory: "Science"),
               let data = try? Data(contentsOf: url),
               let collection = try? JSONDecoder().decode(ScienceCollection.self, from: data) else {
@@ -81,12 +83,7 @@ struct ScienceImage: View {
     let article: ScienceArticle
 
     var body: some View {
-        if let path = Bundle.main.path(forResource: article.image, ofType: "jpg", inDirectory: "Science"),
-           let image = UIImage(contentsOfFile: path) {
-            Image(uiImage: image)
-                .resizable()
-                .scaledToFill()
-        } else {
+        DeferredArtwork(name: article.image, pixels: 640, folder: "Science") {
             ZStack {
                 Palette.surfaceLight
                 Image(systemName: "waveform")
@@ -106,7 +103,8 @@ struct ScienceLibraryView: View {
     @State private var query = ""
     @State private var category = "全部"
     @State private var selectedArticle: ScienceArticle?
-    private let articles = ScienceLibrary.loadArticles()
+    @State private var articles: [ScienceArticle] = []
+    @State private var loaded = false
     private let categories = ["全部", "睡眠", "专注", "声音原理"]
 
     private var filteredArticles: [ScienceArticle] {
@@ -118,8 +116,8 @@ struct ScienceLibraryView: View {
 
     var body: some View {
         NavigationStack {
-            ScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 20) {
+            ResponsiveScrollView(showsIndicators: false) {
+                LazyVStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 9) {
                         Label("轻松频率 · 声音研究所", systemImage: "waveform")
                             .font(.system(size: 13, weight: .bold, design: .rounded))
@@ -132,7 +130,7 @@ struct ScienceLibraryView: View {
                             .font(.system(size: 13, design: .rounded))
                             .foregroundStyle(.white.opacity(0.88))
                             .lineSpacing(3)
-                        Text("\(articles.count) 篇文章 · 正文与配图可离线阅读")
+                        Text(loaded ? "\(articles.count) 篇文章 · 正文与配图可离线阅读" : "正文与配图可离线阅读")
                             .font(.system(size: 11, weight: .medium, design: .rounded))
                             .foregroundStyle(.white.opacity(0.86))
                             .padding(.top, 3)
@@ -164,7 +162,9 @@ struct ScienceLibraryView: View {
                     }
                     .pickerStyle(.segmented)
 
-                    if articles.isEmpty {
+                    if !loaded {
+                        ProgressView("正在读取文章")
+                    } else if articles.isEmpty {
                         emptyState(icon: "book.closed", title: "文章暂不可用", message: "请通过 Xcode 重新安装包含文章资源的应用。")
                     } else if filteredArticles.isEmpty {
                         emptyState(icon: "magnifyingglass", title: "没有找到相关文章", message: "试试其他关键词，或切换到「全部」。")
@@ -175,7 +175,7 @@ struct ScienceLibraryView: View {
                             } label: {
                                 articleCard(article)
                             }
-                            .buttonStyle(.plain)
+                            .buttonStyle(.pressFeedback)
                             .contentShape(RoundedRectangle(cornerRadius: 24))
                         }
                     }
@@ -189,6 +189,12 @@ struct ScienceLibraryView: View {
                         selectedArticle = nil
                     }
                 }
+            }
+            .task {
+                let result = await ScienceLibrary.articles.value
+                guard !Task.isCancelled else { return }
+                articles = result
+                loaded = true
             }
             .navigationTitle("聆听科学")
             .navigationBarTitleDisplayMode(.inline)
@@ -250,7 +256,7 @@ private struct ScienceArticleView: View {
 
     var body: some View {
         GeometryReader { geometry in
-            ScrollView(showsIndicators: false) {
+            ResponsiveScrollView(showsIndicators: false) {
                 VStack(alignment: .leading, spacing: 20) {
                 GeometryReader { imageGeometry in
                     ScienceImage(article: article)
@@ -289,7 +295,7 @@ private struct ScienceArticleView: View {
                         .padding(.vertical, 15)
                         .background(Palette.blue, in: Capsule())
                 }
-                .buttonStyle(.plain)
+                .buttonStyle(.pressFeedback)
                 ForEach(Array(article.blocks.enumerated()), id: \.offset) { _, block in
                     switch block.kind {
                     case .title:

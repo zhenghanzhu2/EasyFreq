@@ -3,7 +3,8 @@ import UniformTypeIdentifiers
 
 /// A bundled sound and its folder-based scene metadata.
 /// The ID remains stable when the same recording changes its file extension.
-struct SoundTrack: Identifiable, Equatable, Codable {
+struct SoundTrack: Identifiable, Hashable, Codable {
+    var streamURL: URL? = nil
     let id: String
     let title: String
     let subtitle: String
@@ -70,12 +71,22 @@ struct SoundTrack: Identifiable, Equatable, Codable {
 
     /// Audio is a folder reference: adding a file in Finder and rebuilding is enough.
     /// AVAudioPlayer, rather than an extension allow-list, decides whether its codec plays.
-    static let all: [SoundTrack] = tracks(in: .main)
+    private static let mainCatalog: (tracks: [SoundTrack], urlsByID: [String: URL]) = buildCatalog(in: .main)
+    static let all: [SoundTrack] = mainCatalog.tracks
+    private static let cachedURLsByID: [String: URL] = mainCatalog.urlsByID
 
     static func tracks(in bundle: Bundle) -> [SoundTrack] {
-        let files = candidateFiles(in: bundle)
-        guard !files.isEmpty else { return featured }
+        if bundle == .main {
+            return all
+        }
+        return buildCatalog(in: bundle).tracks
+    }
 
+    private static func buildCatalog(in bundle: Bundle) -> (tracks: [SoundTrack], urlsByID: [String: URL]) {
+        let files = candidateFiles(in: bundle)
+        guard !files.isEmpty else { return (featured, [:]) }
+
+        var urlsByID: [String: URL] = [:]
         var claimedKeys: Set<String> = []
         var result = featured.map { track in
             let choices = files.filter { $0.category == track.category && $0.name == track.resourceName }
@@ -83,7 +94,9 @@ struct SoundTrack: Identifiable, Equatable, Codable {
                 ?? choices.first
             guard let match else { return track }
             claimedKeys.insert(match.key)
-            return track.withExtension(match.url.pathExtension.lowercased())
+            let resolved = track.withExtension(match.url.pathExtension.lowercased())
+            urlsByID[resolved.id] = match.url
+            return resolved
         }
 
         let additions = files
@@ -93,12 +106,27 @@ struct SoundTrack: Identifiable, Equatable, Codable {
                     ? lhs.name.localizedStandardCompare(rhs.name) == .orderedAscending
                     : lhs.category.localizedStandardCompare(rhs.category) == .orderedAscending
             }
-            .map(discoveredTrack)
+            .map { file in
+                let track = discoveredTrack(from: file)
+                urlsByID[track.id] = file.url
+                return track
+            }
         result.append(contentsOf: additions)
-        return result
+        return (result, urlsByID)
+    }
+
+    static func streamed(category: String, resourceName: String, url: URL) -> SoundTrack {
+        var track = featured.first { $0.category == category && $0.resourceName == resourceName }
+            ?? discoveredTrack(from: AudioFile(url: url, category: category, name: resourceName))
+        track.streamURL = url
+        return track
     }
 
     var audioURL: URL? {
+        if let cached = Self.cachedURLsByID[id],
+           resourceExtension.isEmpty || cached.pathExtension.lowercased() == resourceExtension.lowercased() {
+            return cached
+        }
         guard let folder = Bundle.main.resourceURL?
             .appendingPathComponent(Self.audioRoot, isDirectory: true)
             .appendingPathComponent(category, isDirectory: true),
@@ -223,14 +251,14 @@ struct SoundTrack: Identifiable, Equatable, Codable {
 
 /// The visible hierarchy is built from the same folder catalog as playback.
 /// Empty folders never create an empty destination in Explore.
-struct SoundCollection: Identifiable, Equatable {
+struct SoundCollection: Identifiable, Hashable {
     let id: String
     let title: String
     let subtitle: String
     let tracks: [SoundTrack]
 }
 
-struct ExploreCategory: Identifiable, Equatable {
+struct ExploreCategory: Identifiable, Hashable {
     let id: String
     let title: String
     let subtitle: String

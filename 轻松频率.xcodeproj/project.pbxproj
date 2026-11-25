@@ -7,174 +7,181 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
-		24D3B244309DA5D900131E5D /* 睡眠2.wav in Resources */ = {isa = PBXBuildFile; fileRef = 24D3B243309DA5D900131E5D /* 睡眠2.wav */; };
+		A10000000000000000000000 /* BossArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000000 /* BossArt.swift */; };
 		A10000000000000000000001 /* EasyFreqApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* EasyFreqApp.swift */; };
 		A10000000000000000000002 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* RootView.swift */; };
 		A10000000000000000000003 /* CalmPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* CalmPlayer.swift */; };
+		A10000000000000000000009 /* AppData.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* AppData.swift */; };
+		A1000000000000000000000F /* ScienceLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* ScienceLibrary.swift */; };
+		A1000000000000000000000G /* KittenHeroBlink.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000G /* KittenHeroBlink.png */; };
+		A1000000000000000000000H /* KittenHeroEar.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000H /* KittenHeroEar.png */; };
+		A1000000000000000000000J /* KittenHeroSmug.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000J /* KittenHeroSmug.png */; };
+		A1000000000000000000000K /* KittenHeroSad.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000K /* KittenHeroSad.png */; };
+		A1000000000000000000000P /* KittenHero.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000P /* KittenHero.png */; };
+		A1000000000000000000000Q /* art-home-scene.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000Q /* art-home-scene.jpg */; };
+		A1000000000000000000000R /* art-room.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000R /* art-room.jpg */; };
+		A1000000000000000000000S /* KittenSleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000S /* KittenSleep.png */; };
+		A1000000000000000000000T /* KittenScratch.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000T /* KittenScratch.png */; };
+		A1000000000000000000000U /* KittenEat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000U /* KittenEat.png */; };
+		A1000000000000000000000V /* KittenPlay.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000V /* KittenPlay.png */; };
+		A10000000000000000000010 /* SettingsFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* SettingsFeatures.swift */; };
+		A10000000000000000000011 /* Science in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* Science */; };
+		A10000000000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* Assets.xcassets */; };
 		A10000000000000000000013 /* Audio in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000015 /* Audio */; };
 		A10000000000000000000014 /* AudioLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000016 /* AudioLibrary.swift */; };
+		E70000000000000000000013 /* DemoMusicLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000014 /* DemoMusicLibrary.swift */; };
+		E70000000000000000000011 /* StreamPlayback.swift in Sources */ = {isa = PBXBuildFile; fileRef = E70000000000000000000012 /* StreamPlayback.swift */; };
 		A10000000000000000000015 /* AudioFormatSelfTest.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000017 /* AudioFormatSelfTest.swift */; };
 		A10000000000000000000016 /* FormatChecks in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000018 /* FormatChecks */; };
-		A10000000000000000000004 /* soft-tides.wav in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000004 /* soft-tides.wav */; };
-		A10000000000000000000005 /* sleep.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000007 /* sleep.m4a */; };
-		A10000000000000000000006 /* focus.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000008 /* focus.m4a */; };
-		A10000000000000000000007 /* cat.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000009 /* cat.m4a */; };
-		A10000000000000000000008 /* rain.m4a in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000A /* rain.m4a */; };
-		A10000000000000000000009 /* AppData.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* AppData.swift */; };
-		A10000000000000000000000 /* BossArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000000 /* BossArt.swift */; };
+		A10000000000000000JRN001 /* ListeningJournalView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000JRN001 /* ListeningJournalView.swift */; };
+		A10000000000000000PER001 /* CompanionPersonalizationView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000PER001 /* CompanionPersonalizationView.swift */; };
+		A10000000000000000RXP001 /* RoomExportView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000RXP001 /* RoomExportView.swift */; };
+		A10000000000000000SKN001 /* skin_sageHeadphones.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000SKN001 /* skin_sageHeadphones.png */; };
+		A10000000000000000SKN002 /* skin_forestScarf.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000SKN002 /* skin_forestScarf.png */; };
+		A10000000000000000SKN003 /* skin_rainBucketHat.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000SKN003 /* skin_rainBucketHat.png */; };
+		A10000000000000000SKN004 /* skin_daisyClip.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000SKN004 /* skin_daisyClip.png */; };
+		A10000000000000000SKN005 /* skin_cloudSleepCap.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000SKN005 /* skin_cloudSleepCap.png */; };
+		A10000000000000000SKN006 /* skin_retroRadio.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000SKN006 /* skin_retroRadio.png */; };
+		A10000000000000000V2S001 /* scene_rain.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S001 /* scene_rain.png */; };
+		A10000000000000000V2S002 /* scene_sea.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S002 /* scene_sea.png */; };
+		A10000000000000000V2S003 /* scene_forest.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S003 /* scene_forest.png */; };
+		A10000000000000000V2S004 /* scene_space.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S004 /* scene_space.png */; };
+		A10000000000000000V2S005 /* scene_snow.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S005 /* scene_snow.png */; };
+		A10000000000000000V2S006 /* scene_tram.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S006 /* scene_tram.png */; };
+		A10000000000000000V2S007 /* whole_sageHeadphones.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S007 /* whole_sageHeadphones.png */; };
+		A10000000000000000V2S008 /* whole_rainBucketHat.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S008 /* whole_rainBucketHat.png */; };
+		A10000000000000000V2S009 /* whole_cloudSleepCap.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S009 /* whole_cloudSleepCap.png */; };
+		A10000000000000000V2S010 /* whole_daisyClip.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S010 /* whole_daisyClip.png */; };
+		A10000000000000000V2S011 /* whole_forestScarf.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S011 /* whole_forestScarf.png */; };
+		A10000000000000000V2S012 /* skin_radioOnly.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2S012 /* skin_radioOnly.png */; };
+		A10000000000000000V2F001 /* NotoSerifSC-Variable.ttf in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000V2F001 /* NotoSerifSC-Variable.ttf */; };
+		A10000000000000000SYS001 /* SystemIntegration.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000SYS001 /* SystemIntegration.swift */; };
+		A10000000000000000WGT001 /* CompanionWidget.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000WGT001 /* CompanionWidget.swift */; };
+		A10000000000000000WGT002 /* ../轻松频率/CompanionWidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000WGT002 /* ../轻松频率/CompanionWidgetShared.swift */; };
+
+
+		A10000000000000000WGT005 /* CompanionWidgetExtension.appex in Embed App Extensions */ = {isa = PBXBuildFile; fileRef = B10000000000000000WGT006 /* CompanionWidgetExtension.appex */; settings = {ATTRIBUTES = (CodeSignOnCopy, RemoveHeadersOnCopy, ); }; };
+		A10000000000000000WGT006 /* ../轻松频率/CompanionWidgetShared.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000WGT002 /* ../轻松频率/CompanionWidgetShared.swift */; };
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+		A1000000000000000e /* PetSpaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000e /* PetSpaceView.swift */; };
 		A100000000000001C2 /* DesignSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C2 /* DesignSystem.swift */; };
 		A100000000000001C3 /* ScenesFlow.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C3 /* ScenesFlow.swift */; };
 		A100000000000001C4 /* RhythmView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C4 /* RhythmView.swift */; };
 		A100000000000001C5 /* SessionView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C5 /* SessionView.swift */; };
-		A100000000000001C6 /* SetupFlows.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C6 /* SetupFlows.swift */; };
 		A100000000000001C7 /* Sheets.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C7 /* Sheets.swift */; };
-		A100000000000001C8 /* SongSongView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B100000000000002C8 /* SongSongView.swift */; };
 		A10000000000000300 /* ContextEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000300 /* ContextEngine.swift */; };
 		A10000000000000400 /* PetSystem.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000400 /* PetSystem.swift */; };
 		A10000000000000500 /* PetHome.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000500 /* PetHome.swift */; };
-		A10000000000000600 /* PetRoom.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000600 /* PetRoom.swift */; };
-		A1000000000000000e /* PetSpaceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000e /* PetSpaceView.swift */; };
-		A1000000000000000bs /* CatCompanion/Cat3D/CatBehaviorManager3D.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bs /* CatCompanion/Cat3D/CatBehaviorManager3D.swift */; };
-		A1000000000000000br /* CatCompanion/CatLocomotionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000br /* CatCompanion/CatLocomotionEngine.swift */; };
-		A1000000000000000bq /* CatCompanion/CatMaterialBindings.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bq /* CatCompanion/CatMaterialBindings.swift */; };
-		A1000000000000000bl /* CatCompanion/CatStageView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bl /* CatCompanion/CatStageView.swift */; };
-		A1000000000000000bn /* CatCompanion/RoomNavigation.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bn /* CatCompanion/RoomNavigation.swift */; };
-		A1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift */; };
-		A1000000000000000bp /* CatCompanion/CatBehaviorManager.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bp /* CatCompanion/CatBehaviorManager.swift */; };
-		A1000000000000000bk /* CatAvatar3DView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000bk /* CatAvatar3DView.swift */; };
-		A1000000000000000000000A /* AmbientVisuals.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000C /* AmbientVisuals.swift */; };
-		A1000000000000000000000B /* Artwork/art-sleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000D /* Artwork/art-sleep.png */; };
-		A1000000000000000000000P /* Artwork/KittenHero.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000P /* Artwork/KittenHero.png */; };
-		A1000000000000000000000Q /* Artwork/art-home-scene.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000Q /* Artwork/art-home-scene.jpg */; };
-		A1000000000000000000000R /* Artwork/art-room.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000R /* Artwork/art-room.jpg */; };
-		A1000000000000000000000S /* Artwork/KittenSleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000S /* Artwork/KittenSleep.png */; };
-		A1000000000000000000000V /* Artwork/KittenPlay.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000V /* Artwork/KittenPlay.png */; };
-		A1000000000000000000000T /* Artwork/KittenScratch.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000T /* Artwork/KittenScratch.png */; };
-		A1000000000000000000000U /* Artwork/KittenEat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000U /* Artwork/KittenEat.png */; };
-		A1000000000000000000000G /* Artwork/KittenHeroBlink.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000G /* Artwork/KittenHeroBlink.png */; };
-		A1000000000000000000000H /* Artwork/KittenHeroEar.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000H /* Artwork/KittenHeroEar.png */; };
-		A1000000000000000000000J /* Artwork/KittenHeroSmug.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000J /* Artwork/KittenHeroSmug.png */; };
-		A1000000000000000000000K /* Artwork/KittenHeroSad.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000K /* Artwork/KittenHeroSad.png */; };
-		A1000000000000000000000ap /* Artwork/wc_R_00.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ap /* Artwork/wc_R_00.png */; };
-		A1000000000000000000000aq /* Artwork/wc_R_01.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000aq /* Artwork/wc_R_01.png */; };
-		A1000000000000000000000ar /* Artwork/wc_R_02.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ar /* Artwork/wc_R_02.png */; };
-		A1000000000000000000000as /* Artwork/wc_R_03.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000as /* Artwork/wc_R_03.png */; };
-		A1000000000000000000000at /* Artwork/wc_R_04.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000at /* Artwork/wc_R_04.png */; };
-		A1000000000000000000000au /* Artwork/wc_R_05.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000au /* Artwork/wc_R_05.png */; };
-		A1000000000000000000000av /* Artwork/wc_R_06.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000av /* Artwork/wc_R_06.png */; };
-		A1000000000000000000000aw /* Artwork/wc_R_07.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000aw /* Artwork/wc_R_07.png */; };
-		A1000000000000000000000ax /* Artwork/wc_R_08.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ax /* Artwork/wc_R_08.png */; };
-		A1000000000000000000000ay /* Artwork/wc_R_09.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ay /* Artwork/wc_R_09.png */; };
-		A1000000000000000000000az /* Artwork/wc_L_00.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000az /* Artwork/wc_L_00.png */; };
-		A1000000000000000000000ba /* Artwork/wc_L_01.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000ba /* Artwork/wc_L_01.png */; };
-		A1000000000000000000000bb /* Artwork/wc_L_02.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bb /* Artwork/wc_L_02.png */; };
-		A1000000000000000000000bc /* Artwork/wc_L_03.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bc /* Artwork/wc_L_03.png */; };
-		A1000000000000000000000bd /* Artwork/wc_L_04.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bd /* Artwork/wc_L_04.png */; };
-		A1000000000000000000000be /* Artwork/wc_L_05.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000be /* Artwork/wc_L_05.png */; };
-		A1000000000000000000000bf /* Artwork/wc_L_06.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bf /* Artwork/wc_L_06.png */; };
-		A1000000000000000000000bg /* Artwork/wc_L_07.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bg /* Artwork/wc_L_07.png */; };
-		A1000000000000000000000bh /* Artwork/wc_L_08.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bh /* Artwork/wc_L_08.png */; };
-		A1000000000000000000000bi /* Artwork/wc_L_09.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bi /* Artwork/wc_L_09.png */; };
-		A1000000000000000000000bj /* Artwork/walkcycle.json in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000bj /* Artwork/walkcycle.json */; };
-		A1000000000000000000000C /* Artwork/art-focus.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000E /* Artwork/art-focus.png */; };
-		A1000000000000000000000D /* Artwork/art-cat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000F /* Artwork/art-cat.png */; };
-		A1000000000000000000000E /* Artwork/art-rain.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000010 /* Artwork/art-rain.png */; };
-		A1000000000000000000000F /* ScienceLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* ScienceLibrary.swift */; };
-		A10000000000000000000010 /* SettingsFeatures.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000012 /* SettingsFeatures.swift */; };
-		A10000000000000000000011 /* Science in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000013 /* Science */; };
-		A10000000000000000000012 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000014 /* Assets.xcassets */; };
-		74DD792EDEF84E9CB70F3943 /* PhotorealCatView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 074EEB6BA2FF4DF8A66699C5 /* PhotorealCatView.swift */; };
-		CBD6352FE6174F148922D588 /* RealtimeCatRoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 983F0BD433274518A58D54A7 /* RealtimeCatRoomView.swift */; };
-		891769372D484BC1BA1D213E /* PhotorealPetRoomView.swift in Sources */ = {isa = PBXBuildFile; fileRef = EAED505E9E11486B9E5F40CE /* PhotorealPetRoomView.swift */; };
-		B8C9C20D3EB145DFBAC6BB67 /* Photoreal in Resources */ = {isa = PBXBuildFile; fileRef = 96878254F895433A817DE115 /* Photoreal */; };
-		7BDD75455C9D45E99D74BB02 /* Cat3D in Resources */ = {isa = PBXBuildFile; fileRef = 249829DAEFBD4B038D2C6039 /* Cat3D */; };
+		A10000000000000000THM001 /* Thumbnails.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000THM001 /* Thumbnails.xcassets */; };
 /* End PBXBuildFile section */
 
+/* Begin PBXContainerItemProxy section */
+		P10000000000000000WGT001 /* PBXContainerItemProxy */ = {
+			isa = PBXContainerItemProxy;
+			containerPortal = E10000000000000000000002 /* Project object */;
+			proxyType = 1;
+			remoteGlobalIDString = E10000000000000000WGT001;
+			remoteInfo = CompanionWidgetExtension;
+		};
+/* End PBXContainerItemProxy section */
+
+/* Begin PBXCopyFilesBuildPhase section */
+		C10000000000000000WGT001 /* Embed App Extensions */ = {
+			isa = PBXCopyFilesBuildPhase;
+			buildActionMask = 2147483647;
+			dstPath = "";
+			dstSubfolderSpec = 13;
+			files = (
+				A10000000000000000WGT005 /* CompanionWidgetExtension.appex in Embed App Extensions */,
+			);
+			name = "Embed App Extensions";
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+/* End PBXCopyFilesBuildPhase section */
+
 /* Begin PBXFileReference section */
-		24D3B243309DA5D900131E5D /* 睡眠2.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "睡眠2.wav"; sourceTree = "<group>"; };
+		249829DAEFBD4B038D2C6039 /* CatCompanion/Assets/Cat3D */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CatCompanion/Assets/Cat3D; sourceTree = "<group>"; };
+		96878254F895433A817DE115 /* CatCompanion/Assets/Photoreal */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CatCompanion/Assets/Photoreal; sourceTree = "<group>"; };
+		B10000000000000000000000 /* BossArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BossArt.swift; sourceTree = "<group>"; };
 		B10000000000000000000001 /* EasyFreqApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EasyFreqApp.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		B10000000000000000000003 /* CalmPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalmPlayer.swift; sourceTree = "<group>"; };
-		B10000000000000000000004 /* soft-tides.wav */ = {isa = PBXFileReference; lastKnownFileType = audio.wav; path = "soft-tides.wav"; sourceTree = "<group>"; };
 		B10000000000000000000005 /* 轻松频率.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "轻松频率.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B10000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
-		B10000000000000000000007 /* sleep.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = sleep.m4a; sourceTree = "<group>"; };
-		B10000000000000000000008 /* focus.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = focus.m4a; sourceTree = "<group>"; };
-		B10000000000000000000009 /* cat.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = cat.m4a; sourceTree = "<group>"; };
-		B1000000000000000000000A /* rain.m4a */ = {isa = PBXFileReference; lastKnownFileType = file; path = rain.m4a; sourceTree = "<group>"; };
 		B1000000000000000000000B /* AppData.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppData.swift; sourceTree = "<group>"; };
-		B10000000000000000000000 /* BossArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BossArt.swift; sourceTree = "<group>"; };
-		B100000000000002C2 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
-		B100000000000002C3 /* ScenesFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenesFlow.swift; sourceTree = "<group>"; };
-		B100000000000002C4 /* RhythmView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RhythmView.swift; sourceTree = "<group>"; };
-		B100000000000002C5 /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
-		B100000000000002C6 /* SetupFlows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupFlows.swift; sourceTree = "<group>"; };
-		B100000000000002C7 /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
-		B100000000000002C8 /* SongSongView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SongSongView.swift; sourceTree = "<group>"; };
-		B10000000000000300 /* ContextEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextEngine.swift; sourceTree = "<group>"; };
-		B10000000000000400 /* PetSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSystem.swift; sourceTree = "<group>"; };
-		B10000000000000500 /* PetHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetHome.swift; sourceTree = "<group>"; };
-		B10000000000000600 /* PetRoom.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetRoom.swift; sourceTree = "<group>"; };
-		B1000000000000000e /* PetSpaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSpaceView.swift; sourceTree = "<group>"; };
-		B1000000000000000bs /* CatCompanion/Cat3D/CatBehaviorManager3D.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/Cat3D/CatBehaviorManager3D.swift"; sourceTree = "<group>"; };
-		B1000000000000000br /* CatCompanion/CatLocomotionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatLocomotionEngine.swift"; sourceTree = "<group>"; };
-		B1000000000000000bq /* CatCompanion/CatMaterialBindings.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatMaterialBindings.swift"; sourceTree = "<group>"; };
-		B1000000000000000bl /* CatCompanion/CatStageView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatStageView.swift"; sourceTree = "<group>"; };
-		B1000000000000000bm /* CatCompanion/CatShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = "CatCompanion/CatShader.metal"; sourceTree = "<group>"; };
-		B1000000000000000bn /* CatCompanion/RoomNavigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/RoomNavigation.swift"; sourceTree = "<group>"; };
-		B1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatLocomotionEngine.swift"; sourceTree = "<group>"; };
-		B1000000000000000bp /* CatCompanion/CatBehaviorManager.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/CatBehaviorManager.swift"; sourceTree = "<group>"; };
-		B1000000000000000bk /* CatAvatar3DView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CatAvatar3DView.swift; sourceTree = "<group>"; };
-		B1000000000000000000000C /* AmbientVisuals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AmbientVisuals.swift; sourceTree = "<group>"; };
-		B1000000000000000000000D /* Artwork/art-sleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "art-sleep.png"; sourceTree = "<group>"; };
-		B1000000000000000000000P /* Artwork/KittenHero.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenHero.png"; sourceTree = "<group>"; };
-		B1000000000000000000000Q /* Artwork/art-home-scene.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "art-home-scene.jpg"; sourceTree = "<group>"; };
-		B1000000000000000000000R /* Artwork/art-room.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "art-room.jpg"; sourceTree = "<group>"; };
-		B1000000000000000000000S /* Artwork/KittenSleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenSleep.png"; sourceTree = "<group>"; };
-		B1000000000000000000000V /* Artwork/KittenPlay.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenPlay.png"; sourceTree = "<group>"; };
-		B1000000000000000000000T /* Artwork/KittenScratch.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenScratch.png"; sourceTree = "<group>"; };
-		B1000000000000000000000U /* Artwork/KittenEat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenEat.png"; sourceTree = "<group>"; };
-		B1000000000000000000000G /* Artwork/KittenHeroBlink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenHeroBlink.png"; sourceTree = "<group>"; };
-		B1000000000000000000000H /* Artwork/KittenHeroEar.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenHeroEar.png"; sourceTree = "<group>"; };
-		B1000000000000000000000J /* Artwork/KittenHeroSmug.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenHeroSmug.png"; sourceTree = "<group>"; };
-		B1000000000000000000000K /* Artwork/KittenHeroSad.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "KittenHeroSad.png"; sourceTree = "<group>"; };
-		B1000000000000000000000ap /* Artwork/wc_R_00.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_00.png"; sourceTree = "<group>"; };
-		B1000000000000000000000aq /* Artwork/wc_R_01.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_01.png"; sourceTree = "<group>"; };
-		B1000000000000000000000ar /* Artwork/wc_R_02.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_02.png"; sourceTree = "<group>"; };
-		B1000000000000000000000as /* Artwork/wc_R_03.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_03.png"; sourceTree = "<group>"; };
-		B1000000000000000000000at /* Artwork/wc_R_04.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_04.png"; sourceTree = "<group>"; };
-		B1000000000000000000000au /* Artwork/wc_R_05.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_05.png"; sourceTree = "<group>"; };
-		B1000000000000000000000av /* Artwork/wc_R_06.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_06.png"; sourceTree = "<group>"; };
-		B1000000000000000000000aw /* Artwork/wc_R_07.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_07.png"; sourceTree = "<group>"; };
-		B1000000000000000000000ax /* Artwork/wc_R_08.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_08.png"; sourceTree = "<group>"; };
-		B1000000000000000000000ay /* Artwork/wc_R_09.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_R_09.png"; sourceTree = "<group>"; };
-		B1000000000000000000000az /* Artwork/wc_L_00.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_00.png"; sourceTree = "<group>"; };
-		B1000000000000000000000ba /* Artwork/wc_L_01.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_01.png"; sourceTree = "<group>"; };
-		B1000000000000000000000bb /* Artwork/wc_L_02.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_02.png"; sourceTree = "<group>"; };
-		B1000000000000000000000bc /* Artwork/wc_L_03.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_03.png"; sourceTree = "<group>"; };
-		B1000000000000000000000bd /* Artwork/wc_L_04.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_04.png"; sourceTree = "<group>"; };
-		B1000000000000000000000be /* Artwork/wc_L_05.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_05.png"; sourceTree = "<group>"; };
-		B1000000000000000000000bf /* Artwork/wc_L_06.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_06.png"; sourceTree = "<group>"; };
-		B1000000000000000000000bg /* Artwork/wc_L_07.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_07.png"; sourceTree = "<group>"; };
-		B1000000000000000000000bh /* Artwork/wc_L_08.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_08.png"; sourceTree = "<group>"; };
-		B1000000000000000000000bi /* Artwork/wc_L_09.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "wc_L_09.png"; sourceTree = "<group>"; };
-		B1000000000000000000000bj /* Artwork/walkcycle.json */ = {isa = PBXFileReference; lastKnownFileType = text.json; path = "walkcycle.json"; sourceTree = "<group>"; };
-		B1000000000000000000000E /* Artwork/art-focus.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "art-focus.png"; sourceTree = "<group>"; };
-		B1000000000000000000000F /* Artwork/art-cat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "art-cat.png"; sourceTree = "<group>"; };
-		B10000000000000000000010 /* Artwork/art-rain.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "art-rain.png"; sourceTree = "<group>"; };
+		B1000000000000000000000G /* KittenHeroBlink.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenHeroBlink.png; sourceTree = "<group>"; };
+		B1000000000000000000000H /* KittenHeroEar.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenHeroEar.png; sourceTree = "<group>"; };
+		B1000000000000000000000J /* KittenHeroSmug.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenHeroSmug.png; sourceTree = "<group>"; };
+		B1000000000000000000000K /* KittenHeroSad.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenHeroSad.png; sourceTree = "<group>"; };
+		B1000000000000000000000P /* KittenHero.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenHero.png; sourceTree = "<group>"; };
+		B1000000000000000000000Q /* art-home-scene.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "art-home-scene.jpg"; sourceTree = "<group>"; };
+		B1000000000000000000000R /* art-room.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "art-room.jpg"; sourceTree = "<group>"; };
+		B1000000000000000000000S /* KittenSleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenSleep.png; sourceTree = "<group>"; };
+		B1000000000000000000000T /* KittenScratch.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenScratch.png; sourceTree = "<group>"; };
+		B1000000000000000000000U /* KittenEat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenEat.png; sourceTree = "<group>"; };
+		B1000000000000000000000V /* KittenPlay.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenPlay.png; sourceTree = "<group>"; };
 		B10000000000000000000011 /* ScienceLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScienceLibrary.swift; sourceTree = "<group>"; };
 		B10000000000000000000012 /* SettingsFeatures.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsFeatures.swift; sourceTree = "<group>"; };
 		B10000000000000000000013 /* Science */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Science; sourceTree = "<group>"; };
 		B10000000000000000000014 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B10000000000000000000015 /* Audio */ = {isa = PBXFileReference; lastKnownFileType = folder; path = Audio; sourceTree = "<group>"; };
 		B10000000000000000000016 /* AudioLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioLibrary.swift; sourceTree = "<group>"; };
+		E70000000000000000000014 /* DemoMusicLibrary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DemoMusicLibrary.swift; sourceTree = "<group>"; };
+		E70000000000000000000012 /* StreamPlayback.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StreamPlayback.swift; sourceTree = "<group>"; };
 		B10000000000000000000017 /* AudioFormatSelfTest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AudioFormatSelfTest.swift; sourceTree = "<group>"; };
 		B10000000000000000000018 /* FormatChecks */ = {isa = PBXFileReference; lastKnownFileType = folder; path = FormatChecks; sourceTree = "<group>"; };
-		074EEB6BA2FF4DF8A66699C5 /* PhotorealCatView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/PhotorealCatView.swift"; sourceTree = "<group>"; };
-		983F0BD433274518A58D54A7 /* RealtimeCatRoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/RealtimeCatRoomView.swift"; sourceTree = "<group>"; };
-		EAED505E9E11486B9E5F40CE /* PhotorealPetRoomView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "CatCompanion/PhotorealPetRoomView.swift"; sourceTree = "<group>"; };
-		96878254F895433A817DE115 /* Photoreal */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "CatCompanion/Assets/Photoreal"; sourceTree = "<group>"; };
-		249829DAEFBD4B038D2C6039 /* Cat3D */ = {isa = PBXFileReference; lastKnownFileType = folder; path = "CatCompanion/Assets/Cat3D"; sourceTree = "<group>"; };
+		B10000000000000000JRN001 /* ListeningJournalView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListeningJournalView.swift; sourceTree = "<group>"; };
+		B10000000000000000PER001 /* CompanionPersonalizationView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionPersonalizationView.swift; sourceTree = "<group>"; };
+		B10000000000000000RXP001 /* RoomExportView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomExportView.swift; sourceTree = "<group>"; };
+		B10000000000000000SKN001 /* skin_sageHeadphones.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = skin_sageHeadphones.png; sourceTree = "<group>"; };
+		B10000000000000000SKN002 /* skin_forestScarf.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = skin_forestScarf.png; sourceTree = "<group>"; };
+		B10000000000000000SKN003 /* skin_rainBucketHat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = skin_rainBucketHat.png; sourceTree = "<group>"; };
+		B10000000000000000SKN004 /* skin_daisyClip.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = skin_daisyClip.png; sourceTree = "<group>"; };
+		B10000000000000000SKN005 /* skin_cloudSleepCap.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = skin_cloudSleepCap.png; sourceTree = "<group>"; };
+		B10000000000000000SKN006 /* skin_retroRadio.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = skin_retroRadio.png; sourceTree = "<group>"; };
+		B10000000000000000V2S001 /* scene_rain.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = scene_rain.png; sourceTree = "<group>"; };
+		B10000000000000000V2S002 /* scene_sea.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = scene_sea.png; sourceTree = "<group>"; };
+		B10000000000000000V2S003 /* scene_forest.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = scene_forest.png; sourceTree = "<group>"; };
+		B10000000000000000V2S004 /* scene_space.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = scene_space.png; sourceTree = "<group>"; };
+		B10000000000000000V2S005 /* scene_snow.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = scene_snow.png; sourceTree = "<group>"; };
+		B10000000000000000V2S006 /* scene_tram.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = scene_tram.png; sourceTree = "<group>"; };
+		B10000000000000000V2S007 /* whole_sageHeadphones.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = whole_sageHeadphones.png; sourceTree = "<group>"; };
+		B10000000000000000V2S008 /* whole_rainBucketHat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = whole_rainBucketHat.png; sourceTree = "<group>"; };
+		B10000000000000000V2S009 /* whole_cloudSleepCap.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = whole_cloudSleepCap.png; sourceTree = "<group>"; };
+		B10000000000000000V2S010 /* whole_daisyClip.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = whole_daisyClip.png; sourceTree = "<group>"; };
+		B10000000000000000V2S011 /* whole_forestScarf.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = whole_forestScarf.png; sourceTree = "<group>"; };
+		B10000000000000000V2S012 /* skin_radioOnly.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = skin_radioOnly.png; sourceTree = "<group>"; };
+		B10000000000000000V2F001 /* NotoSerifSC-Variable.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = NotoSerifSC-Variable.ttf; sourceTree = "<group>"; };
+		B10000000000000000SYS001 /* SystemIntegration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SystemIntegration.swift; sourceTree = "<group>"; };
+		B10000000000000000WGT001 /* CompanionWidget.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CompanionWidget.swift; sourceTree = "<group>"; };
+		B10000000000000000WGT002 /* ../轻松频率/CompanionWidgetShared.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "../轻松频率/CompanionWidgetShared.swift"; sourceTree = "<group>"; };
+		B10000000000000000WGT003 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
+		B10000000000000000WGT004 /* CompanionWidget.entitlements */ = {isa = PBXFileReference; lastKnownFileType = text.plist.entitlements; path = CompanionWidget.entitlements; sourceTree = "<group>"; };
+		B10000000000000000WGT006 /* CompanionWidgetExtension.appex */ = {isa = PBXFileReference; explicitFileType = "wrapper.app-extension"; includeInIndex = 0; path = CompanionWidgetExtension.appex; sourceTree = BUILT_PRODUCTS_DIR; };
+		B1000000000000000bm /* CatCompanion/CatShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = CatCompanion/CatShader.metal; sourceTree = "<group>"; };
+		B1000000000000000e /* PetSpaceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSpaceView.swift; sourceTree = "<group>"; };
+		B100000000000002C2 /* DesignSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DesignSystem.swift; sourceTree = "<group>"; };
+		B100000000000002C3 /* ScenesFlow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScenesFlow.swift; sourceTree = "<group>"; };
+		B100000000000002C4 /* RhythmView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RhythmView.swift; sourceTree = "<group>"; };
+		B100000000000002C5 /* SessionView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SessionView.swift; sourceTree = "<group>"; };
+		B100000000000002C7 /* Sheets.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Sheets.swift; sourceTree = "<group>"; };
+		B10000000000000300 /* ContextEngine.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContextEngine.swift; sourceTree = "<group>"; };
+		B10000000000000400 /* PetSystem.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetSystem.swift; sourceTree = "<group>"; };
+		B10000000000000500 /* PetHome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PetHome.swift; sourceTree = "<group>"; };
+		B10000000000000000THM001 /* Thumbnails.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Thumbnails.xcassets; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -185,81 +192,24 @@
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000000000000000WGT002 /* Frameworks */ = {
+			isa = PBXFrameworksBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXFrameworksBuildPhase section */
 
 /* Begin PBXGroup section */
-		D10000000000000000000001 = {
-			isa = PBXGroup;
-			children = (
-				D10000000000000000000002 /* 轻松频率 */,
-				D10000000000000000000003 /* Products */,
-			);
-			sourceTree = "<group>";
-		};
-		D10000000000000000000002 /* 轻松频率 */ = {
-			isa = PBXGroup;
-			children = (
-				96878254F895433A817DE115 /* Photoreal */,
-				249829DAEFBD4B038D2C6039 /* Cat3D */,
-				EAED505E9E11486B9E5F40CE /* PhotorealPetRoomView.swift */,
-				074EEB6BA2FF4DF8A66699C5 /* PhotorealCatView.swift */,
-				983F0BD433274518A58D54A7 /* RealtimeCatRoomView.swift */,
-				B10000000000000000000001 /* EasyFreqApp.swift */,
-				B10000000000000000000002 /* RootView.swift */,
-				C10000000000000000A001 /* Artwork */,
-				B10000000000000000000003 /* CalmPlayer.swift */,
-				B10000000000000000000016 /* AudioLibrary.swift */,
-				B10000000000000000000017 /* AudioFormatSelfTest.swift */,
-				B1000000000000000000000B /* AppData.swift */,
-				B10000000000000000000000 /* BossArt.swift */,
-				B100000000000002C2 /* DesignSystem.swift */,
-				B100000000000002C3 /* ScenesFlow.swift */,
-				B100000000000002C4 /* RhythmView.swift */,
-				B100000000000002C5 /* SessionView.swift */,
-				B100000000000002C6 /* SetupFlows.swift */,
-				B100000000000002C7 /* Sheets.swift */,
-				B100000000000002C8 /* SongSongView.swift */,
-				B10000000000000300 /* ContextEngine.swift */,
-				B10000000000000400 /* PetSystem.swift */,
-				B10000000000000500 /* PetHome.swift */,
-				B10000000000000600 /* PetRoom.swift */,
-				B1000000000000000e /* PetSpaceView.swift */,
-				B1000000000000000bs /* CatCompanion/Cat3D/CatBehaviorManager3D.swift */,
-				B1000000000000000br /* CatCompanion/CatLocomotionEngine.swift */,
-				B1000000000000000bq /* CatCompanion/CatMaterialBindings.swift */,
-				B1000000000000000bl /* CatCompanion/CatStageView.swift */,
-				B1000000000000000bm /* CatCompanion/CatShader.metal */,
-				B1000000000000000bn /* CatCompanion/RoomNavigation.swift */,
-				B1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift */,
-				B1000000000000000bp /* CatCompanion/CatBehaviorManager.swift */,
-				B1000000000000000bk /* CatAvatar3DView.swift */,
-				B1000000000000000000000C /* AmbientVisuals.swift */,
-				B10000000000000000000015 /* Audio */,
-				B10000000000000000000018 /* FormatChecks */,
-				B10000000000000000000011 /* ScienceLibrary.swift */,
-				B10000000000000000000012 /* SettingsFeatures.swift */,
-				B10000000000000000000013 /* Science */,
-				B10000000000000000000014 /* Assets.xcassets */,
-				B10000000000000000000006 /* Info.plist */,
-			);
-			path = "轻松频率";
-			sourceTree = "<group>";
-		};
-		D10000000000000000000003 /* Products */ = {
-			isa = PBXGroup;
-			children = (
-				B10000000000000000000005 /* 轻松频率.app */,
-			);
-			name = Products;
-			sourceTree = "<group>";
-		};
 		C10000000000000000A001 /* Artwork */ = {
 			isa = PBXGroup;
 			children = (
 				C10000000000000000A002 /* Cats */,
 				C10000000000000000A006 /* Scenes */,
+				C10000000000000000A007 /* Skins */,
 			);
-			path = "Artwork";
+			path = Artwork;
 			sourceTree = "<group>";
 		};
 		C10000000000000000A002 /* Cats */ = {
@@ -267,16 +217,15 @@
 			children = (
 				C10000000000000000A003 /* Mikan */,
 			);
-			path = "Cats";
+			path = Cats;
 			sourceTree = "<group>";
 		};
 		C10000000000000000A003 /* Mikan */ = {
 			isa = PBXGroup;
 			children = (
 				C10000000000000000A004 /* Poses */,
-				C10000000000000000A005 /* WalkCycle */,
 			);
-			path = "Mikan";
+			path = Mikan;
 			sourceTree = "<group>";
 		};
 		C10000000000000000A004 /* Poses */ = {
@@ -292,48 +241,120 @@
 				B1000000000000000000000T /* KittenScratch.png */,
 				B1000000000000000000000S /* KittenSleep.png */,
 			);
-			path = "Poses";
-			sourceTree = "<group>";
-		};
-		C10000000000000000A005 /* WalkCycle */ = {
-			isa = PBXGroup;
-			children = (
-				B1000000000000000000000bj /* walkcycle.json */,
-				B1000000000000000000000az /* wc_L_00.png */,
-				B1000000000000000000000ba /* wc_L_01.png */,
-				B1000000000000000000000bb /* wc_L_02.png */,
-				B1000000000000000000000bc /* wc_L_03.png */,
-				B1000000000000000000000bd /* wc_L_04.png */,
-				B1000000000000000000000be /* wc_L_05.png */,
-				B1000000000000000000000bf /* wc_L_06.png */,
-				B1000000000000000000000bg /* wc_L_07.png */,
-				B1000000000000000000000bh /* wc_L_08.png */,
-				B1000000000000000000000bi /* wc_L_09.png */,
-				B1000000000000000000000ap /* wc_R_00.png */,
-				B1000000000000000000000aq /* wc_R_01.png */,
-				B1000000000000000000000ar /* wc_R_02.png */,
-				B1000000000000000000000as /* wc_R_03.png */,
-				B1000000000000000000000at /* wc_R_04.png */,
-				B1000000000000000000000au /* wc_R_05.png */,
-				B1000000000000000000000av /* wc_R_06.png */,
-				B1000000000000000000000aw /* wc_R_07.png */,
-				B1000000000000000000000ax /* wc_R_08.png */,
-				B1000000000000000000000ay /* wc_R_09.png */,
-			);
-			path = "WalkCycle";
+			path = Poses;
 			sourceTree = "<group>";
 		};
 		C10000000000000000A006 /* Scenes */ = {
 			isa = PBXGroup;
 			children = (
-				B1000000000000000000000F /* art-cat.png */,
-				B1000000000000000000000E /* art-focus.png */,
 				B1000000000000000000000Q /* art-home-scene.jpg */,
-				B10000000000000000000010 /* art-rain.png */,
 				B1000000000000000000000R /* art-room.jpg */,
-				B1000000000000000000000D /* art-sleep.png */,
+				B10000000000000000V2S001 /* scene_rain.png */,
+				B10000000000000000V2S002 /* scene_sea.png */,
+				B10000000000000000V2S003 /* scene_forest.png */,
+				B10000000000000000V2S004 /* scene_space.png */,
+				B10000000000000000V2S005 /* scene_snow.png */,
+				B10000000000000000V2S006 /* scene_tram.png */,
 			);
-			path = "Scenes";
+			path = Scenes;
+			sourceTree = "<group>";
+		};
+		C10000000000000000A007 /* Skins */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000SKN001 /* skin_sageHeadphones.png */,
+				B10000000000000000SKN002 /* skin_forestScarf.png */,
+				B10000000000000000SKN003 /* skin_rainBucketHat.png */,
+				B10000000000000000SKN004 /* skin_daisyClip.png */,
+				B10000000000000000SKN005 /* skin_cloudSleepCap.png */,
+				B10000000000000000SKN006 /* skin_retroRadio.png */,
+				B10000000000000000V2S007 /* whole_sageHeadphones.png */,
+				B10000000000000000V2S008 /* whole_rainBucketHat.png */,
+				B10000000000000000V2S009 /* whole_cloudSleepCap.png */,
+				B10000000000000000V2S010 /* whole_daisyClip.png */,
+				B10000000000000000V2S011 /* whole_forestScarf.png */,
+				B10000000000000000V2S012 /* skin_radioOnly.png */,
+			);
+			path = Skins;
+			sourceTree = "<group>";
+		};
+		C10000000000000000F001 /* Fonts */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000V2F001 /* NotoSerifSC-Variable.ttf */,
+			);
+			path = Fonts;
+			sourceTree = "<group>";
+		};
+		D10000000000000000000001 = {
+			isa = PBXGroup;
+			children = (
+				D10000000000000000000002 /* 轻松频率 */,
+				D10000000000000000WGT00 /* CompanionWidget */,
+				D10000000000000000000003 /* Products */,
+			);
+			sourceTree = "<group>";
+		};
+		D10000000000000000000002 /* 轻松频率 */ = {
+			isa = PBXGroup;
+			children = (
+				96878254F895433A817DE115 /* CatCompanion/Assets/Photoreal */,
+				249829DAEFBD4B038D2C6039 /* CatCompanion/Assets/Cat3D */,
+				B10000000000000000000001 /* EasyFreqApp.swift */,
+				B10000000000000000000002 /* RootView.swift */,
+				C10000000000000000A001 /* Artwork */,
+				C10000000000000000F001 /* Fonts */,
+				B10000000000000000000003 /* CalmPlayer.swift */,
+				B10000000000000000000016 /* AudioLibrary.swift */,
+				E70000000000000000000014 /* DemoMusicLibrary.swift */,
+				E70000000000000000000012 /* StreamPlayback.swift */,
+				B10000000000000000000017 /* AudioFormatSelfTest.swift */,
+				B1000000000000000000000B /* AppData.swift */,
+				B10000000000000000000000 /* BossArt.swift */,
+				B100000000000002C2 /* DesignSystem.swift */,
+				B100000000000002C3 /* ScenesFlow.swift */,
+				B100000000000002C4 /* RhythmView.swift */,
+				B10000000000000000JRN001 /* ListeningJournalView.swift */,
+				B10000000000000000RXP001 /* RoomExportView.swift */,
+				B10000000000000000SYS001 /* SystemIntegration.swift */,
+				B100000000000002C5 /* SessionView.swift */,
+				B100000000000002C7 /* Sheets.swift */,
+				B10000000000000300 /* ContextEngine.swift */,
+				B10000000000000400 /* PetSystem.swift */,
+				B10000000000000000PER001 /* CompanionPersonalizationView.swift */,
+				B10000000000000500 /* PetHome.swift */,
+				B1000000000000000e /* PetSpaceView.swift */,
+				B1000000000000000bm /* CatCompanion/CatShader.metal */,
+				B10000000000000000000015 /* Audio */,
+				B10000000000000000000018 /* FormatChecks */,
+				B10000000000000000000011 /* ScienceLibrary.swift */,
+				B10000000000000000000012 /* SettingsFeatures.swift */,
+				B10000000000000000000013 /* Science */,
+				B10000000000000000000014 /* Assets.xcassets */,
+				B10000000000000000000006 /* Info.plist */,
+			);
+			path = "轻松频率";
+			sourceTree = "<group>";
+		};
+		D10000000000000000000003 /* Products */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000000005 /* 轻松频率.app */,
+				B10000000000000000WGT006 /* CompanionWidgetExtension.appex */,
+			);
+			name = Products;
+			sourceTree = "<group>";
+		};
+		D10000000000000000WGT00 /* CompanionWidget */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000THM001 /* Thumbnails.xcassets */,
+				B10000000000000000WGT001 /* CompanionWidget.swift */,
+				B10000000000000000WGT002 /* ../轻松频率/CompanionWidgetShared.swift */,
+				B10000000000000000WGT003 /* Info.plist */,
+				B10000000000000000WGT004 /* CompanionWidget.entitlements */,
+			);
+			path = CompanionWidget;
 			sourceTree = "<group>";
 		};
 /* End PBXGroup section */
@@ -346,15 +367,34 @@
 				C10000000000000000000001 /* Frameworks */,
 				C10000000000000000000002 /* Resources */,
 				C10000000000000000000003 /* Sources */,
+				C10000000000000000WGT001 /* Embed App Extensions */,
 			);
 			buildRules = (
 			);
 			dependencies = (
+				P10000000000000000WGT002 /* PBXTargetDependency */,
 			);
 			name = "轻松频率";
 			productName = "轻松频率";
 			productReference = B10000000000000000000005 /* 轻松频率.app */;
 			productType = "com.apple.product-type.application";
+		};
+		E10000000000000000WGT001 /* CompanionWidgetExtension */ = {
+			isa = PBXNativeTarget;
+			buildConfigurationList = F10000000000000000WGT003 /* Build configuration list for PBXNativeTarget "CompanionWidgetExtension" */;
+			buildPhases = (
+				C10000000000000000WGT002 /* Frameworks */,
+				C10000000000000000WGT003 /* Resources */,
+				C10000000000000000WGT004 /* Sources */,
+			);
+			buildRules = (
+			);
+			dependencies = (
+			);
+			name = CompanionWidgetExtension;
+			productName = CompanionWidgetExtension;
+			productReference = B10000000000000000WGT006 /* CompanionWidgetExtension.appex */;
+			productType = "com.apple.product-type.app-extension";
 		};
 /* End PBXNativeTarget section */
 
@@ -366,6 +406,9 @@
 				LastUpgradeCheck = 2630;
 				TargetAttributes = {
 					E10000000000000000000001 = {
+						CreatedOnToolsVersion = 26.3;
+					};
+					E10000000000000000WGT001 = {
 						CreatedOnToolsVersion = 26.3;
 					};
 				};
@@ -384,6 +427,7 @@
 			projectRoot = "";
 			targets = (
 				E10000000000000000000001 /* 轻松频率 */,
+				E10000000000000000WGT001 /* CompanionWidgetExtension */,
 			);
 		};
 /* End PBXProject section */
@@ -393,48 +437,64 @@
 			isa = PBXResourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				B8C9C20D3EB145DFBAC6BB67 /* Photoreal in Resources */,
-				7BDD75455C9D45E99D74BB02 /* Cat3D in Resources */,
 				A10000000000000000000013 /* Audio in Resources */,
 				A10000000000000000000016 /* FormatChecks in Resources */,
-				A1000000000000000000000B /* Artwork/art-sleep.png in Resources */,
-				A1000000000000000000000P /* Artwork/KittenHero.png in Resources */,
-				A1000000000000000000000Q /* Artwork/art-home-scene.jpg in Resources */,
-				A1000000000000000000000R /* Artwork/art-room.jpg in Resources */,
-				A1000000000000000000000S /* Artwork/KittenSleep.png in Resources */,
-				A1000000000000000000000V /* Artwork/KittenPlay.png in Resources */,
-				A1000000000000000000000T /* Artwork/KittenScratch.png in Resources */,
-				A1000000000000000000000U /* Artwork/KittenEat.png in Resources */,
-				A1000000000000000000000G /* Artwork/KittenHeroBlink.png in Resources */,
-				A1000000000000000000000H /* Artwork/KittenHeroEar.png in Resources */,
-				A1000000000000000000000J /* Artwork/KittenHeroSmug.png in Resources */,
-				A1000000000000000000000K /* Artwork/KittenHeroSad.png in Resources */,
-				A1000000000000000000000ap /* Artwork/wc_R_00.png in Resources */,
-				A1000000000000000000000aq /* Artwork/wc_R_01.png in Resources */,
-				A1000000000000000000000ar /* Artwork/wc_R_02.png in Resources */,
-				A1000000000000000000000as /* Artwork/wc_R_03.png in Resources */,
-				A1000000000000000000000at /* Artwork/wc_R_04.png in Resources */,
-				A1000000000000000000000au /* Artwork/wc_R_05.png in Resources */,
-				A1000000000000000000000av /* Artwork/wc_R_06.png in Resources */,
-				A1000000000000000000000aw /* Artwork/wc_R_07.png in Resources */,
-				A1000000000000000000000ax /* Artwork/wc_R_08.png in Resources */,
-				A1000000000000000000000ay /* Artwork/wc_R_09.png in Resources */,
-				A1000000000000000000000az /* Artwork/wc_L_00.png in Resources */,
-				A1000000000000000000000ba /* Artwork/wc_L_01.png in Resources */,
-				A1000000000000000000000bb /* Artwork/wc_L_02.png in Resources */,
-				A1000000000000000000000bc /* Artwork/wc_L_03.png in Resources */,
-				A1000000000000000000000bd /* Artwork/wc_L_04.png in Resources */,
-				A1000000000000000000000be /* Artwork/wc_L_05.png in Resources */,
-				A1000000000000000000000bf /* Artwork/wc_L_06.png in Resources */,
-				A1000000000000000000000bg /* Artwork/wc_L_07.png in Resources */,
-				A1000000000000000000000bh /* Artwork/wc_L_08.png in Resources */,
-				A1000000000000000000000bi /* Artwork/wc_L_09.png in Resources */,
-				A1000000000000000000000bj /* Artwork/walkcycle.json in Resources */,
-				A1000000000000000000000C /* Artwork/art-focus.png in Resources */,
-				A1000000000000000000000D /* Artwork/art-cat.png in Resources */,
-				A1000000000000000000000E /* Artwork/art-rain.png in Resources */,
+				A1000000000000000000000P /* KittenHero.png in Resources */,
+				A1000000000000000000000Q /* art-home-scene.jpg in Resources */,
+				A1000000000000000000000R /* art-room.jpg in Resources */,
+				A1000000000000000000000S /* KittenSleep.png in Resources */,
+				A1000000000000000000000V /* KittenPlay.png in Resources */,
+				A1000000000000000000000T /* KittenScratch.png in Resources */,
+				A1000000000000000000000U /* KittenEat.png in Resources */,
+				A1000000000000000000000G /* KittenHeroBlink.png in Resources */,
+				A1000000000000000000000H /* KittenHeroEar.png in Resources */,
+				A1000000000000000000000J /* KittenHeroSmug.png in Resources */,
+				A1000000000000000000000K /* KittenHeroSad.png in Resources */,
 				A10000000000000000000011 /* Science in Resources */,
 				A10000000000000000000012 /* Assets.xcassets in Resources */,
+				A10000000000000000SKN001 /* skin_sageHeadphones.png in Resources */,
+				A10000000000000000SKN002 /* skin_forestScarf.png in Resources */,
+				A10000000000000000SKN003 /* skin_rainBucketHat.png in Resources */,
+				A10000000000000000SKN004 /* skin_daisyClip.png in Resources */,
+				A10000000000000000SKN005 /* skin_cloudSleepCap.png in Resources */,
+				A10000000000000000SKN006 /* skin_retroRadio.png in Resources */,
+				A10000000000000000V2S001 /* scene_rain.png in Resources */,
+				A10000000000000000V2S002 /* scene_sea.png in Resources */,
+				A10000000000000000V2S003 /* scene_forest.png in Resources */,
+				A10000000000000000V2S004 /* scene_space.png in Resources */,
+				A10000000000000000V2S005 /* scene_snow.png in Resources */,
+				A10000000000000000V2S006 /* scene_tram.png in Resources */,
+				A10000000000000000V2S007 /* whole_sageHeadphones.png in Resources */,
+				A10000000000000000V2S008 /* whole_rainBucketHat.png in Resources */,
+				A10000000000000000V2S009 /* whole_cloudSleepCap.png in Resources */,
+				A10000000000000000V2S010 /* whole_daisyClip.png in Resources */,
+				A10000000000000000V2S011 /* whole_forestScarf.png in Resources */,
+				A10000000000000000V2S012 /* skin_radioOnly.png in Resources */,
+				A10000000000000000V2F001 /* NotoSerifSC-Variable.ttf in Resources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
+		C10000000000000000WGT003 /* Resources */ = {
+			isa = PBXResourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000THM001 /* Thumbnails.xcassets in Resources */,
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -445,43 +505,52 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
-				891769372D484BC1BA1D213E /* PhotorealPetRoomView.swift in Sources */,
-				74DD792EDEF84E9CB70F3943 /* PhotorealCatView.swift in Sources */,
-				CBD6352FE6174F148922D588 /* RealtimeCatRoomView.swift in Sources */,
 				A10000000000000000000001 /* EasyFreqApp.swift in Sources */,
 				A10000000000000000000002 /* RootView.swift in Sources */,
 				A10000000000000000000003 /* CalmPlayer.swift in Sources */,
 				A10000000000000000000014 /* AudioLibrary.swift in Sources */,
+				E70000000000000000000013 /* DemoMusicLibrary.swift in Sources */,
+				E70000000000000000000011 /* StreamPlayback.swift in Sources */,
 				A10000000000000000000015 /* AudioFormatSelfTest.swift in Sources */,
 				A10000000000000000000009 /* AppData.swift in Sources */,
 				A10000000000000000000000 /* BossArt.swift in Sources */,
 				A100000000000001C2 /* DesignSystem.swift in Sources */,
 				A100000000000001C3 /* ScenesFlow.swift in Sources */,
 				A100000000000001C4 /* RhythmView.swift in Sources */,
+				A10000000000000000JRN001 /* ListeningJournalView.swift in Sources */,
+				A10000000000000000RXP001 /* RoomExportView.swift in Sources */,
+				A10000000000000000SYS001 /* SystemIntegration.swift in Sources */,
+				A10000000000000000WGT006 /* ../轻松频率/CompanionWidgetShared.swift in Sources */,
 				A100000000000001C5 /* SessionView.swift in Sources */,
-				A100000000000001C6 /* SetupFlows.swift in Sources */,
 				A100000000000001C7 /* Sheets.swift in Sources */,
-				A100000000000001C8 /* SongSongView.swift in Sources */,
 				A10000000000000300 /* ContextEngine.swift in Sources */,
 				A10000000000000400 /* PetSystem.swift in Sources */,
+				A10000000000000000PER001 /* CompanionPersonalizationView.swift in Sources */,
 				A10000000000000500 /* PetHome.swift in Sources */,
-				A10000000000000600 /* PetRoom.swift in Sources */,
 				A1000000000000000e /* PetSpaceView.swift in Sources */,
-				A1000000000000000bs /* CatCompanion/Cat3D/CatBehaviorManager3D.swift in Sources */,
-				A1000000000000000br /* CatCompanion/CatLocomotionEngine.swift in Sources */,
-				A1000000000000000bq /* CatCompanion/CatMaterialBindings.swift in Sources */,
-				A1000000000000000bl /* CatCompanion/CatStageView.swift in Sources */,
-				A1000000000000000bn /* CatCompanion/RoomNavigation.swift in Sources */,
-				A1000000000000000bo /* CatCompanion/CatLocomotionEngine.swift in Sources */,
-				A1000000000000000bp /* CatCompanion/CatBehaviorManager.swift in Sources */,
-				A1000000000000000bk /* CatAvatar3DView.swift in Sources */,
-				A1000000000000000000000A /* AmbientVisuals.swift in Sources */,
 				A1000000000000000000000F /* ScienceLibrary.swift in Sources */,
 				A10000000000000000000010 /* SettingsFeatures.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
+		C10000000000000000WGT004 /* Sources */ = {
+			isa = PBXSourcesBuildPhase;
+			buildActionMask = 2147483647;
+			files = (
+				A10000000000000000WGT001 /* CompanionWidget.swift in Sources */,
+				A10000000000000000WGT002 /* ../轻松频率/CompanionWidgetShared.swift in Sources */,
+			);
+			runOnlyForDeploymentPostprocessing = 0;
+		};
 /* End PBXSourcesBuildPhase section */
+
+/* Begin PBXTargetDependency section */
+		P10000000000000000WGT002 /* PBXTargetDependency */ = {
+			isa = PBXTargetDependency;
+			target = E10000000000000000WGT001 /* CompanionWidgetExtension */;
+			targetProxy = P10000000000000000WGT001 /* PBXContainerItemProxy */;
+		};
+/* End PBXTargetDependency section */
 
 /* Begin XCBuildConfiguration section */
 		F10000000000000000000003 /* Debug */ = {
@@ -489,7 +558,7 @@
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 			};
@@ -500,7 +569,7 @@
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				CLANG_ENABLE_MODULES = YES;
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				SDKROOT = iphoneos;
 				SWIFT_VERSION = 5.0;
 			};
@@ -509,12 +578,15 @@
 		F10000000000000000000005 /* Debug */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "轻松频率/轻松频率.entitlements";
+				COPY_PHASE_STRIP = NO;
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8PQ9HS87AP;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "轻松频率/Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.company.quietflowprototype;
 				PRODUCT_NAME = "$(TARGET_NAME)";
@@ -532,19 +604,77 @@
 		F10000000000000000000006 /* Release */ = {
 			isa = XCBuildConfiguration;
 			buildSettings = {
+				ALWAYS_EMBED_SWIFT_STANDARD_LIBRARIES = YES;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
+				CODE_SIGN_ENTITLEMENTS = "轻松频率/轻松频率.entitlements";
 				CURRENT_PROJECT_VERSION = 1;
 				DEVELOPMENT_TEAM = 8PQ9HS87AP;
 				EXCLUDED_SOURCE_FILE_NAMES = FormatChecks;
 				GENERATE_INFOPLIST_FILE = NO;
 				INFOPLIST_FILE = "轻松频率/Info.plist";
-				IPHONEOS_DEPLOYMENT_TARGET = 18.0;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
 				MARKETING_VERSION = 1.0;
 				PRODUCT_BUNDLE_IDENTIFIER = com.company.quietflowprototype;
 				PRODUCT_NAME = "$(TARGET_NAME)";
 				SDKROOT = iphoneos;
 				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SUPPORTS_MACCATALYST = NO;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Release;
+		};
+		F10000000000000000WGT001 /* Debug */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CompanionWidget/CompanionWidget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8PQ9HS87AP;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CompanionWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.company.quietflowprototype.CompanionWidget;
+				PRODUCT_NAME = CompanionWidgetExtension;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
+				SWIFT_ACTIVE_COMPILATION_CONDITIONS = DEBUG;
+				SWIFT_EMIT_LOC_STRINGS = YES;
+				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+				SWIFT_VERSION = 5.0;
+				TARGETED_DEVICE_FAMILY = "1,2";
+			};
+			name = Debug;
+		};
+		F10000000000000000WGT002 /* Release */ = {
+			isa = XCBuildConfiguration;
+			buildSettings = {
+				CODE_SIGN_ENTITLEMENTS = CompanionWidget/CompanionWidget.entitlements;
+				CURRENT_PROJECT_VERSION = 1;
+				DEVELOPMENT_TEAM = 8PQ9HS87AP;
+				GENERATE_INFOPLIST_FILE = NO;
+				INFOPLIST_FILE = CompanionWidget/Info.plist;
+				IPHONEOS_DEPLOYMENT_TARGET = 26.0;
+				LD_RUNPATH_SEARCH_PATHS = (
+					"$(inherited)",
+					"@executable_path/Frameworks",
+					"@executable_path/../../Frameworks",
+				);
+				MARKETING_VERSION = 1.0;
+				PRODUCT_BUNDLE_IDENTIFIER = com.company.quietflowprototype.CompanionWidget;
+				PRODUCT_NAME = CompanionWidgetExtension;
+				SDKROOT = iphoneos;
+				SKIP_INSTALL = YES;
+				STRIP_INSTALLED_PRODUCT = NO;
+				SUPPORTED_PLATFORMS = "iphoneos iphonesimulator";
 				SWIFT_EMIT_LOC_STRINGS = YES;
 				SWIFT_VERSION = 5.0;
 				TARGETED_DEVICE_FAMILY = "1,2";
@@ -568,6 +698,15 @@
 			buildConfigurations = (
 				F10000000000000000000005 /* Debug */,
 				F10000000000000000000006 /* Release */,
+			);
+			defaultConfigurationIsVisible = 0;
+			defaultConfigurationName = Release;
+		};
+		F10000000000000000WGT003 /* Build configuration list for PBXNativeTarget "CompanionWidgetExtension" */ = {
+			isa = XCConfigurationList;
+			buildConfigurations = (
+				F10000000000000000WGT001 /* Debug */,
+				F10000000000000000WGT002 /* Release */,
 			);
 			defaultConfigurationIsVisible = 0;
 			defaultConfigurationName = Release;

@@ -1,6 +1,53 @@
 # 更新日志
 
-本文件记录 2026 年 11 月 5 日至 11 月 10 日的原型交接与集中开发。内容按实际代码和已执行的验证整理；计划中的功能不列为已完成。
+本文件按日期记录 EasyFreq 的开发更新、验证结果和待验收事项。
+
+## 2026-11-25 · 房间光感、共听票根与灵动岛
+
+### 新增与调整
+
+- 房间背景、窗光和橘子共用时段、天气与壁炉灯状态，切换时同步调整明暗和色温。
+- 共听票根接入实时城市天气，撕票后可直达手账。票根、手账和导出共用同一份天气与共听时长。棉纸票根和窗景明信片支持换图、动态编号及 PNG 导出。
+- 新增灵动岛紧凑、极简和展开视图，以及锁屏实时活动。支持暂停和继续共听、切换呼噜，以及「推窗」直达播放器。
+- 新增床头伴睡夜灯组件，显示大时钟和定时提示，轻触可在后台开始共听。小尺寸和中尺寸桌面组件补齐场景与橘猫穿搭图。
+- 保留小鱼干、成长等级、日常喂食和皮肤掉落兑换（皮肤掉落约每 15 分钟一件，小鱼干日上限由 50 调整为 60）。
+- 播放内核支持主轨串流（`StreamPlayback.swift`），雨声、壁炉、呼噜为独立分层，可分别开关和调音量，无需音频素材即可合成。
+- 新增本地云播演示：声景页「云端曲库」经本机回环地址从 Mac 按需串流（`scripts/serve_audio.py`、`启动本地曲库.command`），仅模拟器显示。
+- 新增橘子说话风格选择（安静陪伴／温柔鼓励／轻松活泼）。
+
+### 修复与性能
+
+- 修复声景页筛选胶囊的点击命中问题。
+- 将 PNG 渲染推迟到导出时执行，为房间位图缓存设定 16 MiB 上限，移除启动全量预热和播放器重复的全屏背景。小组件使用缩略素材，仅在展示字段变化时刷新。
+
+### 数据与养成修复
+
+- 手动保存的票根单独归档（升级自动迁移，保留日期、天气、备注与编号），不再与自动生成的最近回忆共用数量上限；自动回忆单独保留最近 12 条。
+- 月历可按日期与声景找到单独保存的票根，清理播放明细后不再显示空白。
+- 周统计按播放明细计时；新票根按本次实际播放时间计时（暂停、缓冲、拖动进度不计入，跨曲累计），修复同一段聆听在撕票后被重复计时的问题。
+- 共听成长与皮肤掉落改为按新增播放时间累计，修复记录滚出最近 200 条后成长停滞、以及长时间开 App 沿用前一天小鱼干额度的问题。
+- 床头台灯改用独立的本机设置，不再连带改变壁炉声音量；房间、播放器和导出的灯光读取同一设置。
+
+### 清理与工程
+
+- 下线旧的三维与写实预渲染猫咪管线：删除 CatCompanion 整套代码与写实 kitten 视频、CatAvatar3DView、PetRoom、SetupFlows、SongSongView、AmbientVisuals、旧左右走路序列帧、PetBegging—PetWink 表情包图片和四张旧场景插画。当前首页改用 Artwork/Cats/Mikan/Poses 二维姿势贴图与 Artwork/Skins 整猫穿搭。
+- 新增小组件扩展工程 CompanionWidget（灵动岛、锁屏实时活动、桌面组件与床头夜灯）；主 App 新增 App Groups、实时活动能力、自定义 URL scheme `easyfreq` 与内置 Noto Serif SC 字体。
+- 工程与文档同步：README 重写为 11 月 25 日模拟器预览版说明，资产契约与 3D 骨架预留文档标注旧资产清理情况，新增本地云播核查、本周更新日志与 Codex 交接文档。
+
+### 关键文件
+
+- 新增：`CompanionWidget/`；`轻松频率/` 下 SystemIntegration、StreamPlayback、RoomExportView、ListeningJournalView、CompanionPersonalizationView、CompanionWidgetShared、DemoMusicLibrary.swift；`轻松频率.entitlements`；`Fonts/`、`Artwork/Skins/`、`Artwork/Scenes/scene_*.png`；`scripts/serve_audio.py`、`scripts/generate_painterly_skins.swift`、`启动本地曲库.command`。
+- 删除：`轻松频率/CatCompanion/`（含 Assets/Photoreal）、CatAvatar3DView.swift、PetRoom.swift、SetupFlows.swift、SongSongView.swift、AmbientVisuals.swift、旧走路帧与 Pet* 图片；`scripts/check_cat_grounding.py`。
+- 大改：PetHome、PetSystem、PetSpaceView、RootView、SessionView、RhythmView、ScenesFlow、Sheets、ContextEngine、CalmPlayer、DesignSystem、project.pbxproj、Info.plist。
+
+### 同步说明
+
+- 本轮内容为本地/Antigravity 协作改动，尚未同步到 GitHub；Git 凭据本次不可用，推送留待凭据恢复后快进提交。
+
+### 验证与待验收
+
+- 本地 iPhone 17 Pro 模拟器 Debug 和 Release 构建通过。已验证房间灯光联动、天气票根存入手账、PNG 导出、灵动岛和锁屏视图，以及在桌面轻触床头卡启动共听。
+- 内存优化尚未通过验收。主程序模拟器峰值最高为 117 MB。最终 Release 复测中，两个独立小组件进程分别达到 36 MB 和 32 MB，高于项目的 30 MB 目标。真机 Jetsam 和系统横屏 StandBy 的实际排版仍待验证。
 
 ## 2026-11-10 · 场景体系对齐老板版（免选择 + 专辑板块）
 
