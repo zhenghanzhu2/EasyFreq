@@ -7,13 +7,14 @@ struct SettingsSection<Content: View>: View {
     @ViewBuilder let content: Content
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 9) {
             Text(title)
-                .font(.system(size: 13, weight: .bold, design: .rounded))
+                .font(.bodyFont(12, weight: .semibold))
+                .tracking(0.6)
                 .foregroundStyle(Palette.muted)
-                .padding(.leading, 4)
+                .padding(.leading, 6)
             VStack(spacing: 0) { content }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                .paperCard(cornerRadius: 20, shadowRadius: 8)
         }
     }
 }
@@ -22,23 +23,27 @@ struct SettingsRow: View {
     let icon: String
     let title: String
     var subtitle: String = ""
-    var color: Color = Palette.sky
+    var color: Color = Palette.sage
     var showsChevron = false
 
     var body: some View {
         HStack(spacing: 13) {
             Image(systemName: icon)
-                .font(.system(size: 16, weight: .semibold))
+                .font(.system(size: 14.5, weight: .semibold))
                 .foregroundStyle(color)
                 .frame(width: 34, height: 34)
-                .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 10))
-            VStack(alignment: .leading, spacing: 4) {
+                .background(Palette.surfaceLight, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                .overlay(
+                    RoundedRectangle(cornerRadius: 10, style: .continuous)
+                        .stroke(Palette.border.opacity(0.75), lineWidth: 0.8)
+                )
+            VStack(alignment: .leading, spacing: 3) {
                 Text(title)
-                    .font(.system(size: 16, weight: .semibold, design: .rounded))
+                    .font(.bodyFont(15, weight: .medium))
                     .foregroundStyle(Palette.text)
                 if !subtitle.isEmpty {
                     Text(subtitle)
-                        .font(.system(size: 12, design: .rounded))
+                        .font(.bodyFont(12))
                         .foregroundStyle(Palette.muted)
                         .lineSpacing(2)
                 }
@@ -46,8 +51,8 @@ struct SettingsRow: View {
             Spacer(minLength: 6)
             if showsChevron {
                 Image(systemName: "chevron.right")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(Palette.muted)
+                    .font(.system(size: 11.5, weight: .semibold))
+                    .foregroundStyle(Palette.muted.opacity(0.75))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -77,12 +82,16 @@ struct SettingsNote: View {
 
     var body: some View {
         Text(text)
-            .font(.system(size: 13, design: .rounded))
+            .font(.bodyFont(12.5))
             .foregroundStyle(Palette.muted)
             .lineSpacing(4)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(16)
-            .background(Palette.surfaceLight, in: RoundedRectangle(cornerRadius: 17))
+            .padding(15)
+            .background(Palette.surfaceLight, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 16, style: .continuous)
+                    .stroke(Palette.border.opacity(0.7), lineWidth: 0.8)
+            )
     }
 }
 
@@ -91,21 +100,22 @@ struct LocalExperienceView: View {
         SettingsDetailView(title: "使用方式") {
             VStack(alignment: .leading, spacing: 12) {
                 Image(systemName: "iphone.gen3")
-                    .font(.system(size: 38))
-                    .foregroundStyle(Palette.sky)
+                    .font(.system(size: 34))
+                    .foregroundStyle(Palette.sage)
                 Text("你的安静空间，只属于这台设备")
-                    .font(.system(size: 24, weight: .bold, design: .rounded))
+                    .font(.display(22, weight: .semibold))
                     .foregroundStyle(Palette.text)
                 Text("轻松频率目前不需要账号，也没有订阅项目。四段声景、收藏、聆听历史和状态签到均可直接使用。")
-                    .font(.system(size: 15, design: .rounded))
+                    .font(.bodyFont(14))
                     .foregroundStyle(Palette.muted)
-                    .lineSpacing(4)
+                    .lineSpacing(5)
             }
             .padding(20)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22))
+            .paperCard(cornerRadius: 22, shadowRadius: 8)
+
             SettingsSection(title: "数据与设备") {
                 NavigationLink { MyDataView() } label: {
-                    SettingsRow(icon: "internaldrive", title: "我的数据", subtitle: "查看、导出或删除本地记录", color: Palette.purple, showsChevron: true)
+                    SettingsRow(icon: "internaldrive", title: "我的数据", subtitle: "查看、导出或删除本地记录", color: Palette.sage, showsChevron: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -166,38 +176,41 @@ struct ReminderSettingsView: View {
         SettingsDetailView(title: "聆听提醒") {
             VStack(alignment: .leading, spacing: 15) {
                 Toggle(isOn: Binding(get: { enabled }, set: { changeReminder($0) })) {
-                    VStack(alignment: .leading, spacing: 5) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Text("每日提醒")
-                            .font(.system(size: 17, weight: .semibold, design: .rounded))
+                            .font(.bodyFont(16, weight: .semibold))
                         Text("在选定时间留一点安静给自己")
-                            .font(.system(size: 12, design: .rounded))
+                            .font(.bodyFont(12))
                             .foregroundStyle(Palette.muted)
                     }
                 }
-                .tint(Palette.blue)
+                .tint(Palette.sage)
                 .disabled(updating)
-                if updating { ProgressView().tint(Palette.sky) }
+                if updating { ProgressView().tint(Palette.sage) }
                 if enabled {
+                    Divider().overlay(Palette.border)
                     DatePicker("提醒时间", selection: $time, displayedComponents: .hourAndMinute)
-                        .font(.system(size: 16, weight: .medium, design: .rounded))
+                        .font(.bodyFont(15, weight: .medium))
+                        .tint(Palette.sage)
                         .onChange(of: time) { _, newTime in
                             savedMinutes = Calendar.current.component(.hour, from: newTime) * 60 + Calendar.current.component(.minute, from: newTime)
                             changeReminder(true)
                         }
                     Text("每天 \(time.formatted(date: .omitted, time: .shortened)) · 本机通知")
-                        .font(.system(size: 12, design: .rounded))
+                        .font(.bodyFont(12))
                         .foregroundStyle(Palette.muted)
                 }
             }
             .foregroundStyle(Palette.text)
             .padding(18)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+            .paperCard(cornerRadius: 20, shadowRadius: 8)
+
             if permission == .denied {
                 SettingsNote(text: "系统通知权限已关闭。请在系统设置中允许通知后，再回来开启提醒。")
                 Link(destination: URL(string: UIApplication.openSettingsURLString)!) {
-                    SettingsRow(icon: "gear", title: "打开系统设置", color: Palette.blue, showsChevron: true)
+                    SettingsRow(icon: "gear", title: "打开系统设置", color: Palette.sage, showsChevron: true)
                 }
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                .paperCard(cornerRadius: 20, shadowRadius: 8)
             }
             SettingsNote(text: "提醒是每天重复的本地通知，不需要账号或联网。系统处于静音或专注模式时，提醒的展示方式由系统决定。卸载应用会删除提醒。")
         }
@@ -281,12 +294,12 @@ struct OfflineContentView: View {
             SettingsNote(text: "所有已安装内容都会保留在本机，无需额外下载，也不会在后台消耗流量。这里显示的是应用包内资源的实际大小。")
             SettingsSection(title: "声景") {
                 ForEach(Array(audioItems.enumerated()), id: \.element.id) { index, item in
-                    if index > 0 { Divider().padding(.leading, 63) }
+                    if index > 0 { Divider().overlay(Palette.border).padding(.leading, 62) }
                     SettingsRow(
                         icon: item.bytes > 0 ? "checkmark.circle.fill" : "exclamationmark.circle",
                         title: item.title,
                         subtitle: "\(item.detail) · \(ByteCountFormatter.string(fromByteCount: item.bytes, countStyle: .file))",
-                        color: item.bytes > 0 ? Palette.green : Palette.orange
+                        color: item.bytes > 0 ? Palette.sage : Palette.peach
                     )
                 }
             }
@@ -295,7 +308,7 @@ struct OfflineContentView: View {
                     icon: "book.closed.fill",
                     title: "聆听科学 · 10 篇文章",
                     subtitle: "正文与配图已收录 · \(ByteCountFormatter.string(fromByteCount: articleBytes, countStyle: .file))",
-                    color: Palette.purple
+                    color: Palette.peach
                 )
             }
             SettingsNote(text: "这些内容是应用安装包的一部分，不能单独删除；如需释放空间，可通过系统管理应用。收听或阅读本身不需要网络。")
@@ -313,22 +326,22 @@ struct AccessibilitySettingsView: View {
             SettingsSection(title: "阅读") {
                 VStack(alignment: .leading, spacing: 14) {
                     Text("文章正文字号")
-                        .font(.system(size: 16, weight: .semibold, design: .rounded))
+                        .font(.bodyFont(15, weight: .semibold))
                         .foregroundStyle(Palette.text)
                     Text("声音有节律，阅读有自己的速度。")
-                        .font(.system(size: textSize, design: .rounded))
+                        .font(.bodyFont(textSize))
                         .foregroundStyle(Palette.text)
                         .lineSpacing(textSize * 0.35)
                     Slider(value: $textSize, in: 16...24, step: 1) {
                         Text("正文字号")
                     } minimumValueLabel: {
-                        Text("A").font(.system(size: 14))
+                        Text("A").font(.bodyFont(13))
                     } maximumValueLabel: {
-                        Text("A").font(.system(size: 24))
+                        Text("A").font(.bodyFont(21))
                     }
-                    .tint(Palette.sky)
+                    .tint(Palette.sage)
                     Text("\(Int(textSize)) 点 · 在「聆听科学」阅读页即时生效")
-                        .font(.system(size: 12, design: .rounded))
+                        .font(.bodyFont(12))
                         .foregroundStyle(Palette.muted)
                 }
                 .padding(16)
@@ -336,22 +349,22 @@ struct AccessibilitySettingsView: View {
             SettingsSection(title: "动态与触感") {
                 Toggle(isOn: $haptics) {
                     VStack(alignment: .leading, spacing: 4) {
-                        Text("轻触涟漪的触感反馈")
-                        Text("在播放页按住插画并松开时振动")
-                            .font(.system(size: 12, design: .rounded))
+                        Text("橘子呼噜与互动触感")
+                            .font(.bodyFont(15, weight: .medium))
+                        Text("抚摸橘子、长按呼噜共振与轻触交互时振动")
+                            .font(.bodyFont(12))
                             .foregroundStyle(Palette.muted)
                     }
                 }
-                .font(.system(size: 16, weight: .medium, design: .rounded))
                 .foregroundStyle(Palette.text)
-                .tint(Palette.blue)
+                .tint(Palette.sage)
                 .padding(16)
             }
-            SettingsNote(text: reduceMotion ? "系统已开启「减少动态效果」，播放页已停止连续动画和触摸涟漪。你可以在系统辅助功能设置中调整。" : "播放页会跟随系统的「减少动态效果」设置；开启后会停止连续动画和触摸涟漪。应用也支持 VoiceOver 阅读主要操作。")
+            SettingsNote(text: reduceMotion ? "系统已开启「减少动态效果」，已减弱连续动画。你可以在系统辅助功能设置中调整。" : "界面动效会跟随系统的「减少动态效果」设置；应用也支持 VoiceOver 阅读主要操作。")
             Link(destination: URL(string: UIApplication.openSettingsURLString)!) {
-                SettingsRow(icon: "gear", title: "打开系统辅助功能设置", subtitle: "调整减少动态效果、VoiceOver 等", color: Palette.blue, showsChevron: true)
+                SettingsRow(icon: "gear", title: "打开系统辅助功能设置", subtitle: "调整减少动态效果、VoiceOver 等", color: Palette.sage, showsChevron: true)
             }
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+            .paperCard(cornerRadius: 20, shadowRadius: 8)
         }
     }
 }
@@ -362,26 +375,26 @@ struct SupportView: View {
     var body: some View {
         SettingsDetailView(title: "支持") {
             Text("需要一点帮助？")
-                .font(.system(size: 25, weight: .bold, design: .rounded))
+                .font(.display(24, weight: .semibold))
                 .foregroundStyle(Palette.text)
             SettingsSection(title: "常见问题") {
                 helpRow("音频需要联网吗？", answer: "不需要。四段声景都已包含在安装包中，可以离线播放。首次安装后无需等待下载。")
-                Divider().padding(.leading, 16)
+                Divider().overlay(Palette.border).padding(.leading, 16)
                 helpRow("怎样获得更好的聆听体验？", answer: "选择安静环境，以舒适音量聆听。涉及双耳节拍的内容需要左右声道分离，建议使用立体声耳机。")
-                Divider().padding(.leading, 16)
+                Divider().overlay(Palette.border).padding(.leading, 16)
                 helpRow("签到结果是诊断吗？", answer: "不是。状态签到用于记录当下感受，不构成医学诊断。持续不适或影响生活时，请寻求专业支持。")
             }
             SettingsSection(title: "联系我们") {
                 Link(destination: URL(string: "mailto:qspv@soka.tv?subject=%E8%BD%BB%E6%9D%BE%E9%A2%91%E7%8E%87%20App%20%E5%8F%8D%E9%A6%88")!) {
-                    SettingsRow(icon: "envelope", title: "邮件反馈", subtitle: "qspv@soka.tv", color: Palette.blue, showsChevron: true)
+                    SettingsRow(icon: "envelope", title: "邮件反馈", subtitle: "qspv@soka.tv", color: Palette.sage, showsChevron: true)
                 }
-                Divider().padding(.leading, 63)
+                Divider().overlay(Palette.border).padding(.leading, 62)
                 Link(destination: URL(string: "tel:0755-83259870")!) {
-                    SettingsRow(icon: "phone", title: "联系电话", subtitle: "0755-83259870", color: Palette.green, showsChevron: true)
+                    SettingsRow(icon: "phone", title: "联系电话", subtitle: "0755-83259870", color: Palette.peach, showsChevron: true)
                 }
-                Divider().padding(.leading, 63)
+                Divider().overlay(Palette.border).padding(.leading, 62)
                 Link(destination: URL(string: "https://easyfreq.cn/explore")!) {
-                    SettingsRow(icon: "safari", title: "访问轻松频率官网", subtitle: "easyfreq.cn/explore · 需要网络", color: Palette.purple, showsChevron: true)
+                    SettingsRow(icon: "safari", title: "访问轻松频率官网", subtitle: "easyfreq.cn/explore · 需要网络", color: Palette.sage, showsChevron: true)
                 }
             }
             SettingsNote(text: "深圳音序科技有限公司 · 公众号「EasyFreq」。邮件和电话会交由系统对应的应用处理。")
@@ -391,16 +404,16 @@ struct SupportView: View {
     private func helpRow(_ title: String, answer: String) -> some View {
         DisclosureGroup {
             Text(answer)
-                .font(.system(size: 13, design: .rounded))
+                .font(.bodyFont(13))
                 .foregroundStyle(Palette.muted)
-                .lineSpacing(3)
+                .lineSpacing(4)
                 .padding(.top, 8)
         } label: {
             Text(title)
-                .font(.system(size: 15, weight: .semibold, design: .rounded))
+                .font(.bodyFont(14.5, weight: .semibold))
                 .foregroundStyle(Palette.text)
         }
-        .tint(Palette.sky)
+        .tint(Palette.sage)
         .padding(16)
     }
 }
@@ -453,22 +466,23 @@ struct MyDataView: View {
                 dataStat("\(player.checkInRecords.count)", label: "签到记录")
             }
             .padding(.vertical, 18)
-            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+            .paperCard(cornerRadius: 20, shadowRadius: 8)
+
             if let export {
                 ShareLink(item: export, preview: SharePreview("轻松频率 · 本地数据", icon: Image(systemName: "square.and.arrow.up"))) {
-                    SettingsRow(icon: "square.and.arrow.up", title: "导出我的数据", subtitle: "收藏、聆听历史与签到答案 · JSON", color: Palette.blue)
+                    SettingsRow(icon: "square.and.arrow.up", title: "导出我的数据", subtitle: "收藏、聆听历史与签到答案 · JSON", color: Palette.sage)
                 }
                 .buttonStyle(.plain)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                .paperCard(cornerRadius: 20, shadowRadius: 8)
             }
             SettingsSection(title: "删除本地记录") {
                 Button { clearing = .favorites } label: {
-                    SettingsRow(icon: "heart", title: "清除全部收藏", subtitle: "不影响聆听与签到记录", color: Palette.orange)
+                    SettingsRow(icon: "heart", title: "清除全部收藏", subtitle: "不影响聆听与签到记录", color: Palette.peach)
                 }
                 .buttonStyle(.plain)
-                Divider().padding(.leading, 63)
+                Divider().overlay(Palette.border).padding(.leading, 62)
                 Button { clearing = .history } label: {
-                    SettingsRow(icon: "trash", title: "删除聆听与签到记录", subtitle: "不影响收藏，此操作不能撤销", color: Palette.orange)
+                    SettingsRow(icon: "trash", title: "删除聆听与签到记录", subtitle: "不影响收藏，此操作不能撤销", color: Palette.peach)
                 }
                 .buttonStyle(.plain)
             }
@@ -490,12 +504,12 @@ struct MyDataView: View {
     }
 
     private func dataStat(_ value: String, label: String) -> some View {
-        VStack(spacing: 7) {
+        VStack(spacing: 6) {
             Text(value)
-                .font(.system(size: 28, weight: .bold, design: .rounded))
+                .font(.display(26, weight: .semibold))
                 .foregroundStyle(Palette.text)
             Text(label)
-                .font(.system(size: 11, design: .rounded))
+                .font(.bodyFont(11.5))
                 .foregroundStyle(Palette.muted)
         }
         .frame(maxWidth: .infinity)

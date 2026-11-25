@@ -1,0 +1,29 @@
+{
+  "source": "User-provided OBJ and PBR textures",
+  "files": {
+    "d5567e91433b4724a5a20bd3bd42cddb.obj": {
+      "bytes": 106750920,
+      "sha256": "780b2a16a7f30ae4d5013c91a0cae03c59cbd367f7bfe890e7c4df732f7face9"
+    },
+    "material.mtl": {
+      "bytes": 245,
+      "sha256": "9850ae5248d6dbf106daf4d0ba88a74ecfab339015525940460521a52d6c17f9"
+    },
+    "texture_pbr_20250901.png": {
+      "bytes": 20235613,
+      "sha256": "4112fbd6d61e4b14d5745af80f6a65f24ae7b9e85b32576363b31ad7527aa3aa"
+    },
+    "texture_pbr_20250901_metallic.png": {
+      "bytes": 6032197,
+      "sha256": "d4fde56fe6b2b1a194986db851368906855ea7500296da789d750fcfdde91b7d"
+    },
+    "texture_pbr_20250901_normal.png": {
+      "bytes": 10201056,
+      "sha256": "cdb407d94c8593b91bc86c62959b80b56573cd56b405f712335740fab43cf495"
+    },
+    "texture_pbr_20250901_roughness.png": {
+      "bytes": 4668691,
+      "sha256": "58d348029db71dc430f508e7377448ce2ad951e1ed703927753657d9789f935f"
+    }
+  }
+}

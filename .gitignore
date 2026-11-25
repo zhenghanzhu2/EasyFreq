@@ -39,3 +39,7 @@ xcuserdata/
 *.dSYM/
 evidence/
 verification/
+
+# Local Python caches from asset build / audit tools
+__pycache__/
+*.pyc
