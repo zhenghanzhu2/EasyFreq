@@ -445,51 +445,45 @@ func trackColor(_ track: SoundTrack) -> Color {
     }
 }
 
-// MARK: - 液态玻璃自适应开关（同时支持 App 内置开关 + 系统原生「降低透明度」）
+// MARK: - 可调液态玻璃
+enum LiquidGlassSettings {
+    static let enabledKey = "quietflow.liquidGlass"
+    static let intensityKey = "quietflow.liquidGlassIntensity"
+    static let defaultIntensity = 0.55
+
+    static func isActive(enabled: Bool, intensity: Double, reduceTransparency: Bool) -> Bool {
+        enabled && intensity > 0 && !reduceTransparency
+    }
+}
 
 struct AdaptiveGlassModifier<S: Shape>: ViewModifier {
-    @AppStorage("quietflow.liquidGlass") private var liquidGlassEnabled = true
+    @AppStorage(LiquidGlassSettings.enabledKey) private var enabled = true
+    @AppStorage(LiquidGlassSettings.intensityKey) private var intensity = LiquidGlassSettings.defaultIntensity
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.colorScheme) private var colorScheme
 
     let shape: S
     let interactive: Bool
 
-    private var shouldUseGlass: Bool {
-        liquidGlassEnabled && !reduceTransparency
-    }
-
     func body(content: Content) -> some View {
-        if shouldUseGlass {
-            content.glassEffect(interactive ? .regular.interactive() : .regular, in: shape)
+        let amount = min(1, max(0, intensity))
+        let dim = colorScheme == .dark
+        let backing = dim
+            ? Color(red: 0.165, green: 0.133, blue: 0.118)
+            : Color(red: 1, green: 0.992, blue: 0.984)
+
+        if LiquidGlassSettings.isActive(enabled: enabled, intensity: amount, reduceTransparency: reduceTransparency) {
+            let tint = backing.opacity((dim ? 0.88 : 0.82) - amount * 0.61)
+            let glass = Glass.regular.tint(tint)
+            content
+                .glassEffect(interactive ? glass.interactive() : glass, in: shape)
+                .overlay(shape.stroke(.white.opacity(dim ? 0.08 + 0.14 * amount : 0.36 + 0.37 * amount), lineWidth: 0.8))
         } else {
             content
-                .background(Palette.surface.opacity(0.92), in: shape)
+                .background(backing, in: shape)
                 .overlay(shape.stroke(Palette.border, lineWidth: 0.9))
-                .shadow(color: Color.black.opacity(0.06), radius: 5, y: 2)
+                .shadow(color: .black.opacity(dim ? 0.22 : 0.06), radius: 5, y: 2)
         }
-    }
-}
-
-struct WarmGlassPillModifier<S: Shape>: ViewModifier {
-    @Environment(\.colorScheme) private var colorScheme
-    let shape: S
-
-    func body(content: Content) -> some View {
-        let fill = colorScheme == .dark
-            ? Color(red: 0.165, green: 0.133, blue: 0.118).opacity(0.82)
-            : Color(red: 1.000, green: 0.992, blue: 0.984).opacity(0.78)
-        let stroke = colorScheme == .dark
-            ? Color.white.opacity(0.16)
-            : Color.white.opacity(0.90)
-        let shadow = colorScheme == .dark
-            ? Color.black.opacity(0.28)
-            : Color(red: 0.165, green: 0.122, blue: 0.090).opacity(0.10)
-
-        content
-            .background(.ultraThinMaterial.opacity(colorScheme == .dark ? 0.35 : 0.25), in: shape)
-            .background(fill, in: shape)
-            .overlay(shape.stroke(stroke, lineWidth: 1))
-            .shadow(color: shadow, radius: 9, y: 3)
     }
 }
 
@@ -499,7 +493,35 @@ extension View {
     }
 
     func warmGlassPill<S: Shape>(in shape: S) -> some View {
-        modifier(WarmGlassPillModifier(shape: shape))
+        adaptiveGlass(in: shape, interactive: false)
+    }
+}
+
+struct CurrentTrackChip: View {
+    let title: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "music.note")
+                    .font(.system(size: 12, weight: .bold))
+                    .foregroundStyle(Palette.sage)
+                Text(title)
+                    .font(.bodyFont(11.5, weight: .semibold))
+                    .lineLimit(1)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .bold))
+            }
+            .foregroundStyle(Palette.text)
+            .padding(.horizontal, 9)
+            .frame(height: 34)
+            .warmGlassPill(in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressFeedback)
+        .accessibilityLabel("切换音乐，当前\(title)")
     }
 }
 

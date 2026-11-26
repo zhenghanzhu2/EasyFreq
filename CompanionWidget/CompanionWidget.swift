@@ -268,19 +268,27 @@ private struct ListeningTimer: View {
     let state: ListeningState
 
     var body: some View {
-        Group {
-            if let end = state.timerEndDate {
+        VStack(alignment: .trailing, spacing: 2) {
+            if state.isPlaying != false, let end = state.timerEndDate {
                 Text(timerInterval: min(Date.now, end)...end, countsDown: true, showsHours: false)
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
             } else if state.remainingSeconds > 0 {
                 Text(verbatim: String(format: "%02d:%02d", state.remainingSeconds / 60, state.remainingSeconds % 60))
+                    .font(.system(size: 16, weight: .medium, design: .rounded))
+                if state.isPlaying == false {
+                    Text("已暂停")
+                        .font(.caption2)
+                        .foregroundStyle(parchment.opacity(0.72))
+                }
             } else {
-                Text(state.isPlaying == false ? "已暂停" : "持续共听")
+                Text(state.isPlaying == false ? "已暂停" : "持续共听").font(.caption)
             }
         }
-        .font(.system(size: 17, weight: .medium, design: .rounded))
         .monospacedDigit()
+        .lineLimit(1)
+        .frame(width: 63, alignment: .trailing)
         .foregroundStyle(apricot)
-        .frame(width: 68, alignment: .trailing)
+        .accessibilityElement(children: .combine)
     }
 }
 
@@ -294,11 +302,11 @@ private struct ActivityActions: View {
                             fill: parchment.opacity(0.14), ink: parchment)
             }
             Button(intent: ToggleCompanionPurrIntent()) {
-                actionLabel(state.purrEnabled == true ? "呼噜开启中" : "开启呼噜",
+                actionLabel(state.purrEnabled == true ? "关闭呼噜" : "开启呼噜",
                             fill: clay.opacity(state.purrEnabled == true ? 0.42 : 0.20), ink: apricot)
             }
             Link(destination: playerURL) {
-                actionLabel("推窗", fill: parchment.opacity(0.08), ink: parchment)
+                actionLabel("回到窗台", fill: parchment.opacity(0.08), ink: parchment)
             }
         }
         .buttonStyle(.plain)
@@ -309,24 +317,38 @@ private struct ActivityActions: View {
             .font(.system(size: 13, weight: .medium, design: .rounded))
             .foregroundStyle(ink)
             .lineLimit(1)
-            .frame(maxWidth: .infinity, minHeight: 34)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 3)
+            .frame(maxWidth: .infinity, minHeight: 36)
             .background(fill, in: RoundedRectangle(cornerRadius: 11, style: .continuous))
             .contentShape(Rectangle())
     }
 }
 
-private struct ActivityTitle: View {
+private struct ActivityHeader: View {
     let state: ListeningState
 
+    private var title: String {
+        state.trackTitle.isEmpty ? state.sceneName : state.trackTitle
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            ActivityPortrait(state: state, size: 40)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(state.sceneName).font(widgetSerifFont(17))
-                Text(state.whisperLine ?? state.trackTitle)
-                    .font(.caption2).foregroundStyle(parchment.opacity(0.76))
+        HStack(spacing: 9) {
+            ActivityPortrait(state: state, size: 38)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title)
+                    .font(widgetSerifFont(16))
+                    .minimumScaleFactor(0.85)
+                if state.sceneName != title {
+                    Text(state.sceneName)
+                        .font(.caption2)
+                        .foregroundStyle(parchment.opacity(0.76))
+                }
             }
             .lineLimit(1)
+            .accessibilityElement(children: .combine)
+            Spacer(minLength: 2)
+            ListeningTimer(state: state)
         }
         .foregroundStyle(parchment)
     }
@@ -336,11 +358,7 @@ private struct CompanionLiveActivity: Widget {
     var body: some WidgetConfiguration {
         ActivityConfiguration(for: CompanionActivityAttributes.self) { context in
             VStack(alignment: .leading, spacing: 12) {
-                HStack {
-                    ActivityTitle(state: context.state)
-                    Spacer()
-                    ListeningTimer(state: context.state)
-                }
+                ActivityHeader(state: context.state)
                 ActivityActions(state: context.state)
             }
             .padding()
@@ -349,15 +367,13 @@ private struct CompanionLiveActivity: Widget {
             .widgetURL(playerURL)
         } dynamicIsland: { context in
             DynamicIsland {
-                DynamicIslandExpandedRegion(.leading) {
-                    ActivityTitle(state: context.state)
-                        .dynamicIsland(verticalPlacement: .belowIfTooWide)
-                }
-                DynamicIslandExpandedRegion(.trailing) {
-                    ListeningTimer(state: context.state)
-                }
                 DynamicIslandExpandedRegion(.bottom) {
-                    ActivityActions(state: context.state)
+                    VStack(spacing: 9) {
+                        ActivityHeader(state: context.state)
+                        ActivityActions(state: context.state)
+                    }
+                    .padding(.horizontal, 9)
+                    .padding(.bottom, 7)
                 }
             } compactLeading: {
                 HStack(spacing: 3) {

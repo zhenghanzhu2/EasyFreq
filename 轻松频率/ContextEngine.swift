@@ -13,6 +13,7 @@ struct WeatherSnapshot: Equatable, Codable {
     var code: Int          // WMO weather code
     var isDay: Bool
     var fetchedAt: Date? = nil
+    var windSpeed: Double? = nil
 
     /// 晴 / 多云 / 阴 / 雾 / 毛毛雨 / 雨 / 雪 / 雷暴
     var description: String {
@@ -280,7 +281,7 @@ final class WeatherService: NSObject, ObservableObject {
         components.queryItems = [
             URLQueryItem(name: "latitude", value: String(location.coordinate.latitude)),
             URLQueryItem(name: "longitude", value: String(location.coordinate.longitude)),
-            URLQueryItem(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day"),
+            URLQueryItem(name: "current", value: "temperature_2m,apparent_temperature,relative_humidity_2m,weather_code,is_day,wind_speed_10m"),
             URLQueryItem(name: "timezone", value: "auto")
         ]
         guard let url = components.url else {
@@ -312,7 +313,8 @@ final class WeatherService: NSObject, ObservableObject {
                     humidity: humidity,
                     code: code,
                     isDay: isDay == 1,
-                    fetchedAt: Date()
+                    fetchedAt: Date(),
+                    windSpeed: current["wind_speed_10m"] as? Double
                 )
                 let suggestion = ContextAdvisor.suggest(weather: snap, hour: hour)
                 self.cache(snap, suggestion)

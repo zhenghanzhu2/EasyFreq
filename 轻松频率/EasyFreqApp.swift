@@ -30,6 +30,18 @@ enum AppTheme: String, CaseIterable, Identifiable {
         case .dark: .dark
         }
     }
+
+    func usesNightLighting(colorScheme: ColorScheme, localTimeIsNight: Bool) -> Bool {
+        switch self {
+        case .light: false
+        case .dark: true
+        case .system: colorScheme == .dark || localTimeIsNight
+        }
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var appTheme: AppTheme = .dark
 }
 
 @main
@@ -85,6 +97,7 @@ struct EasyFreqApp: App {
                 .environmentObject(player)
                 .environmentObject(weather)
                 .environmentObject(petStore)
+                .environment(\.appTheme, appTheme)
                 .preferredColorScheme(appTheme.colorScheme)
                 .onAppear {
                     petStore.applyNeglectIfNeeded()

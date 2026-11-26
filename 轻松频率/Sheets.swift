@@ -162,6 +162,10 @@ struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
     @AppStorage("quietflow.appearance") private var appTheme: AppTheme = .dark
 
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @AppStorage(LiquidGlassSettings.enabledKey) private var liquidGlassEnabled = true
+    @AppStorage(LiquidGlassSettings.intensityKey) private var liquidGlassIntensity = LiquidGlassSettings.defaultIntensity
+
     @State private var destination: SettingsDestination?
 
     var body: some View {
@@ -195,6 +199,10 @@ struct SettingsView: View {
                             }
                         }
                         .padding(16)
+                    }
+
+                    SettingsSection(title: "液态玻璃") {
+                        glassSettings
                     }
 
                     // 3. 更多设置（统一暖陶橘 & 蜂蜜杏双色调图标）
@@ -287,6 +295,54 @@ struct SettingsView: View {
             }
         }
         .preferredColorScheme(appTheme.colorScheme)
+    }
+
+    private var glassSettings: some View {
+        VStack(alignment: .leading, spacing: 13) {
+            Toggle("液态玻璃", isOn: $liquidGlassEnabled)
+                .font(.bodyFont(15, weight: .semibold))
+                .tint(Palette.sage)
+
+            VStack(alignment: .leading, spacing: 6) {
+                HStack {
+                    Text("效果强度")
+                    Spacer()
+                    Text("\(Int((liquidGlassIntensity * 100).rounded()))%")
+                        .monospacedDigit()
+                }
+                .font(.bodyFont(12, weight: .medium))
+                .foregroundStyle(Palette.muted)
+                Slider(value: $liquidGlassIntensity, in: 0...1, step: 0.05) {
+                    Text("液态玻璃效果强度")
+                }
+                .tint(Palette.sage)
+                .accessibilityValue("\(Int((liquidGlassIntensity * 100).rounded()))%")
+            }
+            .disabled(!liquidGlassEnabled || reduceTransparency)
+            .opacity(liquidGlassEnabled && !reduceTransparency ? 1 : 0.5)
+
+            ZStack(alignment: .trailing) {
+                BossSceneArt(scene: .sea, active: false, painterly: true, maxPixelSize: 320)
+                    .accessibilityHidden(true)
+                Label("效果预览", systemImage: "sun.horizon")
+                    .font(.bodyFont(12, weight: .semibold))
+                    .padding(.horizontal, 13)
+                    .padding(.vertical, 9)
+                    .warmGlassPill(in: Capsule())
+                    .padding(11)
+            }
+            .frame(height: 66)
+            .clipped()
+            .clipShape(RoundedRectangle(cornerRadius: 12))
+
+            if reduceTransparency {
+                Text("系统已开启「降低透明度」，当前使用实色外观。")
+                    .font(.bodyFont(11.5))
+                    .foregroundStyle(Palette.muted)
+            }
+        }
+        .foregroundStyle(Palette.text)
+        .padding(16)
     }
 
     private func settingsIconTile(_ systemName: String, color: Color) -> some View {

@@ -152,6 +152,11 @@ enum BossScene: String, CaseIterable, Identifiable, Codable {
     var tracks: [SoundTrack] {
         let catTracks = SoundTrack.all.filter { $0.category == categoryID }
         switch self {
+        case .rain:
+            if let quietRain = catTracks.first(where: { $0.resourceName == QuietRainAsset.sourceName }) {
+                return [quietRain] + catTracks.filter { $0.id != quietRain.id }
+            }
+            return catTracks
         case .snow:
             if let s2 = catTracks.first(where: { $0.id == SoundTrack.sleep2.id || $0.resourceName.contains("2") }) {
                 return [s2] + catTracks.filter { $0.id != s2.id }

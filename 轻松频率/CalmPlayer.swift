@@ -25,14 +25,6 @@ enum PlaybackMode: Int, CaseIterable, Identifiable {
         case .shuffle: "shuffle"
         }
     }
-    var next: PlaybackMode {
-        switch self {
-        case .repeatOne: .repeatAll
-        case .repeatAll: .sequential
-        case .sequential: .shuffle
-        case .shuffle: .repeatOne
-        }
-    }
 }
 
 @MainActor
@@ -66,7 +58,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private var favoriteIDs: Set<String> = []
     @Published var selectedMinutes = 8
     @Published var volume: Double = 0.72
-    @Published var playbackMode: PlaybackMode = .repeatOne
+    @Published private(set) var playbackMode: PlaybackMode = .sequential
     @Published private(set) var currentTrack = SoundTrack.deepRelaxation
     @Published private(set) var activeScene: BossScene = SoundTrack.deepRelaxation.bossScene
     @Published private(set) var playbackQueue: [SoundTrack] = SoundTrack.all.filter {
@@ -81,17 +73,18 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     // 氛围叠音台音量（0 表示关闭，0...1）
     @Published var rainLayerVolume: Double = 0
-    @Published var hearthLayerVolume: Double = 0.42
+    @Published var hearthLayerVolume: Double = 0
     @Published var purrLayerVolume: Double = 0
 
     // 房间配方列表与当前生效配方名称
     @Published private(set) var recipes: [RoomRecipe] = RoomRecipe.defaults
-    @Published var activeRecipeName: String = "雨夜写字"
+    @Published var activeRecipeName: String = "自定义"
 
     private var audio: (any MainTrackPlayback)?
     private var rainAudio: AVAudioPlayer?
     private var hearthAudio: AVAudioPlayer?
     private var purrAudio: AVAudioPlayer?
+    private var inLobby = true
     private var ticker: Timer?
     private(set) var hasListeningSession = false
     private(set) var stopAt: Date?
@@ -136,6 +129,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private let historyKey = "quietflow.listening-history.v1"
     private let checkInsKey = "quietflow.check-ins.v1"
     private let recipesKey = "quietflow.room-recipes.v1"
+    private let playbackModeKey = "quietflow.playbackMode"
     static let fadeOutDefaultsKey = "quietflow.fadeOut"
 
     var canSkipTrack: Bool { playbackQueue.count > 1 }
@@ -153,6 +147,10 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     override init() {
         super.init()
         restoreLocalData()
+        if let savedMode = UserDefaults.standard.object(forKey: playbackModeKey) as? Int,
+           let mode = PlaybackMode(rawValue: savedMode) {
+            playbackMode = mode
+        }
         configureAudioSession()
         observeAudioInterruptions()
         setupRemoteCommands()
@@ -343,11 +341,8 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     func setPlaybackMode(_ mode: PlaybackMode) {
         playbackMode = mode
+        UserDefaults.standard.set(mode.rawValue, forKey: playbackModeKey)
         (audio as? AVAudioPlayer)?.numberOfLoops = mode == .repeatOne ? -1 : 0
-    }
-
-    func cyclePlaybackMode() {
-        setPlaybackMode(playbackMode.next)
     }
 
     func playPause() {
@@ -429,6 +424,12 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     // MARK: - 氛围叠音台（窗外细雨 + 壁炉暖灯 + 橘子呼噜声 + 房间配方）
 
+    func setLobbyPlayback(_ active: Bool) {
+        guard active != inLobby else { return }
+        inLobby = active
+        syncAmbientLayers()
+    }
+
     func setRainLayerVolume(_ value: Double) {
         rainLayerVolume = min(max(value, 0), 1)
         syncAmbientLayers()
@@ -486,12 +487,16 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func applyVolumes() {
         let fade = Float(fadeMultiplier)
         audio?.volume = Float(volume) * fade
-        rainAudio?.volume = Float(rainLayerVolume * 0.65) * fade
+        rainAudio?.volume = Float(rainLayerVolume * 0.24) * fade
         hearthAudio?.volume = Float(hearthLayerVolume * 0.55) * fade
         purrAudio?.volume = Float(purrLayerVolume * 0.85) * fade
     }
 
     private func syncAmbientLayers() {
+        guard !inLobby else {
+            pauseAmbientLayers()
+            return
+        }
         // 1. 窗外细雨轨
         if rainLayerVolume > 0.01 {
             prepareRainAudioIfNeeded()
@@ -553,7 +558,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 guard let readyPlayer else { return }
                 self.hearthAudio = readyPlayer
                 self.applyVolumes()
-                if self.isPlaying && self.hearthLayerVolume > 0.01 && !readyPlayer.isPlaying {
+                if !self.inLobby && self.isPlaying && self.hearthLayerVolume > 0.01 && !readyPlayer.isPlaying {
                     try? AVAudioSession.sharedInstance().setActive(true)
                     readyPlayer.play()
                 }
@@ -564,23 +569,11 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func prepareRainAudioIfNeeded() {
         guard rainAudio == nil, !isPreparingRain else { return }
         isPreparingRain = true
-        let currentID = currentTrack.id
-        let rainTracks = SoundTrack.all.filter { $0.category == "04 雨声" }
-        let candidate = rainTracks.first(where: { $0.id != currentID }) ?? rainTracks.first
-        let url = candidate?.audioURL
-        let sameAsCurrent = candidate?.id == currentID
+        let url = QuietRainAsset.url
 
         Task.detached(priority: .utility) { [weak self] in
             var built: AVAudioPlayer?
             if let url, let player = try? AVAudioPlayer(contentsOf: url) {
-                player.numberOfLoops = -1
-                player.prepareToPlay()
-                if sameAsCurrent, player.duration > 6 {
-                    player.currentTime = player.duration * 0.37
-                }
-                built = player
-            } else if let data = AmbientSoundSynthesizer.makeSoftRainWAV(),
-                      let player = try? AVAudioPlayer(data: data) {
                 player.numberOfLoops = -1
                 player.prepareToPlay()
                 built = player
@@ -592,7 +585,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 guard let readyPlayer else { return }
                 self.rainAudio = readyPlayer
                 self.applyVolumes()
-                if self.isPlaying && self.rainLayerVolume > 0.01 && !readyPlayer.isPlaying {
+                if !self.inLobby && self.isPlaying && self.rainLayerVolume > 0.01 && !readyPlayer.isPlaying {
                     try? AVAudioSession.sharedInstance().setActive(true)
                     readyPlayer.play()
                 }
@@ -626,7 +619,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 guard let readyPlayer else { return }
                 self.purrAudio = readyPlayer
                 self.applyVolumes()
-                if self.isPlaying && self.purrLayerVolume > 0.01 && !readyPlayer.isPlaying {
+                if !self.inLobby && self.isPlaying && self.purrLayerVolume > 0.01 && !readyPlayer.isPlaying {
                     try? AVAudioSession.sharedInstance().setActive(true)
                     readyPlayer.play()
                 }
@@ -1049,8 +1042,12 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     private func didReachEnd() {
-        guard let audio else { return }
-        if playbackMode == .repeatOne {
+        guard isPlaying, let audio else { return }
+        if let stopAt, stopAt <= .now {
+            tick()
+            return
+        }
+        if playbackMode == .repeatOne || (playbackMode == .repeatAll && playbackQueue.count == 1) {
             audio.currentTime = 0
             audio.play()
             return
@@ -1085,7 +1082,51 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
 // MARK: - 无缝循环环境声合成器（猫咪暖低频呼噜声 + 柔和雨声兜底）
 
+@MainActor
+enum RoomSound {
+    case needle, tuner, chime
+
+    private static var player: AVAudioPlayer?
+
+    static func play(_ sound: RoomSound) {
+        let data = AmbientSoundSynthesizer.makeRoomSound(sound)
+        guard let effect = try? AVAudioPlayer(data: data) else { return }
+        player = effect
+        effect.play()
+    }
+}
+
 private enum AmbientSoundSynthesizer {
+    static func makeRoomSound(_ sound: RoomSound) -> Data {
+        let sampleRate = 22_050
+        let duration: Double = switch sound {
+        case .needle: 0.038
+        case .tuner: 0.14
+        case .chime: 0.52
+        }
+        let peak: Double = sound == .tuner ? 0.06 : 0.10
+        var seed: UInt32 = 0x541CAFE
+        var filtered = 0.0
+        let samples = (0..<Int(duration * Double(sampleRate))).map { i -> Double in
+            let t = Double(i) / Double(sampleRate)
+            let fade = min(1, t * 560, (duration - t) * 75)
+            seed = 1_664_525 &* seed &+ 1_013_904_223
+            let noise = Double(seed >> 8) / 8_388_608 - 1
+            filtered += 0.32 * (noise - filtered)
+            switch sound {
+            case .needle:
+                return fade * exp(-t * 125) * (filtered * 0.6 + sin(2 * .pi * 1_120 * t) * 0.24)
+            case .tuner:
+                return fade * exp(-t * 15) * (filtered + noise * 0.19)
+            case .chime:
+                let fundamental = sin(2 * .pi * 1_165 * t)
+                let harmonic = 0.31 * sin(2 * .pi * 2_923 * t) * exp(-t * 6)
+                return fade * exp(-t * 7.7) * (fundamental + harmonic)
+            }
+        }
+        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: peak)
+    }
+
     /// 生成 4.8 秒无缝循环的猫咪呼噜声 PCM WAV（两个完整呼吸周期，26Hz 基频 + 手机扬声器友好暖谐波）
     static func makeCatPurrWAV() -> Data? {
         let sampleRate = 22050
@@ -1141,40 +1182,6 @@ private enum AmbientSoundSynthesizer {
         }
 
         return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.46)
-    }
-
-    /// 兜底用柔和雨声（仅当项目音频文件夹缺失雨声文件时启用）
-    static func makeSoftRainWAV() -> Data? {
-        let sampleRate = 22050
-        let duration = 6.0
-        let frameCount = Int(Double(sampleRate) * duration)
-        var samples = [Double](repeating: 0, count: frameCount)
-        var rng: UInt64 = 0xA1B2_C3D4_E5F6_7890
-        var b0 = 0.0, b1 = 0.0, b2 = 0.0, lp = 0.0
-
-        func nextWhite() -> Double {
-            rng = rng &* 2862933555777941757 &+ 3037000493
-            return (Double(rng >> 33) / Double(UInt32.max)) * 2.0 - 1.0
-        }
-
-        for i in 0..<frameCount {
-            let w = nextWhite()
-            b0 = 0.997 * b0 + w * 0.029
-            b1 = 0.985 * b1 + w * 0.032
-            b2 = 0.950 * b2 + w * 0.048
-            let pink = b0 + b1 + b2 + w * 0.018
-            lp += 0.16 * (pink - lp)
-            samples[i] = lp
-        }
-
-        let fadeFrames = sampleRate / 4
-        for i in 0..<fadeFrames {
-            let mix = Double(i) / Double(fadeFrames)
-            let tailIndex = frameCount - fadeFrames + i
-            samples[i] = samples[i] * mix + samples[tailIndex] * (1.0 - mix)
-        }
-
-        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.38)
     }
 
     /// 柔和壁炉暖灯底噪（温暖低频火炉气息 + 偶尔木柴轻微哔啵）

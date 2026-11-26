@@ -2,6 +2,54 @@
 
 本文件按日期记录 EasyFreq 的开发更新、验证结果和待验收事项。
 
+## 2026-11-26 · 房间可交互玩具、液态玻璃导航与窗外细雨音源
+
+> 本轮全部为本地工作树中未提交的协作改动（作者未从 Git 可考，统称为“本轮本地/Antigravity 协作改动”），本地分支与 origin/main 无分叉，基线为 3c75c37。
+
+### 新增功能
+
+- 房间新增可交互小物件：毛线球可拖拽甩动、发条老鼠会弹跳并调头（新资源 `Artwork/Props/prop_yarnBall.png`、`prop_toyMouse.png`），唱片机和吊灯支持拉绳触发；橘子会对玩具做出动作回应与想法气泡。
+- 新增新文件 `RoomDetails.swift`：摆动动画（`RoomSwing`）与窗户细节（`RoomWindowDetails`，含可拉动窗帘、窗台刮雾擦拭交互）。
+- 天气数据新增风速（`wind_speed_10m`），窗帘与窗户氛围可随风速摆动。
+- 新增合成房间音效 `RoomSound`（唱针、调谐、风铃三种短音效）。
+- 新增房间背景图 `Artwork/Scenes/art-room-clean.jpg`。
+- 窗外细雨改用专用音源 `Audio/RoomAmbience/quiet-window-rain.wav`（独立目录、不进入声景曲库扫描；雨夜场景优先使用该音源）。
+
+### 界面与交互
+
+- 底部导航重写为 `AppTab` 外壳（`RootView.swift`）：支持液态玻璃 tab 栏（新增 `LiquidGlassSettings`，可开关并调节强度）与实体底栏两套方案，实体底栏随内容滚动折叠；新增 `MiniPlayerBar` 迷你播放条。
+- 主题新增“夜间光照”判断（`AppTheme.usesNightLighting` 并注入环境值），跟随系统主题时按当地时间判定夜晚。
+- 设计系统新增 `CurrentTrackChip`；设置页（`Sheets.swift`）新增液态玻璃开关与强度项。
+- 灵动岛 / 锁屏实时活动优化：标题优先显示曲目名、暂停时明确标注“已暂停”，按钮文案改为“关闭呼噜”“回到窗台”，并补充无障碍合并标签与自适应缩放。
+
+### 播放与声景
+
+- 播放模式默认改为顺序播放并持久化记忆（`UserDefaults`），移除旧的循环切换入口。
+- 氛围叠音台调整：细雨层音量系数下调、改用专用雨声素材（移除合成雨声兜底）；壁炉层默认关闭、默认房间配方改为“自定义”。
+- 新增“房间外大厅态”（`setLobbyPlayback`）：不在房间时自动暂停氛围叠音层。
+- 曲目自然结束时尊重定时停止；单曲队列下“全部循环”按单曲循环处理。
+
+### 猫咪与房间
+
+- `PetHome.swift` 大改（约 1300 行变动）：坐姿贴图的头部位姿与偏移修正、地板玩具系统、橘子对玩具的回应（临时姿势＋气泡）、心跳音效、闲置想法气泡、房间灯光随台灯/作息的休息逻辑。
+- 贴图更新：Mikan 全套 8 张姿势图重绘，5 件整猫穿搭（Skins）与小组件缩略图同步替换。
+
+### 修复与清理
+
+- 小组件计时器布局修正：暂停状态展示、字号与宽度自适应。
+- 清理 `PlaybackMode.next` 与合成雨声兜底逻辑。
+- 新增协作说明文档 `AGENTS.md`。
+
+### 关键文件
+
+- 新增：`轻松频率/RoomDetails.swift`、`Artwork/Props/`（2 张玩具贴图）、`Artwork/Scenes/art-room-clean.jpg`、`Audio/RoomAmbience/quiet-window-rain.wav`、`AGENTS.md`。
+- 修改：`RootView.swift`、`PetHome.swift`、`SessionView.swift`、`CalmPlayer.swift`、`DesignSystem.swift`、`Sheets.swift`、`EasyFreqApp.swift`、`ContextEngine.swift`、`AudioLibrary.swift`、`BossArt.swift`、`CompanionWidget/CompanionWidget.swift`、`轻松频率.xcodeproj/project.pbxproj`，以及 Mikan 姿势图、Skins 与小组件缩略图（PNG）。
+
+### 待确认
+
+- 本轮改动未经编译与模拟器验证，建议构建确认无误。
+- `.gitignore` 有一处本轮新增的白名单规则（放行上述 wav），按约定本次不纳入提交，保留在本地工作树。
+
 ## 2026-11-25 · 房间光感、共听票根与灵动岛
 
 ### 新增与调整

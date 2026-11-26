@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		4D33FA0745454E82A401907C /* RoomDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D33FA0745454E82A401907D /* RoomDetails.swift */; };
 		A10000000000000000000000 /* BossArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000000 /* BossArt.swift */; };
 		A10000000000000000000001 /* EasyFreqApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* EasyFreqApp.swift */; };
 		A10000000000000000000002 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* RootView.swift */; };
@@ -20,6 +21,9 @@
 		A1000000000000000000000P /* KittenHero.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000P /* KittenHero.png */; };
 		A1000000000000000000000Q /* art-home-scene.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000Q /* art-home-scene.jpg */; };
 		A1000000000000000000000R /* art-room.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000R /* art-room.jpg */; };
+		A10000000000000000TOY001 /* art-room-clean.jpg in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000TOY001 /* art-room-clean.jpg */; };
+		A10000000000000000TOY002 /* prop_yarnBall.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000TOY002 /* prop_yarnBall.png */; };
+		A10000000000000000TOY003 /* prop_toyMouse.png in Resources */ = {isa = PBXBuildFile; fileRef = B10000000000000000TOY003 /* prop_toyMouse.png */; };
 		A1000000000000000000000S /* KittenSleep.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000S /* KittenSleep.png */; };
 		A1000000000000000000000T /* KittenScratch.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000T /* KittenScratch.png */; };
 		A1000000000000000000000U /* KittenEat.png in Resources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000U /* KittenEat.png */; };
@@ -113,6 +117,7 @@
 /* End PBXCopyFilesBuildPhase section */
 
 /* Begin PBXFileReference section */
+		4D33FA0745454E82A401907D /* RoomDetails.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RoomDetails.swift; sourceTree = "<group>"; };
 		249829DAEFBD4B038D2C6039 /* CatCompanion/Assets/Cat3D */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CatCompanion/Assets/Cat3D; sourceTree = "<group>"; };
 		96878254F895433A817DE115 /* CatCompanion/Assets/Photoreal */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CatCompanion/Assets/Photoreal; sourceTree = "<group>"; };
 		B10000000000000000000000 /* BossArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BossArt.swift; sourceTree = "<group>"; };
@@ -129,6 +134,9 @@
 		B1000000000000000000000P /* KittenHero.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenHero.png; sourceTree = "<group>"; };
 		B1000000000000000000000Q /* art-home-scene.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "art-home-scene.jpg"; sourceTree = "<group>"; };
 		B1000000000000000000000R /* art-room.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "art-room.jpg"; sourceTree = "<group>"; };
+		B10000000000000000TOY001 /* art-room-clean.jpg */ = {isa = PBXFileReference; lastKnownFileType = image.jpeg; path = "art-room-clean.jpg"; sourceTree = "<group>"; };
+		B10000000000000000TOY002 /* prop_yarnBall.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "prop_yarnBall.png"; sourceTree = "<group>"; };
+		B10000000000000000TOY003 /* prop_toyMouse.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = "prop_toyMouse.png"; sourceTree = "<group>"; };
 		B1000000000000000000000S /* KittenSleep.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenSleep.png; sourceTree = "<group>"; };
 		B1000000000000000000000T /* KittenScratch.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenScratch.png; sourceTree = "<group>"; };
 		B1000000000000000000000U /* KittenEat.png */ = {isa = PBXFileReference; lastKnownFileType = image.png; path = KittenEat.png; sourceTree = "<group>"; };
@@ -206,6 +214,7 @@
 			isa = PBXGroup;
 			children = (
 				C10000000000000000A002 /* Cats */,
+				C10000000000000000A008 /* Props */,
 				C10000000000000000A006 /* Scenes */,
 				C10000000000000000A007 /* Skins */,
 			);
@@ -249,6 +258,7 @@
 			children = (
 				B1000000000000000000000Q /* art-home-scene.jpg */,
 				B1000000000000000000000R /* art-room.jpg */,
+				B10000000000000000TOY001 /* art-room-clean.jpg */,
 				B10000000000000000V2S001 /* scene_rain.png */,
 				B10000000000000000V2S002 /* scene_sea.png */,
 				B10000000000000000V2S003 /* scene_forest.png */,
@@ -257,6 +267,15 @@
 				B10000000000000000V2S006 /* scene_tram.png */,
 			);
 			path = Scenes;
+			sourceTree = "<group>";
+		};
+		C10000000000000000A008 /* Props */ = {
+			isa = PBXGroup;
+			children = (
+				B10000000000000000TOY002 /* prop_yarnBall.png */,
+				B10000000000000000TOY003 /* prop_toyMouse.png */,
+			);
+			path = Props;
 			sourceTree = "<group>";
 		};
 		C10000000000000000A007 /* Skins */ = {
@@ -323,6 +342,7 @@
 				B10000000000000400 /* PetSystem.swift */,
 				B10000000000000000PER001 /* CompanionPersonalizationView.swift */,
 				B10000000000000500 /* PetHome.swift */,
+				4D33FA0745454E82A401907D /* RoomDetails.swift */,
 				B1000000000000000e /* PetSpaceView.swift */,
 				B1000000000000000bm /* CatCompanion/CatShader.metal */,
 				B10000000000000000000015 /* Audio */,
@@ -442,6 +462,9 @@
 				A1000000000000000000000P /* KittenHero.png in Resources */,
 				A1000000000000000000000Q /* art-home-scene.jpg in Resources */,
 				A1000000000000000000000R /* art-room.jpg in Resources */,
+				A10000000000000000TOY001 /* art-room-clean.jpg in Resources */,
+				A10000000000000000TOY002 /* prop_yarnBall.png in Resources */,
+				A10000000000000000TOY003 /* prop_toyMouse.png in Resources */,
 				A1000000000000000000000S /* KittenSleep.png in Resources */,
 				A1000000000000000000000V /* KittenPlay.png in Resources */,
 				A1000000000000000000000T /* KittenScratch.png in Resources */,
@@ -527,6 +550,7 @@
 				A10000000000000400 /* PetSystem.swift in Sources */,
 				A10000000000000000PER001 /* CompanionPersonalizationView.swift in Sources */,
 				A10000000000000500 /* PetHome.swift in Sources */,
+				4D33FA0745454E82A401907C /* RoomDetails.swift in Sources */,
 				A1000000000000000e /* PetSpaceView.swift in Sources */,
 				A1000000000000000000000F /* ScienceLibrary.swift in Sources */,
 				A10000000000000000000010 /* SettingsFeatures.swift in Sources */,

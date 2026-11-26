@@ -107,11 +107,11 @@ struct RoomAmbientLighting: Equatable {
     let isSnowy: Bool
     let isFoggy: Bool
 
-    init(colorScheme: ColorScheme, weather: WeatherSnapshot?, isLampOn: Bool, date: Date = Date()) {
+    init(theme: AppTheme, colorScheme: ColorScheme, weather: WeatherSnapshot?, isLampOn: Bool, date: Date = Date()) {
         let hour = Calendar.current.component(.hour, from: date)
-        if colorScheme == .dark || hour >= 21 || hour < 6 {
+        if theme.usesNightLighting(colorScheme: colorScheme, localTimeIsNight: Self.isNightTime(at: date)) {
             phase = .night
-        } else if (17..<21).contains(hour) {
+        } else if theme == .system && (17..<21).contains(hour) {
             phase = .evening
         } else if hour < 11 {
             phase = .morning
@@ -124,7 +124,13 @@ struct RoomAmbientLighting: Equatable {
         isFoggy = weather.map { $0.code == 45 || $0.code == 48 } ?? false
     }
 
+    static func isNightTime(at date: Date) -> Bool {
+        let hour = Calendar.current.component(.hour, from: date)
+        return hour >= 21 || hour < 6
+    }
+
     var isNight: Bool { phase == .night }
+    var restsWithLampOff: Bool { isNight && !isLampOn }
 
     var roomBrightness: Double {
         let base: Double = switch phase {
@@ -182,6 +188,20 @@ enum HapticFeedback {
     static func light() { lightGen.impactOccurred() }
     static func medium() { mediumGen.impactOccurred() }
     static func soft(intensity: CGFloat = 1.0) { softGen.impactOccurred(intensity: intensity) }
+
+    static func playCatHeartbeat() async {
+        let clock = ContinuousClock()
+        var nextBeat = clock.now
+        do {
+            while !Task.isCancelled {
+                soft(intensity: 0.68)
+                try await clock.sleep(until: nextBeat + .milliseconds(170))
+                soft(intensity: 0.34)
+                nextBeat += .seconds(1)
+                try await clock.sleep(until: nextBeat)
+            }
+        } catch { return }
+    }
 }
 
 // MARK: - 问候与场景情绪文案
@@ -207,13 +227,7 @@ enum HomeGreeting {
         }
     }
 
-    static func companionBubble(scene: BossScene, isPlaying: Bool, catName: String, neglect: NeglectState) -> String {
-        if neglect == .messy || neglect == .lonely {
-            return "你回来啦！\(catName)一直在窗边等你"
-        }
-        guard isPlaying else {
-            return "想听点什么？轻点摸摸我，或者推开一扇窗 ♪"
-        }
+    static func companionBubble(scene: BossScene) -> String {
         switch scene {
         case .rain:   return "窗外在下雨，屋里暖暖的，我陪你听雨 ♪"
         case .sea:    return "海浪声很轻，跟着呼吸慢慢松下来吧 ♪"
@@ -234,14 +248,18 @@ struct MikanWholeCatSprite: View {
     var isPlaying: Bool = false
     var compactThumbnail: Bool = false
     var sleepRadioOnLeft: Bool = false
-    var seatedPoseOffset: CGSize = .zero
+    var animatesPoses = false
     var bodyScale: CGSize = CGSize(width: 1, height: 1)
+    var radioSwing: RoomSwing? = nil
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isUprightPose: Bool {
         ["KittenHero", "KittenHeroBlink", "KittenHeroEar", "KittenHeroSmug"].contains(poseName)
     }
 
     private var activeWholeCatTexture: String? {
+        // In the live room and player, accessories have to follow the pose artwork.
+        guard isUprightPose, !animatesPoses else { return nil }
         if let head = equipped[.head], let whole = head.wholeCatTextureName {
             return whole
         }
@@ -251,28 +269,51 @@ struct MikanWholeCatSprite: View {
         return nil
     }
 
+    private var seatedOffset: CGSize {
+        let pixels: CGSize
+        switch poseName {
+        case "KittenHeroBlink": pixels = CGSize(width: -49, height: 40)
+        case "KittenHeroEar": pixels = CGSize(width: -65, height: 39)
+        case "KittenHeroSmug": pixels = CGSize(width: -32, height: 35)
+        default: pixels = .zero
+        }
+        let scale = spriteSize / 1024
+        return CGSize(width: pixels.width * scale, height: pixels.height * scale)
+    }
+
+    private var headPlacement: (angle: Double, x: CGFloat, y: CGFloat, heightScale: CGFloat) {
+        switch poseName {
+        case "KittenHeroEar": return (-5.3, -6, 4, 1)
+        case "KittenHeroSmug": return (2.6, 0, -32, 0.87)
+        default: return (0, 0, 0, 1)
+        }
+    }
+
+    // Opaque contact edge of the cat artwork, excluding the provenance mark and transparent padding.
+    var groundContactFraction: CGFloat {
+        if activeWholeCatTexture != nil { return 0.983 }
+        let edge: CGFloat
+        switch poseName {
+        case "KittenSleep": edge = 0.839
+        case "KittenHeroBlink", "KittenHeroEar": edge = 0.948
+        case "KittenHeroSmug": edge = 0.952
+        default: edge = 0.983
+        }
+        return edge + seatedOffset.height / spriteSize
+    }
+
     var body: some View {
-        let maxPx: CGFloat = compactThumbnail ? 220 : 720
-        let wholeTexture = isUprightPose ? activeWholeCatTexture : nil
         ZStack {
             ZStack {
-                // Only the individual seated expression images have different canvas origins.
-                bundleArtwork(wholeTexture ?? poseName, maxPixelSize: maxPx)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: spriteSize, height: spriteSize)
-                    .offset(isUprightPose && wholeTexture == nil ? seatedPoseOffset : .zero)
-
-                if isUprightPose, wholeTexture == nil, equipped[.head] != nil || equipped[.neck] != nil {
-                    CatSkinOverlayView(
-                        equipped: equipped.filter { $0.key != .companion },
-                        spriteSize: spriteSize,
-                        isPlaying: isPlaying,
-                        compactThumbnail: compactThumbnail
-                    )
-                }
+                // Flatten each pose before blending so overlapping accessories retain their colors.
+                seatedArtwork
+                    .compositingGroup()
+                    .blendMode(.plusLighter)
+                    .transition(.opacity)
+                    .id(poseName)
             }
+            .compositingGroup()
+            .animation(animatesPoses && !reduceMotion ? .easeInOut(duration: 0.13) : nil, value: poseName)
             .scaleEffect(bodyScale, anchor: .bottom)
 
             if isUprightPose, let companion = equipped[.companion] {
@@ -280,7 +321,8 @@ struct MikanWholeCatSprite: View {
                     equipped: [.companion: companion],
                     spriteSize: spriteSize,
                     isPlaying: isPlaying,
-                    compactThumbnail: compactThumbnail
+                    compactThumbnail: compactThumbnail,
+                    radioSwing: radioSwing
                 )
             } else if poseName == "KittenSleep", equipped[.companion] == .retroRadio {
                 bundleArtwork("skin_radioOnly", maxPixelSize: compactThumbnail ? 120 : 220)
@@ -288,6 +330,7 @@ struct MikanWholeCatSprite: View {
                     .interpolation(.high)
                     .scaledToFit()
                     .frame(width: spriteSize * 0.27, height: spriteSize * 0.20)
+                    .roomSwing(radioSwing, anchor: .bottom, durationScale: 0.42)
                     .shadow(color: Color(red: 0.14, green: 0.08, blue: 0.04).opacity(0.32), radius: 2.5, y: 1.5)
                     .position(
                         x: sleepRadioOnLeft ? spriteSize * 0.16 : spriteSize * 0.80,
@@ -296,6 +339,45 @@ struct MikanWholeCatSprite: View {
             }
         }
         .frame(width: spriteSize, height: spriteSize)
+    }
+
+    private var seatedArtwork: some View {
+        let wholeTexture = activeWholeCatTexture
+        let maxPixels: CGFloat = compactThumbnail ? 220 : 720
+        let head = headPlacement
+        let scale = spriteSize / 1024
+        let faceAnchor = UnitPoint(x: 0.503, y: 0.299)
+
+        return ZStack {
+            bundleArtwork(wholeTexture ?? poseName, maxPixelSize: maxPixels)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFit()
+                .frame(width: spriteSize, height: spriteSize)
+                .offset(wholeTexture == nil ? seatedOffset : .zero)
+
+            if isUprightPose, wholeTexture == nil {
+                if let neck = equipped[.neck] {
+                    CatSkinOverlayView(
+                        equipped: [.neck: neck],
+                        spriteSize: spriteSize,
+                        isPlaying: isPlaying,
+                        compactThumbnail: compactThumbnail
+                    )
+                }
+                if let skin = equipped[.head] {
+                    CatSkinOverlayView(
+                        equipped: [.head: skin],
+                        spriteSize: spriteSize,
+                        isPlaying: isPlaying,
+                        compactThumbnail: compactThumbnail
+                    )
+                    .scaleEffect(x: 1, y: head.heightScale, anchor: faceAnchor)
+                    .rotationEffect(.degrees(head.angle), anchor: faceAnchor)
+                    .offset(x: head.x * scale, y: head.y * scale)
+                }
+            }
+        }
     }
 }
 
@@ -315,6 +397,11 @@ struct DynamicRoomBackdropView: View {
     private var isLampOn: Bool { lighting.isLampOn }
     var onToggleLamp: (() -> Void)? = nil
     var onTapWindow: (() -> Void)? = nil
+    let onPlayToy: (RoomFloorToy) -> Void
+    let onToggleRecord: () -> Void
+    let curtainClosed: Bool
+    let onToggleCurtain: () -> Void
+    let onCatchMeteor: () -> Void
 
     var body: some View {
         GeometryReader { geo in
@@ -322,7 +409,7 @@ struct DynamicRoomBackdropView: View {
             let h = geo.size.height
 
             ZStack {
-                bundleArtwork("art-room", maxPixelSize: 960)
+                bundleArtwork("art-room-clean", maxPixelSize: 960)
                     .resizable()
                     .scaledToFill()
                     .frame(width: w, height: h)
@@ -337,6 +424,7 @@ struct DynamicRoomBackdropView: View {
                 let isCompact = h < 500
                 let winWidth = min(138, w * (isCompact ? 0.34 : 0.35))
                 let winHeight = min(winWidth * 0.754, h * 0.34)
+                let winY = isCompact ? h * 0.33 : h * 0.295
                 Group {
                     if let onTapWindow {
                         Button {
@@ -372,7 +460,16 @@ struct DynamicRoomBackdropView: View {
                 }
                 .colorMultiply(lighting.catMultiply)
                 .frame(width: winWidth, height: winHeight)
-                .position(x: w * 0.50, y: isCompact ? h * 0.33 : h * 0.295)
+                .position(x: w * 0.50, y: winY)
+
+                RoomWindowDetails(
+                    scene: scene, lighting: lighting, weather: weatherSnapshot,
+                    isActive: isActive, curtainClosed: curtainClosed,
+                    onToggleCurtain: onToggleCurtain, onCatchMeteor: onCatchMeteor
+                )
+                .colorMultiply(lighting.catMultiply)
+                .frame(width: winWidth, height: winHeight)
+                .position(x: w * 0.50, y: winY)
 
                 // 柔和窗光外溢与 R2 均匀浮尘粒子（15fps 轻量化渲染）
                 TimelineView(.animation(minimumInterval: 1.0 / 15.0, paused: !isActive)) { timeline in
@@ -383,8 +480,25 @@ struct DynamicRoomBackdropView: View {
                 }
                 .allowsHitTesting(false)
 
-                .opacity(lighting.roomBrightness)
+                .opacity(lighting.roomBrightness * (curtainClosed ? 0.64 : 1))
                 .colorMultiply(lighting.catMultiply)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.52), value: curtainClosed)
+
+                // 玩具沿用底图的居中填充坐标，换屏幕比例也会随地板一起裁切。
+                let artworkScale = max(w / 900, h / 1284)
+                ForEach(RoomFloorToy.allCases, id: \.self) { toy in
+                    RoomFloorToyView(
+                        toy: toy,
+                        center: CGPoint(
+                            x: w / 2 + (toy.artworkCenter.x - 450) * artworkScale,
+                            y: h / 2 + (toy.artworkCenter.y - 642) * artworkScale
+                        ),
+                        scale: artworkScale,
+                        roomWidth: w,
+                        lighting: lighting,
+                        onPlay: { onPlayToy(toy) }
+                    )
+                }
 
                 // 右侧墙面橡木隔板 + 双牛腿支架 + 台灯 + 唱片机 + 隔板正下方挂绳明信片（紧贴隔板下沿）
                 VinylMusicCornerFixture(
@@ -392,7 +506,9 @@ struct DynamicRoomBackdropView: View {
                     isPlaying: isPlaying,
                     isActive: isActive,
                     isLampOn: isLampOn,
+                    isWindy: (weatherSnapshot?.windSpeed ?? 0) >= 18,
                     onToggleLamp: onToggleLamp,
+                    onToggleRecord: onToggleRecord,
                     onTapPostcard: {
                         HapticFeedback.light()
                         onTapPostcard()
@@ -503,6 +619,232 @@ struct DynamicRoomBackdropView: View {
     }
 }
 
+enum RoomFloorToy: CaseIterable {
+    case yarnBall, mouse
+
+    // PNG 透明留白也计入尺寸和锚点。坐标对应 900 × 1284 的房间原画。
+    var artworkCenter: CGPoint {
+        switch self {
+        case .yarnBall: CGPoint(x: 378, y: 959)
+        case .mouse: CGPoint(x: 568, y: 946)
+        }
+    }
+
+    var artworkSize: CGSize {
+        switch self {
+        case .yarnBall: CGSize(width: 64, height: 64)
+        case .mouse: CGSize(width: 128, height: 72)
+        }
+    }
+
+    var artworkName: String {
+        switch self {
+        case .yarnBall: "prop_yarnBall"
+        case .mouse: "prop_toyMouse"
+        }
+    }
+
+    var label: String {
+        switch self {
+        case .yarnBall: "毛线球"
+        case .mouse: "玩具老鼠"
+        }
+    }
+
+    var catBubble: String {
+        switch self {
+        case .yarnBall: "毛线球滚回来啦，再拨一下？"
+        case .mouse: "嗒、嗒。我听见小老鼠跑过去啦。"
+        }
+    }
+}
+
+private struct RoomFloorToyView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("quietflow.haptics") private var hapticsEnabled = true
+    let toy: RoomFloorToy
+    let center: CGPoint
+    let scale: CGFloat
+    let roomWidth: CGFloat
+    let lighting: RoomAmbientLighting
+    let onPlay: () -> Void
+
+    @State private var horizontalOffset: CGFloat = 0
+    @State private var lift: CGFloat = 0
+    @State private var angle = Angle.zero
+    @State private var mouseFacing = 0.0
+    @State private var motion: Task<Void, Never>?
+    @GestureState private var isTrackingDrag = false
+
+    private var drag: some Gesture<DragGesture.Value> {
+        DragGesture(minimumDistance: 7, coordinateSpace: .global)
+            .updating($isTrackingDrag) { _, dragging, _ in dragging = true }
+            .onChanged { value in
+                guard toy == .yarnBall, motion == nil, !reduceMotion,
+                      abs(value.translation.width) > abs(value.translation.height) else { return }
+                let travel = max(-34 * scale, min(34 * scale, value.translation.width))
+                setBallPosition(clampedTravel(travel))
+            }
+    }
+
+    var body: some View {
+        let width = toy.artworkSize.width * scale
+        let height = toy.artworkSize.height * scale
+        let facing = CGFloat(cos(mouseFacing * .pi / 180))
+
+        bundleArtwork(toy.artworkName, maxPixelSize: toy.artworkSize.width)
+            .resizable()
+            .frame(width: width, height: height)
+            .colorMultiply(lighting.catMultiply)
+            .saturation(lighting.catSaturation)
+            .rotation3DEffect(.degrees(mouseFacing), axis: (0, 1, 0), perspective: 0)
+            .rotationEffect(angle, anchor: toy == .mouse ? .bottomTrailing : .center)
+            .offset(y: -lift)
+            .background {
+                let shadowColor = Color(red: 0.28, green: 0.15, blue: 0.06)
+                ZStack {
+                    Ellipse()
+                        .fill(shadowColor.opacity(0.37))
+                        .frame(width: width * 0.77, height: 23 * scale)
+                        .rotationEffect(.degrees(toy == .yarnBall ? 23 : 7))
+                        .blur(radius: 6 * scale + lift * 0.45)
+                        .offset(x: (toy == .yarnBall ? 12 : -5 * facing) * scale, y: 23 * scale)
+
+                    Ellipse()
+                        .fill(shadowColor.opacity(0.45))
+                        .frame(width: width * (toy == .yarnBall ? 0.38 : 0.57), height: 7 * scale)
+                        .blur(radius: 2 * scale)
+                        .offset(x: (toy == .mouse ? -13 * facing : 1) * scale, y: 21 * scale)
+                        .opacity(1 - Double(min(0.65, lift / max(1, 6 * scale))))
+                }
+                .opacity(lighting.isNight && !lighting.isLampOn ? 0.72 : 1)
+                .allowsHitTesting(false)
+            }
+            .frame(minWidth: 44, minHeight: 44)
+            .contentShape(Rectangle())
+            .gesture(drag.exclusively(before: TapGesture()).onEnded { gesture in
+                switch gesture {
+                case .first(let drag):
+                    guard toy == .yarnBall,
+                          abs(drag.translation.width) > abs(drag.translation.height) else {
+                        if motion == nil { resetPosition() }
+                        return
+                    }
+                    play(toward: drag.predictedEndTranslation.width)
+                case .second:
+                    play(toward: -62 * scale)
+                }
+            })
+            .accessibilityLabel(toy.label)
+            .accessibilityHint(toy == .yarnBall ? "轻扫也可以滚动" : "轻点拨动")
+            .accessibilityAddTraits(.isButton)
+            .accessibilityAction { play(toward: -62 * scale) }
+            .position(x: center.x + horizontalOffset, y: center.y)
+            .onChange(of: isTrackingDrag) { _, tracking in
+                if !tracking && motion == nil && horizontalOffset != 0 {
+                    withAnimation(.easeOut(duration: 0.23)) { resetPosition() }
+                }
+            }
+            .onDisappear {
+                motion?.cancel()
+                motion = nil
+                resetPosition()
+            }
+            .onChange(of: reduceMotion) { _, reduced in
+                if reduced {
+                    motion?.cancel()
+                    motion = nil
+                    resetPosition()
+                }
+            }
+    }
+
+    private func play(toward swipe: CGFloat) {
+        guard motion == nil else { return }
+        onPlay()
+        if hapticsEnabled { HapticFeedback.soft(intensity: 0.55) }
+        guard !reduceMotion else { return }
+
+        let distance = toy == .mouse
+            ? -53 * scale
+            : min(max(abs(swipe), 42 * scale), 72 * scale) * (swipe < 0 ? -1 : 1)
+        let destination = clampedTravel(distance)
+        let hasTrackedDrag = horizontalOffset != 0
+
+        motion = Task { @MainActor in
+            do {
+                switch toy {
+                case .yarnBall:
+                    let rollDuration = hasTrackedDrag ? 0.26 : 0.36
+                    withAnimation(.easeOut(duration: rollDuration)) {
+                        setBallPosition(destination)
+                    }
+                    try await Task.sleep(for: .seconds(rollDuration + 0.035))
+                    if hapticsEnabled { HapticFeedback.soft(intensity: 0.42) }
+                    withAnimation(.spring(response: 0.56, dampingFraction: 0.76)) {
+                        resetPosition()
+                    }
+                    try await Task.sleep(for: .milliseconds(630))
+                case .mouse:
+                    try await hopMouse(to: destination * 0.53, height: 4, tilt: 4.5, feedback: true)
+                    try await hopMouse(to: destination, height: 3, tilt: 2.5, feedback: true)
+                    try await Task.sleep(for: .seconds(2.55))
+                    try await turnMouse(to: 180)
+                    try await hopMouse(to: destination * 0.46, height: 2.8, tilt: -3, feedback: false)
+                    try await hopMouse(to: 0, height: 1.9, tilt: -2, feedback: false)
+                    try await turnMouse(to: 0)
+                }
+                motion = nil
+            } catch is CancellationError {
+                // 离开房间或开启减弱动态效果时，由视图重置位置。
+            } catch {
+                motion = nil
+                resetPosition()
+            }
+        }
+    }
+
+    private func hopMouse(to destination: CGFloat, height: CGFloat, tilt: Double, feedback: Bool) async throws {
+        withAnimation(.easeOut(duration: 0.13)) {
+            horizontalOffset = destination
+            lift = height * scale
+            angle = .degrees(tilt)
+        }
+        try await Task.sleep(for: .milliseconds(119))
+        withAnimation(.easeIn(duration: 0.10)) {
+            lift = 0
+            angle = .zero
+        }
+        try await Task.sleep(for: .milliseconds(98))
+        if feedback && hapticsEnabled { HapticFeedback.soft(intensity: 0.30) }
+        try await Task.sleep(for: .milliseconds(36))
+    }
+
+    private func turnMouse(to degrees: Double) async throws {
+        withAnimation(.easeInOut(duration: 0.17)) { mouseFacing = degrees }
+        try await Task.sleep(for: .milliseconds(175))
+    }
+
+    private func clampedTravel(_ distance: CGFloat) -> CGFloat {
+        let sideClearance = max(22, toy.artworkSize.width * scale / 2)
+        let leftLimit = min(0, sideClearance - center.x)
+        let rightLimit = max(0, roomWidth - sideClearance - center.x)
+        return min(rightLimit, max(leftLimit, distance))
+    }
+
+    private func setBallPosition(_ distance: CGFloat) {
+        horizontalOffset = distance
+        angle = .radians(Double(distance / max(1, 23 * scale)))
+    }
+
+    private func resetPosition() {
+        horizontalOffset = 0
+        lift = 0
+        angle = .zero
+        mouseFacing = 0
+    }
+}
+
 private struct PaperLampShade: Shape {
     func path(in rect: CGRect) -> Path {
         var path = Path()
@@ -592,14 +934,21 @@ private struct ShelfSupportBracketShape: Shape {
 }
 
 private struct VinylMusicCornerFixture: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @AppStorage("quietflow.haptics") private var hapticsEnabled = true
     let scene: BossScene
     let isPlaying: Bool
     let isActive: Bool
-    var isLampOn: Bool = true
-    var onToggleLamp: (() -> Void)? = nil
+    let isLampOn: Bool
+    let isWindy: Bool
+    let onToggleLamp: (() -> Void)?
+    let onToggleRecord: () -> Void
     let onTapPostcard: () -> Void
 
     @State private var lampPulse = false
+    @State private var cordPull: CGFloat = 0
+    @State private var discStartedAt: Date?
+    @State private var parkedDiscAngle = 0.0
 
     private var shelfWood: LinearGradient {
         LinearGradient(
@@ -615,102 +964,33 @@ private struct VinylMusicCornerFixture: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Button {
-                HapticFeedback.light()
-                onToggleLamp?()
-            } label: {
-                VStack(spacing: 0) {
-                    HStack(alignment: .bottom, spacing: 6) {
-                        // 温暖台灯
-                        VStack(spacing: 0) {
-                            PaperLampShade()
-                                .fill(isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745) : Color(red: 0.651, green: 0.588, blue: 0.533))
-                                .frame(width: 22, height: 14)
-                                .overlay {
-                                    PaperLampShade()
-                                        .stroke(Color(red: 0.651, green: 0.510, blue: 0.357), lineWidth: 0.9)
-                                }
-                            Rectangle()
-                                .fill(Color(red: 0.478, green: 0.353, blue: 0.259))
-                                .frame(width: 2.2, height: 7)
-                            Capsule()
-                                .fill(Color(red: 0.478, green: 0.353, blue: 0.259))
-                                .frame(width: 13, height: 3.2)
-                        }
-                        .background {
-                            Circle()
-                                    .fill(
-                                        RadialGradient(
-                                            colors: [
-                                                Color(red: 1.0, green: 0.78, blue: 0.48).opacity(lampPulse ? 0.52 : 0.30),
-                                                .clear
-                                            ],
-                                            center: .center,
-                                            startRadius: 2,
-                                            endRadius: 34
-                                        )
-                                    )
-                                    .frame(width: 68, height: 68)
-                                    .offset(y: -4)
-                                    .opacity(isLampOn ? 1 : 0)
-                        }
+            HStack(alignment: .bottom, spacing: 6) {
+                Button(action: toggleLamp) { lamp }
+                    .buttonStyle(.pressFeedback)
+                    .disabled(onToggleLamp == nil)
+                    .accessibilityLabel(isLampOn ? "关闭台灯" : "打开台灯")
 
-                        // 复古黑胶唱机
-                        ZStack {
-                            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                .fill(Color(red: 0.349, green: 0.239, blue: 0.176))
-                                .frame(width: 38, height: 26)
-                                .overlay(
-                                    RoundedRectangle(cornerRadius: 6, style: .continuous)
-                                        .stroke(Color(red: 0.541, green: 0.408, blue: 0.322), lineWidth: 0.9)
-                                )
-                                .shadow(color: Color.black.opacity(0.22), radius: 3, y: 2)
-
-                            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !isPlaying || !isActive)) { timeline in
-                                let spinAngle = (timeline.date.timeIntervalSinceReferenceDate.truncatingRemainder(dividingBy: 3.6) / 3.6) * 360.0
-                                ZStack {
-                                    Circle()
-                                        .fill(Color(red: 0.114, green: 0.094, blue: 0.082))
-                                        .frame(width: 19, height: 19)
-                                        .overlay(Circle().stroke(Color.white.opacity(0.16), lineWidth: 0.6))
-                                    Circle()
-                                        .fill(Color(red: 0.910, green: 0.651, blue: 0.392))
-                                        .frame(width: 5.5, height: 5.5)
-                                    Circle()
-                                        .fill(Color.white.opacity(0.7))
-                                        .frame(width: 1.6, height: 1.6)
-                                        .offset(x: 5)
-                                }
-                                .rotationEffect(.degrees(spinAngle))
-                            }
-
-                            Circle()
-                                .fill(Color(red: 0.910, green: 0.651, blue: 0.392))
-                                .opacity(isLampOn ? 1.0 : 0.28)
-                                .frame(width: 4, height: 4)
-                                .shadow(color: isLampOn ? Color(red: 0.910, green: 0.651, blue: 0.392) : .clear, radius: 4)
-                                .offset(x: 13.5, y: 7.5)
-                        }
-                    }
-                    .padding(.bottom, -1)
-
-                    // 橡木壁架板
-                    RoundedRectangle(cornerRadius: 2.5, style: .continuous)
-                        .fill(shelfWood)
-                        .frame(width: 82, height: 6.5)
-                        .overlay(alignment: .top) {
-                            Capsule()
-                                .fill(Color(red: 1.0, green: 0.96, blue: 0.89).opacity(0.50))
-                                .frame(width: 78, height: 1)
-                        }
-                        .shadow(color: Color(red: 0.16, green: 0.10, blue: 0.05).opacity(0.28), radius: 3, y: 2.5)
+                Button {
+                    if hapticsEnabled { HapticFeedback.light() }
+                    onToggleRecord()
+                } label: {
+                    recordPlayer
+                        .contentShape(Rectangle())
                 }
+                .buttonStyle(.pressFeedback)
+                .accessibilityLabel(isPlaying ? "抬起唱针，暂停播放" : "落下唱针，开始播放")
             }
-            .buttonStyle(.pressFeedback)
-            .allowsHitTesting(onToggleLamp != nil)
-            .accessibilityLabel(isLampOn ? "关闭台灯" : "打开台灯")
+            .padding(.bottom, -1)
 
-            // 紧贴隔板底部的双胡桃木支架与垂挂共听明信片
+            RoundedRectangle(cornerRadius: 2.5, style: .continuous)
+                .fill(shelfWood)
+                .frame(width: 82, height: 6.5)
+                .overlay(alignment: .top) {
+                    Capsule().fill(.white.opacity(0.24)).frame(width: 78, height: 1)
+                }
+                .shadow(color: .black.opacity(0.28), radius: 3, y: 2.5)
+                .allowsHitTesting(false)
+
             ZStack(alignment: .top) {
                 HStack(spacing: 42) {
                     ShelfSupportBracketShape()
@@ -723,7 +1003,13 @@ private struct VinylMusicCornerFixture: View {
                 }
                 .shadow(color: Color(red: 0.15, green: 0.09, blue: 0.05).opacity(0.24), radius: 2, y: 1.5)
 
-                HangingScenePostcardView(scene: scene, action: onTapPostcard)
+                HangingScenePostcardView(
+                    scene: scene, isWindy: isActive && isWindy, action: onTapPostcard
+                )
+                if onToggleLamp != nil {
+                    pullCord
+                        .offset(x: -28)
+                }
             }
             .padding(.top, -0.5)
         }
@@ -732,49 +1018,247 @@ private struct VinylMusicCornerFixture: View {
                 lampPulse = animated
             }
         }
+        .onChange(of: isActive && isPlaying, initial: true) { _, spinning in
+            if spinning {
+                discStartedAt = .now
+            } else if discStartedAt != nil {
+                parkedDiscAngle = discAngle(at: .now).truncatingRemainder(dividingBy: 360)
+                discStartedAt = nil
+            }
+        }
+    }
+
+    private var lamp: some View {
+        VStack(spacing: 0) {
+            PaperLampShade()
+                .fill(isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745) : Color(red: 0.651, green: 0.588, blue: 0.533))
+                .frame(width: 22, height: 14)
+                .overlay {
+                    PaperLampShade()
+                        .stroke(Color(red: 0.651, green: 0.510, blue: 0.357), lineWidth: 0.9)
+                }
+            Rectangle()
+                .fill(Color(red: 0.478, green: 0.365, blue: 0.255))
+                .frame(width: 2.2, height: 7)
+            Capsule()
+                .fill(Color(red: 0.478, green: 0.365, blue: 0.255))
+                .frame(width: 13, height: 3.2)
+        }
+        .contentShape(Rectangle())
+        .background {
+            Circle()
+                .fill(RadialGradient(
+                    colors: [Color(red: 1, green: 0.78, blue: 0.48).opacity(lampPulse ? 0.52 : 0.30), .clear],
+                    center: .center, startRadius: 2, endRadius: 34
+                ))
+                .frame(width: 68, height: 68)
+                .offset(y: -4)
+                .opacity(isLampOn ? 1 : 0)
+                .allowsHitTesting(false)
+        }
+    }
+
+    private var recordPlayer: some View {
+        ZStack {
+            RoundedRectangle(cornerRadius: 6, style: .continuous)
+                .fill(Color(red: 0.349, green: 0.239, blue: 0.176))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 6, style: .continuous)
+                        .stroke(Color(red: 0.541, green: 0.408, blue: 0.322), lineWidth: 0.9)
+                }
+                .shadow(color: .black.opacity(0.22), radius: 3, y: 2)
+
+            TimelineView(.animation(minimumInterval: 1.0 / 20.0, paused: !isPlaying || !isActive)) { tick in
+                ZStack {
+                    Circle()
+                        .fill(Color(red: 0.114, green: 0.094, blue: 0.082))
+                        .frame(width: 19, height: 19)
+                        .overlay(Circle().stroke(.white.opacity(0.16), lineWidth: 0.6))
+                    Circle()
+                        .fill(Color(red: 0.910, green: 0.651, blue: 0.392))
+                        .frame(width: 5.5, height: 5.5)
+                    Circle().fill(.white.opacity(0.70)).frame(width: 1.6, height: 1.6).offset(x: 5)
+                }
+                .rotationEffect(.degrees(discAngle(at: tick.date)))
+            }
+            .frame(width: 19, height: 19)
+            .offset(x: -3)
+
+            VStack(spacing: 0) {
+                Circle().fill(Color(red: 0.78, green: 0.64, blue: 0.47)).frame(width: 3.5, height: 3.5)
+                Capsule().fill(Color(red: 0.84, green: 0.74, blue: 0.60)).frame(width: 1.5, height: 9)
+            }
+            .rotationEffect(.degrees(isPlaying ? 39 : 9), anchor: .top)
+            .offset(x: 12, y: -2.5)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isPlaying)
+
+            Circle()
+                .fill(Color(red: 0.91, green: 0.65, blue: 0.39))
+                .frame(width: 2.4, height: 2.4)
+                .opacity(isPlaying ? 1 : 0.34)
+                .offset(x: 14, y: 8)
+        }
+        .frame(width: 38, height: 26)
+    }
+
+    private func discAngle(at date: Date) -> Double {
+        parkedDiscAngle + (discStartedAt.map { max(0, date.timeIntervalSince($0)) } ?? 0) * 100
+    }
+
+    private var pullCord: some View {
+        VStack(spacing: 0) {
+            Rectangle()
+                .fill(Color(red: 0.46, green: 0.34, blue: 0.23))
+                .frame(width: 0.8, height: 13 + cordPull)
+            Capsule().fill(Color(red: 0.66, green: 0.49, blue: 0.30)).frame(width: 3.5, height: 5)
+        }
+        .frame(width: 20, height: 36, alignment: .top)
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 3)
+            .onChanged { drag in
+                guard !reduceMotion else { return }
+                cordPull = min(13, max(0, drag.translation.height * 0.55))
+            }
+            .onEnded { drag in
+                withAnimation(reduceMotion ? nil : .spring(duration: 0.33, bounce: 0.35)) {
+                    cordPull = 0
+                }
+                if drag.translation.height >= 10 { toggleLamp() }
+            })
+        .accessibilityLabel(isLampOn ? "拉绳关灯" : "拉绳开灯")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { toggleLamp() }
+    }
+
+    private func toggleLamp() {
+        if hapticsEnabled { HapticFeedback.light() }
+        onToggleLamp?()
     }
 }
 
 private struct HangingScenePostcardView: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let scene: BossScene
+    let isWindy: Bool
     let action: () -> Void
+    private struct Swing: Equatable {
+        let angle: Double
+        let speed: Double
+        let start = Date.now
+
+        func angle(at date: Date) -> Double {
+            let t = max(0, date.timeIntervalSince(start))
+            let damping = 3.5
+            let frequency = 10.2
+            return exp(-damping * t) * (angle * cos(frequency * t)
+                + (speed + damping * angle) / frequency * sin(frequency * t))
+        }
+    }
+
+    @State private var swing: Swing?
+    @State private var heldAngle: Double?
+    @State private var angleAtGrab = 0.0
+    @GestureState private var isDragging = false
 
     var body: some View {
-        Button(action: action) {
-            VStack(spacing: -2) {
-                Canvas { ctx, size in
-                    var cord = Path()
-                    cord.move(to: CGPoint(x: size.width * 0.5, y: 0))
-                    cord.addLine(to: CGPoint(x: 5, y: size.height))
-                    cord.move(to: CGPoint(x: size.width * 0.5, y: 0))
-                    cord.addLine(to: CGPoint(x: size.width - 5, y: size.height))
-                    ctx.stroke(cord, with: .color(Color(red: 0.42, green: 0.31, blue: 0.23)), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
-                    ctx.fill(Path(ellipseIn: CGRect(x: 3.6, y: size.height - 2.6, width: 2.8, height: 2.8)), with: .color(Color(red: 0.71, green: 0.54, blue: 0.35)))
-                    ctx.fill(Path(ellipseIn: CGRect(x: size.width - 6.4, y: size.height - 2.6, width: 2.8, height: 2.8)), with: .color(Color(red: 0.71, green: 0.54, blue: 0.35)))
+        TimelineView(.animation(minimumInterval: 1.0 / 45.0, paused: swing == nil || reduceMotion)) { tick in
+            let angle = heldAngle ?? swing?.angle(at: tick.date) ?? 0
+            postcard
+                .rotation3DEffect(.degrees(angle * 0.28), axis: (0, 1, 0), anchor: .top)
+                .rotationEffect(.degrees(angle), anchor: .top)
+        }
+        .contentShape(Rectangle())
+        .gesture(DragGesture(minimumDistance: 7, coordinateSpace: .global)
+            .updating($isDragging) { _, dragging, _ in dragging = true }
+            .onChanged { drag in
+                guard !reduceMotion else { return }
+                if heldAngle == nil {
+                    angleAtGrab = swing?.angle(at: .now) ?? 0
+                    swing = nil
                 }
-                .frame(width: 26, height: 15)
-
-                VStack(alignment: .leading, spacing: 2.5) {
-                    BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160)
-                        .frame(width: 28, height: 28)
-                        .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
-                    Capsule()
-                        .fill(Color(red: 0.216, green: 0.169, blue: 0.129).opacity(0.28))
-                        .frame(width: 19, height: 2)
+                heldAngle = max(-13, min(13, angleAtGrab - drag.translation.width * 0.64))
+            }
+            .exclusively(before: TapGesture()).onEnded { gesture in
+                switch gesture {
+                case .first(let drag):
+                    let projectedTravel = drag.predictedEndTranslation.width - drag.translation.width
+                    release(speed: max(-75, min(75, -projectedTravel * 2.8)))
+                case .second:
+                    action()
                 }
-                .padding(3)
-                .padding(.bottom, 3)
-                .background(Color(red: 1.0, green: 0.992, blue: 0.984), in: RoundedRectangle(cornerRadius: 5, style: .continuous))
-                .overlay(
-                    RoundedRectangle(cornerRadius: 5, style: .continuous)
-                        .stroke(Color(red: 0.486, green: 0.361, blue: 0.267), lineWidth: 1.8)
-                )
-                .shadow(color: Color(red: 0.13, green: 0.09, blue: 0.05).opacity(0.24), radius: 5, y: 3)
+            })
+        .accessibilityLabel("导出当前声景「\(scene.name)」纪念明信片")
+        .accessibilityAddTraits(.isButton)
+        .accessibilityAction { action() }
+        .accessibilityAction(named: Text("拨动明信片")) { release(speed: 72) }
+        .onChange(of: isDragging) { _, dragging in
+            if !dragging && heldAngle != nil { release(speed: 0) }
+        }
+        .onChange(of: reduceMotion) { _, reduced in
+            if reduced {
+                heldAngle = nil
+                swing = nil
             }
         }
-        .buttonStyle(.pressFeedback)
-        .accessibilityLabel("导出当前声景「\(scene.name)」纪念明信片")
+        .task(id: swing) {
+            guard swing != nil else { return }
+            do { try await Task.sleep(for: .seconds(1.45)) }
+            catch { return }
+            swing = nil
+        }
+        .task(id: isWindy && !reduceMotion) {
+            guard isWindy, !reduceMotion else { return }
+            while !Task.isCancelled {
+                do { try await Task.sleep(for: .seconds(Double.random(in: 24...40))) }
+                catch { return }
+                if heldAngle == nil && swing == nil { release(speed: 37) }
+            }
+        }
+    }
+
+    private func release(speed: Double) {
+        guard !reduceMotion else { return }
+        swing = Swing(angle: heldAngle ?? swing?.angle(at: .now) ?? 0, speed: speed)
+        heldAngle = nil
+    }
+
+    private var postcard: some View {
+        VStack(spacing: -2) {
+            Canvas { ctx, size in
+                var cord = Path()
+                cord.move(to: CGPoint(x: size.width * 0.5, y: 0))
+                cord.addLine(to: CGPoint(x: 5, y: size.height))
+                cord.move(to: CGPoint(x: size.width * 0.5, y: 0))
+                cord.addLine(to: CGPoint(x: size.width - 5, y: size.height))
+                ctx.stroke(cord, with: .color(Color(red: 0.42, green: 0.31, blue: 0.23)), style: StrokeStyle(lineWidth: 1.25, lineCap: .round))
+                ctx.fill(Path(ellipseIn: CGRect(x: 3.6, y: size.height - 2.6, width: 2.8, height: 2.8)), with: .color(Color(red: 0.71, green: 0.54, blue: 0.35)))
+                ctx.fill(Path(ellipseIn: CGRect(x: size.width - 6.4, y: size.height - 2.6, width: 2.8, height: 2.8)), with: .color(Color(red: 0.71, green: 0.54, blue: 0.35)))
+            }
+            .frame(width: 26, height: 15)
+
+            VStack(alignment: .leading, spacing: 2.5) {
+                BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160)
+                    .frame(width: 28, height: 28)
+                    .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                    .contentShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
+                Capsule()
+                    .fill(Color(red: 0.216, green: 0.169, blue: 0.129).opacity(0.28))
+                    .frame(width: 19, height: 2)
+            }
+            .padding(3)
+            .padding(.bottom, 3)
+            .background(
+                LinearGradient(colors: [Color(red: 1, green: 0.985, blue: 0.95),
+                                        Color(red: 0.93, green: 0.88, blue: 0.80)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing),
+                in: RoundedRectangle(cornerRadius: 5, style: .continuous)
+            )
+            .overlay(
+                RoundedRectangle(cornerRadius: 5, style: .continuous)
+                    .stroke(Color(red: 0.486, green: 0.361, blue: 0.267), lineWidth: 1.8)
+            )
+            .shadow(color: Color(red: 0.13, green: 0.09, blue: 0.05).opacity(0.24), radius: 5, y: 3)
+        }
     }
 }
 
@@ -788,32 +1272,64 @@ struct CompanionCat2DStageView: View {
     let scene: BossScene
     let isPlaying: Bool
     let isActive: Bool
+    let isVisible: Bool
     let lighting: RoomAmbientLighting
     @Binding var externalBubble: String?
+    @Binding var playedRoomToy: RoomFloorToy?
+    @Binding var isSleeping: Bool
+    let onTapRadio: () -> Void
 
     private enum ActionPose {
         case idle, blink, ear, smug, eat, play, scratch
     }
 
+    private struct ToyReaction: Equatable {
+        let toy: RoomFloorToy
+        private let id = UUID()
+    }
+
     @State private var pose: ActionPose = .idle
-    @State private var isSleeping = false
     @State private var isPurring = false
     @State private var breathingExpanded = false
     @State private var petBounce = false
     @State private var showPurrRing = false
     @State private var purrRipple = false
     @State private var heartFloating = false
-    @State private var localBubble: String = ""
-    @State private var bubbleVisible = true
+    @State private var reactionBubble: CompanionReaction?
+    @State private var idleThought: String?
+    @State private var toyTilt = 0.0
+    @State private var toyReaction: ToyReaction?
+    @State private var radioSwing = RoomSwing()
 
-    @State private var purrTimer: Timer?
     @State private var longPressDelayWork: DispatchWorkItem?
     @State private var poseResetWork: DispatchWorkItem?
     @State private var touchingCat = false
     @State private var suppressNextTap = false
 
+    private var isResting: Bool { isSleeping || lighting.restsWithLampOff }
+
+    private var idleLines: [String] {
+        var lines = [
+            "我盯着毛线球呢，拨一下给我看看？",
+            "点点小老鼠，它会在我面前跑两步。",
+            "摸摸我的头吧。手指多停一会儿，就能摸到我的心跳。",
+            "灯下面的细绳，往下拉一下就能关灯。",
+            "指尖扫过明信片，它会像挂在风里一样晃。",
+            "窗边的小拉环，点一下就能拉上纱帘。",
+            "搁板上的黑胶也能点，看看唱针会怎么动。",
+            "想让我打个盹？在我身上轻点两下。",
+            "点点窗玻璃，我陪你换个风景听。",
+            "想带走今天的风景？点一下挂着的明信片。",
+            "窗台的小摆件也可以点，我最喜欢看它晃。"
+        ]
+        if store.equippedSkins[.companion] == .retroRadio {
+            lines.insert("点点我爪边的收音机，下一首交给我。", at: 2)
+        }
+        return lines
+    }
+
     private var currentSpriteName: String {
-        if isSleeping { return "KittenSleep" }
+        if isResting { return "KittenSleep" }
         if isPurring { return "KittenHeroBlink" }
         switch pose {
         case .blink:   return "KittenHeroBlink"
@@ -827,21 +1343,7 @@ struct CompanionCat2DStageView: View {
     }
 
     private var isLyingOrActionPose: Bool {
-        isSleeping || pose == .play || pose == .eat || pose == .scratch
-    }
-
-    private func spriteAlignmentOffset(for name: String, spriteSize: CGFloat) -> CGSize {
-        let px = spriteSize / 1024.0
-        switch name {
-        case "KittenHeroBlink":
-            return CGSize(width: -49 * px, height: 40 * px)
-        case "KittenHeroEar":
-            return CGSize(width: -65 * px, height: 39 * px)
-        case "KittenHeroSmug":
-            return CGSize(width: -32 * px, height: 35 * px)
-        default:
-            return .zero
-        }
+        isResting || pose == .play || pose == .eat || pose == .scratch
     }
 
     private var bodyScale: CGSize {
@@ -851,7 +1353,7 @@ struct CompanionCat2DStageView: View {
     }
 
     private func poseGroundOffsetY(spriteSize: CGFloat) -> CGFloat {
-        if isSleeping { return spriteSize * 0.11 }
+        if isResting { return spriteSize * 0.11 }
         switch pose {
         case .play:    return spriteSize * 0.065
         case .eat:     return spriteSize * 0.035
@@ -861,7 +1363,7 @@ struct CompanionCat2DStageView: View {
     }
 
     private func shadowMetrics(spriteSize: CGFloat) -> (width: CGFloat, height: CGFloat, offsetX: CGFloat, offsetY: CGFloat) {
-        if isSleeping {
+        if isResting {
             return (spriteSize * 0.84, spriteSize * 0.19, 2, spriteSize * 0.36)
         }
         switch pose {
@@ -883,157 +1385,172 @@ struct CompanionCat2DStageView: View {
             // 橘子落点与网页版保持一致（居中靠下木地板区域，对话框落在窗户下方）
             let spriteSize = min(192, max(168, w * 0.47))
             let groundPt = CGPoint(x: w * 0.50, y: h * 0.605)
-            let exprOffset = spriteAlignmentOffset(for: currentSpriteName, spriteSize: spriteSize)
             let catCenterY = groundPt.y + poseGroundOffsetY(spriteSize: spriteSize)
+            let reacting = pose == .play || (pose == .ear && toyReaction != nil)
+            let lean = reacting && !reduceMotion ? toyTilt : 0
+            let catCenterX = groundPt.x + lean * 2
             let shadow = shadowMetrics(spriteSize: spriteSize)
-
             ZStack {
-                if isPurring {
-                    Circle()
-                        .fill(
-                            RadialGradient(
-                                colors: [Palette.peach.opacity(0.32), .clear],
-                                center: .center,
-                                startRadius: 10,
-                                endRadius: spriteSize * 0.58
-                            )
-                        )
-                        .frame(width: spriteSize * 1.15, height: spriteSize * 1.15)
-                        .position(x: groundPt.x, y: catCenterY)
-                        .allowsHitTesting(false)
-                        .transition(.opacity)
-                }
-
-                if showPurrRing {
-                    Circle()
-                        .stroke(Palette.peach.opacity(purrRipple ? 0 : 0.72), lineWidth: 2)
-                        .frame(width: spriteSize * 0.72, height: spriteSize * 0.72)
-                        .scaleEffect(purrRipple ? 1.42 : 0.78)
-                        .position(x: groundPt.x, y: catCenterY)
-                        .allowsHitTesting(false)
-                }
-
-                // 双层真实木地板暖接触影
                 ZStack {
-                    Ellipse()
-                        .fill(Color(red: 0.24, green: 0.14, blue: 0.06).opacity(isLyingOrActionPose ? 0.30 : 0.26))
-                        .frame(width: shadow.width * 1.08, height: shadow.height * 1.18)
-                        .blur(radius: 9)
-                        .position(x: groundPt.x + shadow.offsetX, y: groundPt.y + shadow.offsetY + 2)
-
-                    Ellipse()
-                        .fill(Color(red: 0.18, green: 0.09, blue: 0.04).opacity(isLyingOrActionPose ? 0.44 : 0.38))
-                        .frame(width: shadow.width * 0.80, height: shadow.height * 0.56)
-                        .blur(radius: 3.5)
-                        .position(x: groundPt.x + shadow.offsetX, y: groundPt.y + shadow.offsetY - 1)
-                }
-                .allowsHitTesting(false)
-                .opacity(lighting.isNight && !lighting.isLampOn ? 0.72 : 1)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.65), value: lighting)
-                .animation(.easeOut(duration: 0.22), value: currentSpriteName)
-
-                // Mikan 2D 整图一体穿搭（轻点抚摸 · 长按呼噜共振 · 双击小睡）
-                MikanWholeCatSprite(
-                    poseName: currentSpriteName,
-                    equipped: store.equippedSkins,
-                    spriteSize: spriteSize,
-                    isPlaying: isPlaying,
-                    seatedPoseOffset: exprOffset,
-                    bodyScale: bodyScale
-                )
-                .colorMultiply(lighting.catMultiply)
-                .saturation(lighting.catSaturation)
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.65), value: lighting)
-                .compositingGroup()
-                .shadow(
-                    color: Color(red: 0.20, green: 0.11, blue: 0.05).opacity(isLyingOrActionPose ? 0.28 : 0.18),
-                    radius: isLyingOrActionPose ? 4.5 : 3.0,
-                    x: 1,
-                    y: isLyingOrActionPose ? 5.5 : 3.0
-                )
-                .frame(width: spriteSize, height: spriteSize)
-                .contentShape(Rectangle())
-                .onTapGesture(count: 2) {
-                    toggleSleep()
-                }
-                .onTapGesture(count: 1) { tapLoc in
-                    if suppressNextTap {
-                        suppressNextTap = false
-                        return
+                    if isPurring {
+                        Circle()
+                            .fill(
+                                RadialGradient(
+                                    colors: [Palette.peach.opacity(0.32), .clear],
+                                    center: .center,
+                                    startRadius: 10,
+                                    endRadius: spriteSize * 0.58
+                                )
+                            )
+                            .frame(width: spriteSize * 1.15, height: spriteSize * 1.15)
+                            .position(x: groundPt.x, y: catCenterY)
+                            .allowsHitTesting(false)
+                            .transition(.opacity)
                     }
-                    handleZoneTap(at: tapLoc, boxSize: spriteSize)
-                }
-                .onLongPressGesture(minimumDuration: 0.25, maximumDistance: 44, pressing: { pressing in
-                    handleLongPressState(pressing)
-                }, perform: {})
-                .accessibilityLabel("\(store.profile.name)，轻触头或肚皮互动，长按呼噜震动，双击哄睡")
-                .position(x: groundPt.x, y: catCenterY)
 
-                // 轻量互动提示胶囊（与网页版 bottom: 147px 位置一致）
-                if !isSleeping {
-                    Text("轻点橘子回应，长按感受掌心呼噜共振")
-                        .font(.bodyFont(11, weight: .medium))
-                        .tracking(0.2)
-                        .foregroundStyle(Palette.text.opacity(0.82))
-                        .padding(.horizontal, 12)
-                        .padding(.vertical, 5)
-                        .warmGlassPill(in: Capsule())
-                        .position(x: groundPt.x, y: h * 0.808)
-                        .allowsHitTesting(false)
-                }
-
-                if heartFloating {
-                    HStack(spacing: 10) {
-                        Image(systemName: "heart.fill")
-                            .foregroundStyle(Palette.peach)
-                        Image(systemName: "music.note")
-                            .foregroundStyle(Palette.sage)
+                    if showPurrRing {
+                        Circle()
+                            .stroke(Palette.peach.opacity(purrRipple ? 0 : 0.72), lineWidth: 2)
+                            .frame(width: spriteSize * 0.72, height: spriteSize * 0.72)
+                            .scaleEffect(purrRipple ? 1.42 : 0.78)
+                            .position(x: groundPt.x, y: catCenterY)
+                            .allowsHitTesting(false)
                     }
-                    .font(.system(size: 16, weight: .semibold))
-                    .offset(y: heartFloating ? -42 : 0)
-                    .opacity(heartFloating ? 0.95 : 0)
-                    .position(x: groundPt.x + 28, y: groundPt.y - spriteSize * 0.36)
+
+                    // 双层真实木地板暖接触影
+                    ZStack {
+                        Ellipse()
+                            .fill(Color(red: 0.24, green: 0.14, blue: 0.06).opacity(isLyingOrActionPose ? 0.30 : 0.26))
+                            .frame(width: shadow.width * 1.08, height: shadow.height * 1.18)
+                            .blur(radius: 9)
+                            .position(x: catCenterX + shadow.offsetX, y: groundPt.y + shadow.offsetY + 2)
+
+                        Ellipse()
+                            .fill(Color(red: 0.18, green: 0.09, blue: 0.04).opacity(isLyingOrActionPose ? 0.44 : 0.38))
+                            .frame(width: shadow.width * 0.80, height: shadow.height * 0.56)
+                            .blur(radius: 3.5)
+                            .position(x: catCenterX + shadow.offsetX, y: groundPt.y + shadow.offsetY - 1)
+                    }
                     .allowsHitTesting(false)
-                }
+                    .opacity(lighting.isNight && !lighting.isLampOn ? 0.72 : 1)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.65), value: lighting)
+                    .animation(.easeOut(duration: 0.22), value: currentSpriteName)
 
-                if bubbleVisible, !localBubble.isEmpty {
-                    let bubblePointerFill = colorScheme == .dark
-                        ? Color(red: 0.165, green: 0.133, blue: 0.118).opacity(0.84)
-                        : Color(red: 1.000, green: 0.992, blue: 0.984).opacity(0.82)
-
-                    Text(localBubble)
-                        .font(.bodyFont(12, weight: .medium))
-                        .lineSpacing(3.5)
-                        .multilineTextAlignment(.center)
-                        .foregroundStyle(Palette.text)
-                        .lineLimit(2)
-                        .padding(.horizontal, 15)
-                        .padding(.vertical, 9)
-                        .frame(maxWidth: 288)
-                        .warmGlassPill(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
-                        .overlay(alignment: .bottom) {
-                            SpeechBubblePointer()
-                                .fill(bubblePointerFill)
-                                .frame(width: 9, height: 5)
-                                .offset(y: 4.5)
+                    // Mikan 2D 整图一体穿搭（轻点抚摸 · 长按呼噜共振 · 双击小睡）
+                    MikanWholeCatSprite(
+                        poseName: currentSpriteName,
+                        equipped: store.equippedSkins,
+                        spriteSize: spriteSize,
+                        isPlaying: isPlaying,
+                        animatesPoses: true,
+                        bodyScale: bodyScale,
+                        radioSwing: radioSwing
+                    )
+                    .rotationEffect(.degrees(lean), anchor: UnitPoint(x: 0.5, y: 0.82))
+                    .colorMultiply(lighting.catMultiply)
+                    .saturation(lighting.catSaturation)
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.65), value: lighting)
+                    .compositingGroup()
+                    .shadow(
+                        color: Color(red: 0.20, green: 0.11, blue: 0.05).opacity(isLyingOrActionPose ? 0.28 : 0.18),
+                        radius: isLyingOrActionPose ? 4.5 : 3.0,
+                        x: 1,
+                        y: isLyingOrActionPose ? 5.5 : 3.0
+                    )
+                    .frame(width: spriteSize, height: spriteSize)
+                    .contentShape(Rectangle())
+                    .onTapGesture(count: 2) {
+                        toggleSleep()
+                    }
+                    .onTapGesture(count: 1) { tapLoc in
+                        if suppressNextTap {
+                            suppressNextTap = false
+                            return
                         }
-                        .position(
-                            x: min(w - 115, max(115, groundPt.x)),
-                            y: max(195, catCenterY - spriteSize * (isSleeping ? 0.34 : 0.50) - 26)
-                        )
-                        .transition(.opacity.combined(with: .scale(scale: 0.94)))
+                        handleZoneTap(at: tapLoc, boxSize: spriteSize)
+                    }
+                    .onLongPressGesture(minimumDuration: 0.25, maximumDistance: 44, pressing: { pressing in
+                        handleLongPressState(pressing)
+                    }, perform: {})
+                    .accessibilityLabel("\(store.profile.name)，轻触头或肚皮互动，长按感受掌心心跳，双击哄睡")
+                    .position(x: catCenterX, y: catCenterY)
+                    .animation(reduceMotion ? nil : .easeOut(duration: 0.23), value: lean)
+
+                    if store.equippedSkins[.companion] == .retroRadio, isResting || !isLyingOrActionPose {
+                        radioControl
+                            .position(
+                                x: groundPt.x + spriteSize * 0.30,
+                                y: catCenterY + spriteSize * (isResting ? 0.22 : 0.33)
+                            )
+                    }
+
+                    if heartFloating {
+                        HStack(spacing: 10) {
+                            Image(systemName: "heart.fill")
+                                .foregroundStyle(Palette.peach)
+                            Image(systemName: "music.note")
+                                .foregroundStyle(Palette.sage)
+                        }
+                        .font(.system(size: 16, weight: .semibold))
+                        .offset(y: heartFloating ? -42 : 0)
+                        .opacity(heartFloating ? 0.95 : 0)
+                        .position(x: groundPt.x + 28, y: groundPt.y - spriteSize * 0.36)
                         .allowsHitTesting(false)
+                    }
+
                 }
+                ZStack {
+                    if let bubble = reactionBubble?.text ?? idleThought {
+                        let maxBubbleWidth = max(1, min(288, w - 32))
+                        let sideInset = maxBubbleWidth / 2 + 16
+                        let bubblePointerFill = colorScheme == .dark
+                            ? Color(red: 0.165, green: 0.133, blue: 0.118).opacity(0.84)
+                            : Color(red: 1.000, green: 0.992, blue: 0.984).opacity(0.82)
+
+                        Text(bubble)
+                            .font(.footnote.weight(.medium))
+                            .lineSpacing(3.5)
+                            .multilineTextAlignment(.center)
+                            .foregroundStyle(Palette.text)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .padding(.horizontal, 15)
+                            .padding(.vertical, 9)
+                            .frame(maxWidth: maxBubbleWidth)
+                            .warmGlassPill(in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+                            .overlay(alignment: .bottom) {
+                                SpeechBubblePointer()
+                                    .fill(bubblePointerFill)
+                                    .frame(width: 9, height: 5)
+                                    .offset(y: 4.5)
+                            }
+                            .position(
+                                x: min(w - sideInset, max(sideInset, groundPt.x)),
+                                y: max(195, catCenterY - spriteSize * (isResting ? 0.34 : 0.50) - 26)
+                            )
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: reactionBubble?.text ?? idleThought)
+                .allowsHitTesting(false)
+            }
+            .modifier(OccasionalCompanionThought(
+                lines: idleLines,
+                isActive: isVisible && !isResting && !touchingCat && !isPurring && reactionBubble == nil,
+                text: $idleThought
+            ))
+            .task(id: reactionBubble) {
+                guard reactionBubble != nil else { return }
+                do {
+                    try await Task.sleep(for: .seconds(5))
+                    presentTemporaryBubble(nil)
+                } catch { return }
             }
             .onAppear {
-                localBubble = HomeGreeting.companionBubble(
-                    scene: scene,
-                    isPlaying: isPlaying,
-                    catName: store.profile.name,
-                    neglect: store.neglectState
-                )
+                if store.neglectState == .messy || store.neglectState == .lonely {
+                    presentTemporaryBubble("你回来啦！\(store.profile.name)一直在窗边等你")
+                }
             }
-            .onChange(of: isActive && isPlaying && !isSleeping && !reduceMotion, initial: true) { _, animated in
+            .onChange(of: isActive && isPlaying && !isResting && !reduceMotion, initial: true) { _, animated in
                 withAnimation(animated ? .easeInOut(duration: 2.1).repeatForever(autoreverses: true) : nil) {
                     breathingExpanded = animated
                 }
@@ -1042,33 +1559,20 @@ struct CompanionCat2DStageView: View {
                 stopContinuousPurr(silent: true)
                 poseResetWork?.cancel()
             }
-            .onChange(of: isActive) { _, active in
+            .onChange(of: isVisible) { _, active in
                 if !active {
                     stopContinuousPurr(silent: true)
+                    presentTemporaryBubble(nil)
                 }
             }
             .onChange(of: scene) { _, newScene in
-                presentTemporaryBubble(
-                    HomeGreeting.companionBubble(
-                        scene: newScene,
-                        isPlaying: isPlaying,
-                        catName: store.profile.name,
-                        neglect: .normal
-                    )
-                )
+                presentTemporaryBubble(HomeGreeting.companionBubble(scene: newScene))
             }
             .onChange(of: isPlaying) { _, playing in
                 if playing {
-                    isSleeping = false
+                    if !lighting.restsWithLampOff { isSleeping = false }
                     setTemporaryPose(.smug, duration: 1.8)
-                    presentTemporaryBubble(
-                        HomeGreeting.companionBubble(
-                            scene: scene,
-                            isPlaying: true,
-                            catName: store.profile.name,
-                            neglect: .normal
-                        )
-                    )
+                    presentTemporaryBubble(HomeGreeting.companionBubble(scene: scene))
                 } else {
                     setTemporaryPose(.ear, duration: 1.4)
                     presentTemporaryBubble("音乐暂停啦，我歪着耳朵陪你歇会儿")
@@ -1080,11 +1584,32 @@ struct CompanionCat2DStageView: View {
                     externalBubble = nil
                 }
             }
+            .onChange(of: playedRoomToy) { _, toy in
+                guard let toy else { return }
+                playedRoomToy = nil
+                guard !lighting.restsWithLampOff else { return }
+                toyReaction = ToyReaction(toy: toy)
+            }
+            .task(id: toyReaction) {
+                guard let toy = toyReaction?.toy else { return }
+                await react(to: toy)
+            }
+            .onChange(of: lighting.restsWithLampOff) { _, resting in
+                if resting {
+                    toyReaction = nil
+                    poseResetWork?.cancel()
+                    pose = .idle
+                }
+            }
+            .task(id: isPurring && hapticsEnabled && isVisible) {
+                guard isPurring, hapticsEnabled, isVisible else { return }
+                await HapticFeedback.playCatHeartbeat()
+            }
             .task(id: isActive) {
                 guard isActive else { return }
                 while !Task.isCancelled {
                     try? await Task.sleep(for: .seconds(3.6))
-                    guard !Task.isCancelled, isActive, !isSleeping, !isPurring, pose == .idle else { continue }
+                    guard !Task.isCancelled, isActive, !isResting, !isPurring, pose == .idle else { continue }
                     let roll = Double.random(in: 0...1)
                     if isPlaying && roll < 0.36 {
                         setTemporaryPose(.smug, duration: 1.5)
@@ -1098,8 +1623,63 @@ struct CompanionCat2DStageView: View {
         }
     }
 
-    private func setTemporaryPose(_ nextPose: ActionPose, duration: TimeInterval) {
+    private func react(to toy: RoomFloorToy) async {
+        stopContinuousPurr(silent: true)
+        isSleeping = false
+        let direction = toy == .yarnBall ? -1.0 : 1.0
+        do {
+            if !reduceMotion {
+                setTemporaryPose(.ear, duration: 0.34, tilt: 1.4 * direction)
+                try await Task.sleep(for: .milliseconds(160))
+            }
+            setTemporaryPose(.play, duration: 1.42, tilt: 3 * direction)
+            presentTemporaryBubble(toy.catBubble)
+            try await Task.sleep(for: .seconds(3.65))
+            toyReaction = nil
+        } catch { return }
+    }
+
+    private var radioControl: some View {
+        Button {
+            if hapticsEnabled { HapticFeedback.soft(intensity: 0.42) }
+            if !reduceMotion { radioSwing = RoomSwing(degrees: 6) }
+            RoomSound.play(.tuner)
+            onTapRadio()
+        } label: {
+            Color.clear
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
+                .overlay {
+                    Color.clear
+                        .frame(width: 25, height: 22)
+                        .keyframeAnimator(initialValue: 0.0, trigger: radioSwing) { _, progress in
+                            HStack(spacing: 2.5) {
+                                Image(systemName: "music.note")
+                                Image(systemName: "music.note")
+                                    .offset(y: -5)
+                                Image(systemName: "music.note")
+                                    .offset(y: -10)
+                            }
+                            .font(.system(size: 8, weight: .semibold))
+                            .foregroundStyle(Palette.sage)
+                            .offset(x: progress * 10, y: -13 - progress * 31)
+                            .opacity(max(0, sin(progress * .pi)))
+                        } keyframes: { _ in
+                            KeyframeTrack(\.self) {
+                                LinearKeyframe(0.0, duration: 0.01)
+                                LinearKeyframe(1.0, duration: 0.9)
+                            }
+                        }
+                        .allowsHitTesting(false)
+                }
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel("轻拨复古收音机，切下一首")
+    }
+
+    private func setTemporaryPose(_ nextPose: ActionPose, duration: TimeInterval, tilt: Double = 0) {
         poseResetWork?.cancel()
+        toyTilt = tilt
         pose = nextPose
         let work = DispatchWorkItem {
             if !isPurring {
@@ -1110,14 +1690,12 @@ struct CompanionCat2DStageView: View {
         DispatchQueue.main.asyncAfter(deadline: .now() + duration, execute: work)
     }
 
-    private func presentTemporaryBubble(_ text: String) {
-        withAnimation(.easeOut(duration: 0.22)) {
-            localBubble = text
-            bubbleVisible = true
-        }
+    private func presentTemporaryBubble(_ text: String?) {
+        reactionBubble = text.map(CompanionReaction.init)
     }
 
     private func handleZoneTap(at tapLoc: CGPoint, boxSize: CGFloat) {
+        toyReaction = nil
         let relY = tapLoc.y / max(1, boxSize)
         if !isSleeping && relY > 0.58 {
             if hapticsEnabled {
@@ -1202,6 +1780,11 @@ struct CompanionCat2DStageView: View {
     }
 
     private func toggleSleep() {
+        toyReaction = nil
+        if lighting.restsWithLampOff {
+            presentTemporaryBubble("灯关着，我就窝在这里陪你。")
+            return
+        }
         if hapticsEnabled {
             HapticFeedback.soft()
         }
@@ -1236,6 +1819,7 @@ struct CompanionCat2DStageView: View {
 
     private func startContinuousPurr() {
         guard !isPurring else { return }
+        toyReaction = nil
         isSleeping = false
         poseResetWork?.cancel()
         pose = .idle
@@ -1244,26 +1828,13 @@ struct CompanionCat2DStageView: View {
             heartFloating = true
         }
         store.pat()
-        presentTemporaryBubble("咕噜… 咕噜… 好舒服 ♥")
+        presentTemporaryBubble("咕噜……一拍一拍，慢慢来 ♥")
 
-        if hapticsEnabled {
-            HapticFeedback.soft(intensity: 0.8)
-        }
-        purrTimer?.invalidate()
-        purrTimer = Timer.scheduledTimer(withTimeInterval: 0.22, repeats: true) { _ in
-            Task { @MainActor in
-                if hapticsEnabled {
-                    HapticFeedback.soft(intensity: 0.65)
-                }
-            }
-        }
     }
 
     private func stopContinuousPurr(silent: Bool = false) {
         longPressDelayWork?.cancel()
         longPressDelayWork = nil
-        purrTimer?.invalidate()
-        purrTimer = nil
         guard isPurring else { return }
         withAnimation(.easeOut(duration: 0.25)) {
             isPurring = false
@@ -1282,6 +1853,7 @@ struct CatSkinOverlayView: View {
     let spriteSize: CGFloat
     let isPlaying: Bool
     var compactThumbnail: Bool = false
+    var radioSwing: RoomSwing? = nil
 
     var body: some View {
         let s = spriteSize
@@ -1317,6 +1889,8 @@ struct CatSkinOverlayView: View {
             if let compSkin = equipped[.companion] {
                 if compSkin.usesBundleTexture {
                     skinTexture(compSkin.textureName, maxPixelSize: maxPx, size: s, shadowColor: Color(red: 0.22, green: 0.12, blue: 0.05).opacity(0.22), shadowRadius: 2.5, shadowY: 2, saturation: 0.92, brightness: 0)
+                        .roomSwing(compSkin == .retroRadio ? radioSwing : nil,
+                                   anchor: UnitPoint(x: 0.80, y: 0.83), durationScale: 0.42)
 
                     if compSkin == .retroRadio && isPlaying && !compactThumbnail {
                         Image(systemName: "music.note")

@@ -1,6 +1,13 @@
 import Foundation
 import UniformTypeIdentifiers
 
+enum QuietRainAsset {
+    static let folder = "RoomAmbience"
+    static let sourceName = "06 小雨 - 湖边"
+    static let url = Bundle.main.url(forResource: "quiet-window-rain", withExtension: "wav",
+                                     subdirectory: "Audio/\(folder)")
+}
+
 /// A bundled sound and its folder-based scene metadata.
 /// The ID remains stable when the same recording changes its file extension.
 struct SoundTrack: Identifiable, Hashable, Codable {
@@ -230,6 +237,7 @@ struct SoundTrack: Identifiable, Hashable, Codable {
         return enumerator.compactMap { item in
             guard let url = item as? URL,
                   (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
+                  url.deletingLastPathComponent().lastPathComponent != QuietRainAsset.folder,
                   isAudioCandidate(url) else { return nil }
             return AudioFile(
                 url: url,

@@ -1,4 +1,3 @@
-import CoreHaptics
 import SwiftUI
 
 // MARK: - 全屏沉浸共听播放页：窗台共坐 2.0 × 可擦除窗雾 × 推窗雨势拉杆 × 一起关灯撕票根
@@ -8,12 +7,13 @@ struct SessionView: View {
     @AppStorage("quietflow.roomLampOn") private var roomLampOn = true
     @EnvironmentObject private var petStore: PetStore
     @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.appTheme) private var appTheme
     @AppStorage("quietflow.haptics") private var hapticsEnabled = true
     @AppStorage("quietflow.fadeOut") private var fadeOutEnabled = true
-    @AppStorage("quietflow.playerStyle") private var playerStyleRaw: String = "v2"
 
     @Environment(\.scenePhase) private var scenePhase
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     @Binding var homeNotice: String
     let onClose: () -> Void
@@ -21,8 +21,10 @@ struct SessionView: View {
     var contentInsets: EdgeInsets = EdgeInsets()
     var isTransitioning: Bool = false
 
-    @State private var showingQueue = false
-    @State private var showingMixer = false
+    private enum ControlsPanel { case mixer, queue, library }
+
+    @State private var controlsPanel: ControlsPanel = .mixer
+    @State private var showingControls = false
     @State private var showingTicket = false
     @State private var ticketMinutes = 1
     @State private var ticketFromLightsOut = false
@@ -34,30 +36,41 @@ struct SessionView: View {
     @State private var touchingCat = false
     @State private var catBounce = false
     @State private var isPurringHold = false
-    @State private var customWhisper: String? = nil
-    @State private var purrTimer: Timer?
+    @State private var customWhisper: CompanionReaction?
+    @State private var idleThought: String?
     @State private var pressDelayWork: DispatchWorkItem?
     @State private var suppressNextCatTap = false
+    @State private var sillTop: CGFloat?
+    @State private var timeIsNight = RoomAmbientLighting.isNightTime(at: .now)
 
     private var animatesScene: Bool {
         !isTransitioning && scenePhase == .active && !reduceMotion
-            && !showingMixer && !showingTicket
+            && !showingControls && !showingTicket
     }
 
     private var activeScene: BossScene { player.activeScene }
 
-    private var isV2: Bool { playerStyleRaw != "v1" }
+    private var usesNightLighting: Bool {
+        appTheme.usesNightLighting(colorScheme: colorScheme, localTimeIsNight: timeIsNight)
+    }
 
     private var isDarkSky: Bool {
-        !activeScene.fullScreenTopUsesDarkInk || lightsOut
+        !activeScene.fullScreenTopUsesDarkInk || usesNightLighting || !isLampOn
+    }
+
+    private var roomShadeOpacity: Double {
+        if lightsOut { return 0.90 }
+        if !isLampOn { return usesNightLighting ? 0.71 : 0.45 }
+        return usesNightLighting ? 0.29 : 0
+    }
+
+    private var furnitureBrightness: Double {
+        if !isLampOn { return -0.14 }
+        return usesNightLighting ? -0.06 : 0
     }
 
     private var topPrimaryInk: Color {
         isDarkSky ? Color(red: 0.980, green: 0.949, blue: 0.910) : Color(red: 0.169, green: 0.125, blue: 0.094)
-    }
-
-    private var topSecondaryInk: Color {
-        topPrimaryInk.opacity(isDarkSky ? 0.78 : 0.72)
     }
 
     private var isLampOn: Bool {
@@ -65,21 +78,26 @@ struct SessionView: View {
     }
 
     private var useSleepingCat: Bool {
-        let hour = Calendar.current.component(.hour, from: Date())
-        return lightsOut || !activeScene.fullScreenTopUsesDarkInk || hour >= 21 || hour < 6
+        usesNightLighting && !isLampOn
     }
 
     private var effectiveCatPose: String {
-        if isPurringHold { return "KittenHeroSmug" }
         if useSleepingCat { return "KittenSleep" }
+        if isPurringHold { return "KittenHeroSmug" }
         return player.isPlaying ? "KittenHeroEar" : "KittenHero"
     }
 
     private var whisperLine: String {
-        if let customWhisper { return customWhisper }
-        if isPurringHold { return "呼噜呼噜……把手机靠在掌心感受呼吸" }
-        if lightsOut { return "灯暗下来了，晚安，我陪你睡着" }
-        return activeScene.whisper
+        if let customWhisper { return customWhisper.text }
+        if isPurringHold { return "把手机靠在掌心，一拍一拍慢下来" }
+        if lightsOut { return usesNightLighting ? "灯暗下来了，晚安，我陪你睡着" : "灯暗下来了，我陪你安静听一会儿" }
+        if useSleepingCat { return "橘子窝在窗台，陪你静静听一会儿" }
+        return idleThought ?? activeScene.whisper
+    }
+
+    private var canShareThought: Bool {
+        scenePhase == .active && !isTransitioning && !zenMode && !showingControls && !showingTicket
+            && !useSleepingCat && !lightsOut && !touchingCat && !isPurringHold && customWhisper == nil
     }
 
     var body: some View {
@@ -89,8 +107,8 @@ struct SessionView: View {
         GeometryReader { geo in
             let w = geo.size.width
             let h = geo.size.height
-            let sillHeight: CGFloat = 162 + contentInsets.bottom
-            let glassHeight = max(240, h - sillHeight)
+            let estimatedGlassHeight = max(0, h - 162 - contentInsets.bottom)
+            let glassHeight = min(h, max(0, (sillTop ?? estimatedGlassHeight) + 1))
 
             ZStack(alignment: .top) {
                 // 1. 全屏无缝铺满窗户外的厚涂夜景/清晨风景（无任何粗棕色手机外框）
@@ -106,7 +124,7 @@ struct SessionView: View {
                 .frame(width: w, height: h)
                 .clipped()
 
-                // 2. 推窗程度雾气漫射 + 2.0 单根半透明玻璃接缝反光
+                // 2. 推窗程度雾气漫射 + 单根半透明玻璃接缝反光
                 Rectangle()
                     .fill(
                         darkSky
@@ -116,24 +134,22 @@ struct SessionView: View {
                     .frame(width: w, height: glassHeight)
                     .allowsHitTesting(false)
 
-                if isV2 {
-                    Rectangle()
-                        .fill(
-                            LinearGradient(
-                                colors: [
-                                    .clear,
-                                    (darkSky ? Color(red: 1.0, green: 0.97, blue: 0.93) : Color(red: 0.24, green: 0.17, blue: 0.12))
-                                        .opacity(darkSky ? 0.13 : 0.10),
-                                    .clear
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
+                Rectangle()
+                    .fill(
+                        LinearGradient(
+                            colors: [
+                                .clear,
+                                (darkSky ? Color(red: 1.0, green: 0.97, blue: 0.93) : Color(red: 0.24, green: 0.17, blue: 0.12))
+                                    .opacity(darkSky ? 0.13 : 0.10),
+                                .clear
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
                         )
-                        .frame(width: 1.2, height: max(120, glassHeight * 0.85))
-                        .position(x: w * 0.38, y: glassHeight * 0.56)
-                        .allowsHitTesting(false)
-                }
+                    )
+                    .frame(width: 1.2, height: max(120, glassHeight * 0.85))
+                    .position(x: w * 0.38, y: glassHeight * 0.56)
+                    .allowsHitTesting(false)
 
                 // 3. 顶部文字高对比柔光渐变遮罩
                 LinearGradient(
@@ -146,30 +162,12 @@ struct SessionView: View {
                 .frame(height: contentInsets.top + 175)
                 .allowsHitTesting(false)
 
-                // 4. 2.0 可划擦窗雾层 + 空白净屏触控
-                WipeableWindow(isV2: isV2, heavyMist: scene == .rain || scene == .snow,
+                // 4. 可划擦窗雾层 + 空白净屏触控
+                WipeableWindow(heavyMist: scene == .rain || scene == .snow,
                                topInset: contentInsets.top + 118, hasWiped: $hasWipedFog) {
                     withAnimation(.easeInOut(duration: 0.25)) { zenMode.toggle() }
                 }
                 .frame(width: w, height: glassHeight)
-
-                // 5. 1.0 推窗模式底部柔和暗幕
-                if !isV2 {
-                    VStack(spacing: 0) {
-                        Spacer(minLength: 0)
-                        LinearGradient(
-                            stops: [
-                                .init(color: Color(red: 0.078, green: 0.055, blue: 0.055).opacity(0), location: 0),
-                                .init(color: Color(red: 0.078, green: 0.055, blue: 0.055).opacity(0.56), location: 0.44),
-                                .init(color: Color(red: 0.063, green: 0.039, blue: 0.039).opacity(0.84), location: 1.0)
-                            ],
-                            startPoint: .top,
-                            endPoint: .bottom
-                        )
-                        .frame(height: 230 + contentInsets.bottom)
-                    }
-                    .allowsHitTesting(false)
-                }
 
                 // 6. 一起关灯仪式的渐暗暖夜光
                 RadialGradient(
@@ -182,8 +180,8 @@ struct SessionView: View {
                     startRadius: 14,
                     endRadius: max(w, h) * 0.85
                 )
-                .opacity(lightsOut ? 1 : 0)
-                .animation(.easeInOut(duration: 2.2), value: lightsOut)
+                .opacity(roomShadeOpacity)
+                .animation(reduceMotion ? nil : .easeInOut(duration: lightsOut ? 1.9 : 0.45), value: roomShadeOpacity)
                 .allowsHitTesting(false)
 
                 // 7. 前景交互层：顶栏 + 天空排版 + 右侧推窗拉杆 + 实体橡木窗台与底座控件
@@ -193,7 +191,7 @@ struct SessionView: View {
 
                     HStack(alignment: .top) {
                         VStack(alignment: .leading, spacing: 4) {
-                            Text(player.currentTrack.streamURL == nil ? scene.name : player.currentTrack.title)
+                            Text(scene.name)
                                 .lineLimit(2)
                                 .font(.display(29, weight: .semibold))
                                 .tracking(0.6)
@@ -205,43 +203,34 @@ struct SessionView: View {
                                 )
                                 .allowsHitTesting(false)
 
-                            HStack(spacing: 10) {
-                                Menu {
-                                    Toggle(isOn: $fadeOutEnabled) {
-                                        Label("结束时渐弱淡出", systemImage: "waveform.path.ecg")
+                            Menu {
+                                Toggle(isOn: $fadeOutEnabled) {
+                                    Label("结束时渐弱淡出", systemImage: "waveform.path.ecg")
+                                }
+                                Divider()
+                                ForEach([0, 8, 15, 30, 45], id: \.self) { minutes in
+                                    Button {
+                                        player.setDuration(minutes)
+                                    } label: {
+                                        Label(
+                                            minutes == 0 ? "持续播放" : "\(minutes) 分钟后停止",
+                                            systemImage: player.selectedMinutes == minutes ? "checkmark" : "clock"
+                                        )
                                     }
+                                }
+                                if hasWipedFog {
                                     Divider()
-                                    ForEach([0, 8, 15, 30, 45], id: \.self) { minutes in
-                                        Button {
-                                            player.setDuration(minutes)
-                                        } label: {
-                                            Label(
-                                                minutes == 0 ? "持续播放" : "\(minutes) 分钟后停止",
-                                                systemImage: player.selectedMinutes == minutes ? "checkmark" : "clock"
-                                            )
-                                        }
+                                    Button {
+                                        withAnimation(.easeOut(duration: 0.3)) { hasWipedFog = false }
+                                    } label: {
+                                        Label("重新起一层窗雾", systemImage: "cloud.fog")
                                     }
-                                    if isV2 && hasWipedFog {
-                                        Divider()
-                                        Button {
-                                            withAnimation(.easeOut(duration: 0.3)) { hasWipedFog = false }
-                                        } label: {
-                                            Label("重新起一层窗雾", systemImage: "cloud.fog")
-                                        }
-                                    }
-                                } label: {
-                                    SessionTimerInlineLabel(clock: player.clock, color: topPrimaryInk.opacity(0.88))
                                 }
-                                .allowsHitTesting(!zenMode)
-                                .accessibilityLabel("调整共听定时与窗雾")
-
-                                if isV2 {
-                                    Text("可划擦窗雾 · 点空白净屏")
-                                        .font(.bodyFont(11.5, weight: .medium))
-                                        .foregroundStyle(topSecondaryInk)
-                                        .allowsHitTesting(false)
-                                }
+                            } label: {
+                                SessionTimerInlineLabel(clock: player.clock, color: topPrimaryInk.opacity(0.88))
                             }
+                            .allowsHitTesting(!zenMode)
+                            .accessibilityLabel("调整共听定时与窗雾")
                         }
                         Spacer(minLength: 8)
                     }
@@ -259,91 +248,65 @@ struct SessionView: View {
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
 
-                    // 2.0 实体橡木窗台台面 + 底座控件 / 1.0 推窗极简底栏
-                    if isV2 {
-                        VStack(spacing: 0) {
-                            ZStack(alignment: .bottom) {
-                                Rectangle()
-                                    .fill(
-                                        LinearGradient(
-                                            colors: darkSky
-                                                ? [Color(red: 0.384, green: 0.271, blue: 0.200), Color(red: 0.282, green: 0.192, blue: 0.137)]
-                                                : [Color(red: 0.541, green: 0.400, blue: 0.290), Color(red: 0.408, green: 0.290, blue: 0.204)],
-                                            startPoint: .top,
-                                            endPoint: .bottom
-                                        )
+                    // 实体橡木窗台台面与底座控件
+                    VStack(spacing: 0) {
+                        ZStack(alignment: .bottom) {
+                            Rectangle()
+                                .fill(
+                                    LinearGradient(
+                                        colors: darkSky
+                                            ? [Color(red: 0.384, green: 0.271, blue: 0.200), Color(red: 0.282, green: 0.192, blue: 0.137)]
+                                            : [Color(red: 0.541, green: 0.400, blue: 0.290), Color(red: 0.408, green: 0.290, blue: 0.204)],
+                                        startPoint: .top,
+                                        endPoint: .bottom
                                     )
-                                    .frame(height: 42)
-                                    .overlay(alignment: .top) {
-                                        Rectangle()
-                                            .fill(Color(red: 1.0, green: 0.95, blue: 0.88).opacity(darkSky ? 0.20 : 0.42))
-                                            .frame(height: 2)
-                                    }
-                                    .shadow(color: Color(red: 0.07, green: 0.04, blue: 0.02).opacity(0.26), radius: 10, y: -4)
-                                    .brightness(lightsOut ? -0.35 : 0)
-                                    .animation(.easeInOut(duration: 2.2), value: lightsOut)
-                                    .background(alignment: .topLeading) {
-                                        if isLampOn && !lightsOut {
-                                            RadialGradient(
-                                                colors: [
-                                                    Color(red: 1.0, green: 0.75, blue: 0.45).opacity(darkSky ? 0.34 : 0.20),
-                                                    .clear
-                                                ],
-                                                center: UnitPoint(x: 0.28, y: 0.65),
-                                                startRadius: 8,
-                                                endRadius: 120
-                                            )
-                                            .frame(width: 220, height: 180)
-                                            .offset(x: -18, y: -115)
-                                            .allowsHitTesting(false)
-                                        }
-                                    }
-
-                                windowsillForegroundItems(darkSky: darkSky)
-                                    .padding(.bottom, 15)
-                            }
-
-                            VStack(alignment: .leading, spacing: 10) {
-                                Text(whisperLine)
-                                    .font(.bodyFont(12.5, weight: .medium))
-                                    .foregroundStyle(Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.94))
-                                    .shadow(color: Color.black.opacity(0.55), radius: 5, y: 1)
-                                    .lineLimit(1)
-                                    .opacity(zenMode ? 0.14 : 1.0)
-
-                                Rectangle()
-                                    .fill(Color(red: 1.0, green: 0.96, blue: 0.92).opacity(0.16))
-                                    .frame(height: 0.8)
-
-                                bottomSmokedDock
-                                    .opacity(zenMode ? 0.14 : 1.0)
-                            }
-                            .padding(.horizontal, 20)
-                            .padding(.top, 10)
-                            .padding(.bottom, max(18, contentInsets.bottom + 8))
-                            .background(
-                                LinearGradient(
-                                    colors: darkSky
-                                        ? [Color(red: 0.196, green: 0.129, blue: 0.090), Color(red: 0.129, green: 0.082, blue: 0.059)]
-                                        : [Color(red: 0.290, green: 0.200, blue: 0.141), Color(red: 0.204, green: 0.133, blue: 0.094)],
-                                    startPoint: .top,
-                                    endPoint: .bottom
                                 )
-                                .brightness(lightsOut ? -0.35 : 0)
-                                .animation(.easeInOut(duration: 2.2), value: lightsOut)
-                            )
-                        }
-                    } else {
-                        VStack(alignment: .leading, spacing: 10) {
-                            windowsillForegroundItems(darkSky: darkSky)
-                                .padding(.bottom, 4)
+                                .frame(height: 42)
+                                .overlay(alignment: .top) {
+                                    Rectangle()
+                                        .fill(Color(red: 1.0, green: 0.95, blue: 0.88).opacity(darkSky ? 0.20 : 0.42))
+                                        .frame(height: 2)
+                                }
+                                .shadow(color: Color(red: 0.07, green: 0.04, blue: 0.02).opacity(0.26), radius: 10, y: -4)
+                                .brightness(furnitureBrightness)
+                                .animation(reduceMotion ? nil : .easeInOut(duration: 0.48), value: furnitureBrightness)
+                                .onGeometryChange(for: CGFloat.self) { proxy in
+                                    proxy.frame(in: .named("sessionCanvas")).minY
+                                } action: { top in
+                                    sillTop = top
+                                }
+                                .background(alignment: .topLeading) {
+                                    if isLampOn && !lightsOut {
+                                        RadialGradient(
+                                            colors: [
+                                                Color(red: 1.0, green: 0.75, blue: 0.45).opacity(darkSky ? 0.34 : 0.20),
+                                                .clear
+                                            ],
+                                            center: UnitPoint(x: 0.28, y: 0.65),
+                                            startRadius: 8,
+                                            endRadius: 120
+                                        )
+                                        .frame(width: 220, height: 180)
+                                        .offset(x: -18, y: -115)
+                                        .allowsHitTesting(false)
+                                    }
+                                }
 
+                            windowsillForegroundItems(darkSky: darkSky)
+                                .padding(.bottom, 15)
+                        }
+
+                        VStack(alignment: .leading, spacing: 10) {
                             Text(whisperLine)
-                                .font(.bodyFont(12.5, weight: .medium))
+                                .font(.footnote.weight(.medium))
                                 .foregroundStyle(Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.94))
                                 .shadow(color: Color.black.opacity(0.55), radius: 5, y: 1)
-                                .lineLimit(1)
+                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1, reservesSpace: true)
                                 .opacity(zenMode ? 0.14 : 1.0)
+
+                            Rectangle()
+                                .fill(Color(red: 1.0, green: 0.96, blue: 0.92).opacity(0.16))
+                                .frame(height: 0.8)
 
                             bottomSmokedDock
                                 .opacity(zenMode ? 0.14 : 1.0)
@@ -351,9 +314,21 @@ struct SessionView: View {
                         .padding(.horizontal, 20)
                         .padding(.top, 10)
                         .padding(.bottom, max(18, contentInsets.bottom + 8))
+                        .background(
+                            LinearGradient(
+                                colors: darkSky
+                                    ? [Color(red: 0.196, green: 0.129, blue: 0.090), Color(red: 0.129, green: 0.082, blue: 0.059)]
+                                    : [Color(red: 0.290, green: 0.200, blue: 0.141), Color(red: 0.204, green: 0.133, blue: 0.094)],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                            .brightness(furnitureBrightness)
+                            .animation(reduceMotion ? nil : .easeInOut(duration: 0.48), value: furnitureBrightness)
+                        )
                     }
                 }
             }
+            .coordinateSpace(name: "sessionCanvas")
         }
         .ignoresSafeArea()
         .onAppear {
@@ -365,17 +340,56 @@ struct SessionView: View {
             lightsOutWork?.cancel()
             stopPurrHold()
         }
-        .sheet(isPresented: $showingMixer) {
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { stopPurrHold() }
+        }
+        .onChange(of: isTransitioning) { _, transitioning in
+            if transitioning { stopPurrHold() }
+        }
+        .task(id: scenePhase) {
+            guard scenePhase == .active else { return }
+            while !Task.isCancelled {
+                timeIsNight = RoomAmbientLighting.isNightTime(at: .now)
+                do { try await Task.sleep(for: .seconds(30)) }
+                catch { return }
+            }
+        }
+        .task(id: isPurringHold && hapticsEnabled && scenePhase == .active && !isTransitioning) {
+            guard isPurringHold, hapticsEnabled, scenePhase == .active, !isTransitioning else { return }
+            await HapticFeedback.playCatHeartbeat()
+        }
+        .modifier(OccasionalCompanionThought(
+            lines: [
+                "玻璃上起雾了，用指尖划开一点看看？",
+                "在我身上长按，能摸到心跳。",
+                "右边的拉杆往上拨一点，雨声就近一点。",
+                "想换首歌吗？点一下右上角的歌名。",
+                "点时间就能设好多久停，我陪你听到那会儿。",
+                "点点玻璃空白处，就能只看窗外。",
+                "点「一起关灯」，我给你留一张票根。"
+            ],
+            isActive: canShareThought,
+            text: $idleThought
+        ))
+        .task(id: customWhisper) {
+            guard customWhisper != nil else { return }
+            do {
+                try await Task.sleep(for: .seconds(5))
+                customWhisper = nil
+            } catch { return }
+        }
+        .sheet(isPresented: $showingControls) {
             Group {
-                if showingQueue {
-                    PlaybackQueueView()
-                } else {
-                    RoomMixerSheet(catName: petStore.profile.name, onOpenQueue: { showingQueue = true })
+                switch controlsPanel {
+                case .mixer:
+                    RoomMixerSheet(catName: petStore.profile.name, onOpenQueue: { controlsPanel = .queue })
+                case .queue, .library:
+                    PlaybackQueueView(includesLibrary: controlsPanel == .library)
                 }
             }
             .environmentObject(player)
             .preferredColorScheme(colorScheme)
-            .presentationDetents(showingQueue ? [.medium, .large] : [.large, .fraction(0.78)])
+            .presentationDetents(controlsPanel == .mixer ? [.large, .fraction(0.78)] : [.medium, .large])
             .presentationDragIndicator(.visible)
         }
         .sheet(isPresented: $showingTicket) {
@@ -437,22 +451,13 @@ struct SessionView: View {
             Spacer()
 
             HStack(spacing: 7) {
-                Button {
+                CurrentTrackChip(title: player.currentTrack.title) {
                     HapticFeedback.light()
-                    withAnimation(.easeInOut(duration: 0.25)) {
-                        playerStyleRaw = isV2 ? "v1" : "v2"
-                    }
-                } label: {
-                    Text(isV2 ? "窗台共坐 2.0" : "推窗 1.0")
-                        .font(.bodyFont(11, weight: .semibold))
-                        .foregroundStyle(topPrimaryInk)
-                        .padding(.horizontal, 11)
-                        .frame(height: 34)
-                        .background(btnBg, in: Capsule())
-                        .overlay(Capsule().stroke(btnBorder, lineWidth: 0.9))
+                    controlsPanel = .library
+                    showingControls = true
                 }
-                .buttonStyle(.pressFeedback)
-                .accessibilityLabel(isV2 ? "当前窗台共坐 2.0，点击切换推窗 1.0" : "当前推窗 1.0，点击切换窗台共坐 2.0")
+                .frame(maxWidth: 230, alignment: .trailing)
+                .environment(\.colorScheme, darkSky ? .dark : .light)
 
                 Button {
                     HapticFeedback.light()
@@ -520,94 +525,98 @@ struct SessionView: View {
 
     private func windowsillForegroundItems(darkSky: Bool) -> some View {
         HStack(alignment: .bottom, spacing: 0) {
-            if isV2 {
-                // 左侧：窗台台灯 + 磨砂胶囊标签 + 可选温热牛奶瓷杯
-                HStack(alignment: .bottom, spacing: 10) {
-                    Button {
-                        HapticFeedback.light()
-                        lightsOutWork?.cancel()
-                        roomLampOn = !isLampOn
-                        lightsOut = false
-                        customWhisper = nil
-                    } label: {
-                        HStack(alignment: .bottom, spacing: 7) {
-                            VStack(spacing: 0) {
-                                PaperLampShadeShape()
-                                    .fill(isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745) : Color(red: 0.620, green: 0.549, blue: 0.490))
-                                    .frame(width: 30, height: 14)
-                                    .overlay {
-                                        PaperLampShadeShape()
-                                            .stroke(Color(red: 0.604, green: 0.447, blue: 0.310), lineWidth: 1.1)
-                                    }
-                                Rectangle()
-                                    .fill(Color(red: 0.502, green: 0.369, blue: 0.263))
-                                    .frame(width: 2.5, height: 10)
-                                Capsule()
-                                    .fill(Color(red: 0.502, green: 0.369, blue: 0.263))
-                                    .frame(width: 17, height: 4)
-                            }
-
-                            // 清晰易读的磨砂圆角胶囊标签
-                            Text(isLampOn ? "暖灯微亮" : "轻点开灯")
-                                .font(.bodyFont(11.5, weight: .medium))
-                                .tracking(0.4)
-                                .foregroundStyle(isLampOn ? Color(red: 1.0, green: 0.961, blue: 0.902) : Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.92))
-                                .padding(.horizontal, 10)
-                                .padding(.vertical, 4)
-                                .background(
-                                    isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745).opacity(0.20) : Color.white.opacity(0.14),
-                                    in: Capsule()
-                                )
-                                .overlay(
-                                    Capsule().stroke(
-                                        isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745).opacity(0.36) : Color.white.opacity(0.24),
-                                        lineWidth: 0.9
-                                    )
-                                )
-                                .padding(.bottom, 4)
+            // 左侧：窗台台灯 + 磨砂胶囊标签 + 可选温热牛奶瓷杯
+            HStack(alignment: .bottom, spacing: 10) {
+                Button {
+                    HapticFeedback.light()
+                    lightsOutWork?.cancel()
+                    roomLampOn = !isLampOn
+                    lightsOut = false
+                    customWhisper = nil
+                } label: {
+                    HStack(alignment: .bottom, spacing: 7) {
+                        VStack(spacing: 0) {
+                            PaperLampShadeShape()
+                                .fill(isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745) : Color(red: 0.620, green: 0.549, blue: 0.490))
+                                .frame(width: 30, height: 14)
+                                .overlay {
+                                    PaperLampShadeShape()
+                                        .stroke(Color(red: 0.604, green: 0.447, blue: 0.310), lineWidth: 1.1)
+                                }
+                            Rectangle()
+                                .fill(Color(red: 0.502, green: 0.369, blue: 0.263))
+                                .frame(width: 2.5, height: 10)
+                            Capsule()
+                                .fill(Color(red: 0.502, green: 0.369, blue: 0.263))
+                                .frame(width: 17, height: 4)
                         }
+
+                        // 清晰易读的磨砂圆角胶囊标签
+                        Text(isLampOn ? "暖灯微亮" : "轻点开灯")
+                            .font(.bodyFont(11.5, weight: .medium))
+                            .tracking(0.4)
+                            .foregroundStyle(isLampOn ? Color(red: 1.0, green: 0.961, blue: 0.902) : Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.92))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(
+                                isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745).opacity(0.20) : Color.white.opacity(0.14),
+                                in: Capsule()
+                            )
+                            .overlay(
+                                Capsule().stroke(
+                                    isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745).opacity(0.36) : Color.white.opacity(0.24),
+                                    lineWidth: 0.9
+                                )
+                            )
+                            .padding(.bottom, 4)
+                    }
+                }
+                .buttonStyle(.pressFeedback)
+                .accessibilityLabel(isLampOn ? "关掉窗台暖灯" : "点亮窗台暖灯")
+
+                if petStore.milkSupporter || petStore.milkServedTonight {
+                    Button {
+                        HapticFeedback.soft()
+                        petStore.serveWarmMilkRitual()
+                        customWhisper = CompanionReaction(text: "热牛奶端来啦，杯子暖暖的。")
+                    } label: {
+                        SteamingMilkCupView(animated: animatesScene)
+                            .padding(.bottom, 2)
                     }
                     .buttonStyle(.pressFeedback)
-                    .accessibilityLabel(isLampOn ? "关掉窗台暖灯" : "点亮窗台暖灯")
-
-                    if petStore.milkSupporter || petStore.milkServedTonight {
-                        Button {
-                            HapticFeedback.soft()
-                            petStore.serveWarmMilkRitual()
-                            customWhisper = "热牛奶端过来啦，橘子正贴在温瓷杯旁轻声呼噜。"
-                        } label: {
-                            SteamingMilkCupView(animated: animatesScene)
-                                .padding(.bottom, 2)
-                        }
-                        .buttonStyle(.pressFeedback)
-                        .accessibilityLabel("再温一口热牛奶给橘子")
-                    }
+                    .accessibilityLabel("再温一口热牛奶给橘子")
                 }
             }
 
             Spacer(minLength: 8)
 
-            // 右侧：紧贴窗台台面的橘子与收音机（无悬空阴影隙）
+            let spriteSize: CGFloat = 130
+            let sprite = MikanWholeCatSprite(
+                poseName: effectiveCatPose,
+                equipped: petStore.equippedSkins,
+                spriteSize: spriteSize,
+                isPlaying: player.isPlaying,
+                compactThumbnail: false,
+                sleepRadioOnLeft: true,
+                animatesPoses: true
+            )
             ZStack(alignment: .bottom) {
                 Ellipse()
-                    .fill(Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.46))
-                    .frame(width: 102, height: 14)
-                    .blur(radius: 5)
-                    .offset(y: 4)
-
-                MikanWholeCatSprite(
-                    poseName: effectiveCatPose,
-                    equipped: petStore.equippedSkins,
-                    spriteSize: 130,
-                    isPlaying: player.isPlaying,
-                    compactThumbnail: false,
-                    sleepRadioOnLeft: true
-                )
+                    .fill(Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.38))
+                    .frame(width: useSleepingCat ? 101 : 73, height: 13)
+                    .blur(radius: 4.5)
+                    .offset(y: 5)
+                Ellipse()
+                    .fill(Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.51))
+                    .frame(width: useSleepingCat ? 76 : 52, height: 5)
+                    .blur(radius: 1.8)
+                    .offset(y: 2)
+                sprite.offset(y: (1 - sprite.groundContactFraction) * spriteSize)
             }
             .frame(width: 132, height: 112, alignment: .bottom)
-            .brightness(lightsOut ? -0.18 : (darkSky ? -0.05 : 0))
-            .scaleEffect(touchingCat ? 0.98 : (catBounce ? 1.06 : 1.0), anchor: .bottom)
-            .offset(y: useSleepingCat ? 8 : 2) // 坐实到橡木窗台台面上，同时避免尾巴压到下方裙板接缝
+            .brightness(furnitureBrightness * 0.62)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: furnitureBrightness)
+            .scaleEffect(touchingCat ? 0.985 : (catBounce ? 1.025 : 1.0), anchor: .bottom)
             .contentShape(Rectangle())
             .onTapGesture {
                 if suppressNextCatTap {
@@ -616,7 +625,7 @@ struct SessionView: View {
                 }
                 if hapticsEnabled { HapticFeedback.soft() }
                 petStore.pat()
-                customWhisper = petStore.voiceStyle.purrLines.randomElement() ?? "呼噜… 在窗台陪着你"
+                customWhisper = CompanionReaction(text: petStore.voiceStyle.purrLines.randomElement() ?? "呼噜… 在窗台陪着你")
                 withAnimation(.spring(response: 0.24, dampingFraction: 0.56)) { catBounce = true }
                 DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
                     withAnimation(.spring(response: 0.30, dampingFraction: 0.72)) { catBounce = false }
@@ -638,7 +647,7 @@ struct SessionView: View {
                     }
                 }
             }, perform: {})
-            .accessibilityLabel("窗台上的橘子，轻点安抚，长按感受呼噜共振")
+            .accessibilityLabel("窗台上的橘子，轻点安抚，长按感受掌心心跳")
         }
         .padding(.horizontal, 20)
     }
@@ -647,6 +656,9 @@ struct SessionView: View {
         let dockBg = Color(red: 0.086, green: 0.059, blue: 0.051).opacity(0.64)
         let dockBorder = Color(red: 1.0, green: 0.965, blue: 0.925).opacity(0.24)
         let dockInk = Color(red: 0.980, green: 0.949, blue: 0.910)
+        let endButtonFill = !isLampOn
+            ? Color(red: 0.60, green: 0.34, blue: 0.25)
+            : (usesNightLighting ? Color(red: 0.68, green: 0.39, blue: 0.28) : Palette.sage)
 
         return HStack(spacing: 6) {
             Button {
@@ -685,8 +697,8 @@ struct SessionView: View {
 
             Button {
                 HapticFeedback.light()
-                showingQueue = false
-                showingMixer = true
+                controlsPanel = .mixer
+                showingControls = true
             } label: {
                 Text("调音台")
                     .font(.bodyFont(11.5, weight: .medium))
@@ -723,7 +735,7 @@ struct SessionView: View {
                     .foregroundStyle(Color(red: 1.0, green: 0.992, blue: 0.984))
                     .padding(.horizontal, 12)
                     .frame(height: 32)
-                    .background(Palette.sage, in: Capsule())
+                    .background(endButtonFill, in: Capsule())
                     .shadow(color: Color.black.opacity(0.28), radius: 6, y: 2)
             }
             .buttonStyle(.pressFeedback)
@@ -738,10 +750,11 @@ struct SessionView: View {
 
     private func startLightsOutCeremony() {
         lightsOutWork?.cancel()
-        withAnimation(.easeInOut(duration: 1.6)) {
+        withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.6)) {
+            roomLampOn = false
             lightsOut = true
         }
-        customWhisper = "灯暗下来了，晚安，我陪你睡着"
+        customWhisper = nil
         let work = DispatchWorkItem {
             presentTicket(fromLightsOut: true)
         }
@@ -753,19 +766,12 @@ struct SessionView: View {
         guard !isPurringHold else { return }
         isPurringHold = true
         petStore.purr()
-        if hapticsEnabled { HapticFeedback.soft(intensity: 0.85) }
-        purrTimer?.invalidate()
-        purrTimer = Timer.scheduledTimer(withTimeInterval: 0.22, repeats: true) { _ in
-            Task { @MainActor in
-                if hapticsEnabled { HapticFeedback.soft(intensity: 0.65) }
-            }
-        }
     }
 
     private func stopPurrHold() {
         pressDelayWork?.cancel()
-        purrTimer?.invalidate()
-        purrTimer = nil
+        pressDelayWork = nil
+        touchingCat = false
         isPurringHold = false
     }
 }
@@ -788,109 +794,163 @@ private struct SessionTimerInlineLabel: View {
 
 // MARK: - 可划擦窗雾覆盖层
 
+private struct WindowWipeStroke {
+    static let hold: TimeInterval = 5
+    static let recovery: TimeInterval = 4
+
+    let points: [CGPoint]
+    let liftedAt: Date
+
+    var expiresAt: Date { liftedAt.addingTimeInterval(Self.hold + Self.recovery) }
+
+    func opacity(at date: Date) -> Double {
+        let progress = min(1, max(0, (date.timeIntervalSince(liftedAt) - Self.hold) / Self.recovery))
+        return 1 - progress * progress * (3 - 2 * progress)
+    }
+}
+
 private struct WipeableWindow: View {
-    let isV2: Bool
     let heavyMist: Bool
     let topInset: CGFloat
     @Binding var hasWiped: Bool
     let onTap: () -> Void
-    @State private var points: [CGPoint] = []
+
+    @State private var completed: [WindowWipeStroke] = []
+    @State private var current: [CGPoint] = []
+    @GestureState private var fingerIsDown = false
 
     var body: some View {
         ZStack {
-            if isV2 {
-                WindowFogOverlay(heavyMist: heavyMist, wipePoints: points)
-                    .allowsHitTesting(false)
+            TimelineView(.animation(minimumInterval: 1.0 / 24.0, paused: completed.isEmpty)) { tick in
+                WindowFogOverlay(heavyMist: heavyMist, completed: completed, current: current, now: tick.date)
             }
+            .allowsHitTesting(false)
+
             Color.clear
                 .contentShape(Rectangle())
                 .gesture(DragGesture(minimumDistance: 0)
+                    .updating($fingerIsDown) { _, down, _ in down = true }
                     .onChanged { value in
-                        guard isV2, hypot(value.translation.width, value.translation.height) > 6 else { return }
-                        let point = CGPoint(x: value.location.x, y: value.location.y + topInset)
-                        if let last = points.last, hypot(last.x - point.x, last.y - point.y) < 14 { return }
-                        if points.count == 140 { points.removeFirst() }
-                        points.append(point)
-                        if !hasWiped { hasWiped = true }
+                        guard hypot(value.translation.width, value.translation.height) > 6 else { return }
+                        if current.isEmpty {
+                            current.append(canvasPoint(value.startLocation))
+                            hasWiped = true
+                        }
+                        append(value.location)
                     }
                     .onEnded { value in
-                        if hypot(value.translation.width, value.translation.height) <= 6 { onTap() }
+                        if !current.isEmpty {
+                            append(value.location)
+                            finish()
+                        } else if hypot(value.translation.width, value.translation.height) <= 6 {
+                            onTap()
+                        }
                     })
                 .padding(.top, topInset)
         }
-        .onChange(of: hasWiped) { _, wiped in
-            if !wiped { points.removeAll() }
+        .onChange(of: fingerIsDown) { _, down in
+            if !down { finish() }
         }
+        .onChange(of: hasWiped) { _, wiped in
+            if !wiped {
+                current.removeAll()
+                completed.removeAll()
+            }
+        }
+        .task(id: completed.first?.expiresAt) {
+            guard let expiration = completed.first?.expiresAt else { return }
+            do { try await Task.sleep(for: .seconds(max(0, expiration.timeIntervalSinceNow))) }
+            catch { return }
+            let now = Date.now
+            completed.removeAll { $0.expiresAt <= now }
+            if completed.isEmpty && current.isEmpty { hasWiped = false }
+        }
+    }
+
+    private func canvasPoint(_ location: CGPoint) -> CGPoint {
+        CGPoint(x: location.x, y: location.y + topInset)
+    }
+
+    private func append(_ location: CGPoint) {
+        let point = canvasPoint(location)
+        if let last = current.last, hypot(last.x - point.x, last.y - point.y) < 5 { return }
+        current.append(point)
+    }
+
+    private func finish() {
+        guard !current.isEmpty else { return }
+        completed.append(WindowWipeStroke(points: current, liftedAt: .now))
+        current.removeAll(keepingCapacity: true)
     }
 }
 
 private struct WindowFogOverlay: View {
     let heavyMist: Bool
-    let wipePoints: [CGPoint]
+    let completed: [WindowWipeStroke]
+    let current: [CGPoint]
+    let now: Date
 
     var body: some View {
         Canvas { context, size in
-            let w = size.width
-            let h = size.height
-            guard w > 10, h > 10 else { return }
-
-            context.drawLayer { layer in
-                layer.fill(
-                    Path(CGRect(origin: .zero, size: size)),
-                    with: .radialGradient(
-                        Gradient(stops: [
-                            .init(color: Color(red: 0.96, green: 0.94, blue: 0.90).opacity(heavyMist ? 0.04 : 0.01), location: 0.0),
-                            .init(color: Color(red: 0.96, green: 0.94, blue: 0.90).opacity(heavyMist ? 0.16 : 0.05), location: 0.55),
-                            .init(color: Color(red: 0.92, green: 0.88, blue: 0.84).opacity(heavyMist ? 0.34 : 0.14), location: 1.0)
-                        ]),
-                        center: CGPoint(x: w * 0.45, y: h * 0.36),
-                        startRadius: 40,
-                        endRadius: w * 0.86
-                    )
-                )
-
-                let sillMistRect = CGRect(x: 0, y: max(0, h - 136), width: w, height: min(h, 136))
-                layer.fill(
-                    Path(sillMistRect),
-                    with: .linearGradient(
-                        Gradient(colors: [
-                            .clear,
-                            Color(red: 0.96, green: 0.94, blue: 0.90).opacity(heavyMist ? 0.28 : 0.10)
-                        ]),
-                        startPoint: CGPoint(x: 0, y: sillMistRect.minY),
-                        endPoint: CGPoint(x: 0, y: sillMistRect.maxY)
-                    )
-                )
-
-                var sheen = Path()
-                sheen.move(to: CGPoint(x: w * 0.62, y: 0))
-                sheen.addLine(to: CGPoint(x: w * 0.24, y: h))
-                layer.stroke(
-                    sheen,
-                    with: .color(Color.white.opacity(heavyMist ? 0.12 : 0.07)),
-                    style: StrokeStyle(lineWidth: 20, lineCap: .round)
-                )
-
-                if !wipePoints.isEmpty {
-                    layer.blendMode = .destinationOut
-                    for pt in wipePoints {
-                        let rect = CGRect(x: pt.x - 32, y: pt.y - 32, width: 64, height: 64)
-                        layer.fill(
-                            Path(ellipseIn: rect),
-                            with: .radialGradient(
-                                Gradient(colors: [
-                                    Color.black.opacity(0.95),
-                                    Color.black.opacity(0.55),
-                                    Color.black.opacity(0)
-                                ]),
-                                center: pt,
-                                startRadius: 4,
-                                endRadius: 32
-                            )
-                        )
+            guard size.width > 10, size.height > 10 else { return }
+            context.drawLayer { fog in
+                drawMist(in: &fog, size: size)
+                fog.blendMode = .destinationOut
+                if !completed.isEmpty || !current.isEmpty {
+                    fog.drawLayer { featheredMask in
+                        featheredMask.addFilter(.blur(radius: 5))
+                        featheredMask.drawLayer { brush in
+                            for stroke in completed {
+                                let opacity = stroke.opacity(at: now)
+                                if opacity > 0 { erase(stroke.points, opacity: opacity, in: &brush) }
+                            }
+                            erase(current, opacity: 1, in: &brush)
+                        }
                     }
                 }
             }
+        }
+    }
+
+    private func drawMist(in fog: inout GraphicsContext, size: CGSize) {
+        let pane = CGRect(origin: .zero, size: size)
+        let mist = Color(red: 0.96, green: 0.93, blue: 0.88)
+        fog.fill(Path(pane), with: .radialGradient(
+            Gradient(colors: [mist.opacity(heavyMist ? 0.06 : 0.025),
+                              mist.opacity(heavyMist ? 0.16 : 0.075),
+                              mist.opacity(heavyMist ? 0.28 : 0.14)]),
+            center: CGPoint(x: size.width * 0.46, y: size.height * 0.37),
+            startRadius: 25, endRadius: size.width * 0.90
+        ))
+
+        let bottom = CGRect(x: 0, y: max(0, size.height - 205), width: size.width, height: min(205, size.height))
+        fog.fill(Path(bottom), with: .linearGradient(
+            Gradient(stops: [
+                .init(color: .clear, location: 0),
+                .init(color: mist.opacity(heavyMist ? 0.13 : 0.07), location: 0.52),
+                .init(color: mist.opacity(heavyMist ? 0.40 : 0.23), location: 1)
+            ]),
+            startPoint: CGPoint(x: 0, y: bottom.minY), endPoint: CGPoint(x: 0, y: bottom.maxY)
+        ))
+
+        var reflection = Path()
+        reflection.move(to: CGPoint(x: size.width * 0.62, y: 0))
+        reflection.addLine(to: CGPoint(x: size.width * 0.24, y: size.height))
+        fog.stroke(reflection, with: .color(.white.opacity(heavyMist ? 0.09 : 0.045)),
+                   style: StrokeStyle(lineWidth: 15, lineCap: .round))
+    }
+
+    private func erase(_ points: [CGPoint], opacity: Double, in brush: inout GraphicsContext) {
+        guard let first = points.first else { return }
+        let color = Color.black.opacity(0.94 * opacity)
+        if points.count == 1 {
+            brush.fill(Path(ellipseIn: CGRect(x: first.x - 25, y: first.y - 25, width: 50, height: 50)),
+                       with: .color(color))
+        } else {
+            var path = Path()
+            path.addLines(points)
+            brush.stroke(path, with: .color(color),
+                         style: StrokeStyle(lineWidth: 50, lineCap: .round, lineJoin: .round))
         }
     }
 }
@@ -1038,22 +1098,8 @@ struct RoomMixerSheet: View {
 
                     // 保留播放模式与当前合集入口
                     HStack(spacing: 10) {
-                        Button {
-                            HapticFeedback.light()
-                            player.cyclePlaybackMode()
-                        } label: {
-                            HStack(spacing: 8) {
-                                Image(systemName: player.playbackMode.icon)
-                                    .foregroundStyle(Palette.sage)
-                                Text(player.playbackMode.title)
-                                    .font(.bodyFont(12, weight: .medium))
-                                    .foregroundStyle(Palette.text)
-                            }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
+                        PlaybackModeMenu(compact: false)
                             .paperCard(cornerRadius: 15, shadowRadius: 4)
-                        }
-                        .buttonStyle(.pressFeedback)
 
                         Button {
                             if let onOpenQueue {
@@ -1473,6 +1519,37 @@ private struct SessionTicketSheet: View {
     }
 }
 
+private struct PlaybackModeMenu: View {
+    @EnvironmentObject private var player: CalmPlayer
+    var compact = true
+
+    var body: some View {
+        Menu {
+            Picker("播放顺序", selection: Binding(
+                get: { player.playbackMode },
+                set: { player.setPlaybackMode($0) }
+            )) {
+                ForEach(PlaybackMode.allCases) { mode in
+                    Label(mode.title, systemImage: mode.icon).tag(mode)
+                }
+            }
+        } label: {
+            HStack(spacing: 6) {
+                Image(systemName: player.playbackMode.icon)
+                    .foregroundStyle(Palette.sage)
+                Text(player.playbackMode.title)
+                Image(systemName: "chevron.down")
+                    .font(.system(size: 8, weight: .semibold))
+            }
+            .font(.bodyFont(12, weight: .medium))
+            .foregroundStyle(Palette.text)
+            .frame(maxWidth: compact ? nil : .infinity, minHeight: 44)
+            .contentShape(Rectangle())
+        }
+        .accessibilityLabel("播放顺序，当前\(player.playbackMode.title)")
+    }
+}
+
 // MARK: - 当前合集（列表）
 
 struct PlaybackQueueView: View {
@@ -1491,13 +1568,11 @@ struct PlaybackQueueView: View {
             ResponsiveScrollView(showsIndicators: false) {
                 LazyVStack(alignment: .leading, spacing: 13) {
                     HStack {
-                        Text(includesLibrary ? "当前合集" : "按当前板块顺序播放")
+                        Text("当前队列 · \(player.playbackQueue.count) 首")
                             .font(.bodyFont(12))
-                            .foregroundStyle(Palette.text.opacity(0.6))
+                            .foregroundStyle(Palette.muted)
                         Spacer()
-                        Label(player.playbackMode.title, systemImage: player.playbackMode.icon)
-                            .font(.bodyFont(11, weight: .medium))
-                            .foregroundStyle(Palette.text.opacity(0.6))
+                        PlaybackModeMenu()
                     }
                     .padding(.bottom, 3)
 
