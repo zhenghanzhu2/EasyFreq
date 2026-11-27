@@ -161,14 +161,14 @@ struct ScenesFlowView: View {
                             HStack(spacing: 14) {
                                 AlbumQuadArt()
                                 VStack(alignment: .leading, spacing: 3) {
-                                    Text("按板块整理")
+                                    Text("按专辑整理")
                                         .font(.bodyFont(10.5))
                                         .tracking(1)
                                         .foregroundStyle(Palette.muted)
                                     Text("全部声音专辑")
                                         .font(.display(19))
                                         .foregroundStyle(Palette.text)
-                                    Text("\(categories.count) 个板块 · 共 \(SoundTrack.all.count) 首")
+                                    Text("\(categories.count) 张专辑 · 共 \(SoundTrack.all.count) 首")
                                         .font(.bodyFont(11))
                                         .foregroundStyle(Palette.muted)
                                 }
@@ -181,7 +181,7 @@ struct ScenesFlowView: View {
                             .paperCard(cornerRadius: 20, shadowRadius: 8)
                         }
                         .buttonStyle(.pressFeedback)
-                        .accessibilityLabel("进入专辑板块")
+                        .accessibilityLabel("进入全部专辑")
                         .padding(.top, 20)
 
                         if let onOpenLibrary {
@@ -461,14 +461,14 @@ struct AlbumLibraryView: View {
                             .padding(.top, 16)
 
                         VStack(alignment: .leading, spacing: 6) {
-                            Text("按板块整理")
+                            Text("按专辑整理")
                                 .font(.bodyFont(11.5, weight: .medium))
                                 .tracking(1.2)
                                 .foregroundStyle(Palette.sage)
                             Text("专辑")
                                 .font(.display(26, weight: .semibold))
                                 .foregroundStyle(Palette.text)
-                            Text("板块里的声音都还在，只是换了一种方式整理。")
+                            Text("每张专辑按心情与声景整理，随心选一首循环。")
                                 .font(.bodyFont(13))
                                 .lineSpacing(5)
                                 .foregroundStyle(Palette.muted)
@@ -615,7 +615,7 @@ struct CollectionPageView: View {
                 .padding(.top, 18)
 
                 if let first = tracks.first {
-                    PrimaryPillButton(title: "播放板块（\(tracks.count) 首）", systemImage: "play.fill") {
+                    PrimaryPillButton(title: "播放专辑（\(tracks.count) 首）", systemImage: "play.fill") {
                         onPlay(first, tracks)
                     }
                     .padding(.top, 20)

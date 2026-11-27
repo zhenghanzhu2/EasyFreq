@@ -49,11 +49,12 @@ struct RoomWindowDetails: View {
             let width = geo.size.width
             let height = geo.size.height
             let hasRain = scene == .rain || weather?.isRainy == true
-            let wind = curtainClosed ? 0 : min(1, max(0, (weather?.windSpeed ?? 4) / 24))
+            let isCabinWindow = scene != .space && scene != .tram
             let span = max(8, width - 10)
             let travel = max(1, span - 8)
             let coverage = previewCoverage ?? restingCoverage
             let curtainWidth = 8 + travel * coverage
+            let pullX = min(width - 8, max(12, width - 5 - curtainWidth))
             ZStack {
                 WindowVisitorView(scene: scene, isActive: isActive && !curtainClosed, onCatchMeteor: onCatchMeteor)
                     .padding(6)
@@ -66,16 +67,18 @@ struct RoomWindowDetails: View {
                     .padding(5)
                     .allowsHitTesting(false)
 
-                WindowSillObject(isCandle: lighting.isNight, isActive: isActive, wind: wind)
-                    .position(x: width * 0.29, y: height - 19)
+                if isCabinWindow {
+                    WindowSillObject(isCandle: lighting.isNight, isActive: isActive)
+                        .position(x: width * 0.29, y: height - 19)
+                }
 
-                if hasRain || scene == .sea || weather.map({ $0.code <= 1 }) == true {
+                if isCabinWindow && (hasRain || scene == .sea || weather.map({ $0.code <= 1 }) == true) {
                     WindowHanger(isRainDoll: hasRain)
                         .position(x: 18, y: 20)
                 }
 
                 curtainPull(travel: travel)
-                    .position(x: width - 8, y: height * 0.52)
+                    .position(x: pullX, y: height * 0.52)
             }
         }
         .onChange(of: isPullingCurtain) { _, pulling in
@@ -123,8 +126,7 @@ struct RoomWindowDetails: View {
                 }
         }
         .shadow(color: .black.opacity(0.26), radius: 1)
-        .offset(x: ((restingCoverage - (previewCoverage ?? restingCoverage)) * travel) * 0.08)
-        .frame(width: 36, height: 46)
+        .frame(width: 44, height: 46)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 7, coordinateSpace: .global)
             .updating($isPullingCurtain) { _, pulling, _ in pulling = true }
@@ -162,7 +164,6 @@ private struct WindowSillObject: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let isCandle: Bool
     let isActive: Bool
-    let wind: Double
     @State private var candleIsLit = true
     @State private var lastTap = Date.distantPast
 
@@ -219,9 +220,10 @@ private struct WindowSillObject: View {
     private func candle(time: Double) -> some View {
         VStack(spacing: 0) {
             if candleIsLit {
+                // 窗内静风环境仅保留微弱热对流轻晃，不再随室外狂风剧烈摆动
                 Ellipse().fill(LinearGradient(colors: [.yellow.opacity(0.66), .yellow, .white], startPoint: .top, endPoint: .bottom))
-                    .frame(width: 4.4, height: 7.5 + sin(time * 7) * 0.85)
-                    .rotationEffect(.degrees(sin(time * 5.3) * (4 + wind * 12)), anchor: .bottom)
+                    .frame(width: 4.4, height: 7.5 + sin(time * 5.2) * 0.55)
+                    .rotationEffect(.degrees(sin(time * 3.6) * 3.8), anchor: .bottom)
                     .shadow(color: .orange.opacity(0.76), radius: 4)
             }
             Capsule().fill(.black.opacity(0.7)).frame(width: 1, height: 2.7)

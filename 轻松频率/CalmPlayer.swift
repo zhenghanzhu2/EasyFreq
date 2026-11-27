@@ -12,7 +12,7 @@ enum PlaybackMode: Int, CaseIterable, Identifiable {
     var title: String {
         switch self {
         case .repeatOne: "单曲循环"
-        case .repeatAll: "列表循环"
+        case .repeatAll: "专辑循环"
         case .sequential: "顺序播放"
         case .shuffle: "随机播放"
         }
@@ -25,6 +25,12 @@ enum PlaybackMode: Int, CaseIterable, Identifiable {
         case .shuffle: "shuffle"
         }
     }
+}
+
+enum PlaybackSource: Equatable, Hashable {
+    case album(String)
+    case favorites
+    case streamed(String)
 }
 
 @MainActor
@@ -58,7 +64,8 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private var favoriteIDs: Set<String> = []
     @Published var selectedMinutes = 8
     @Published var volume: Double = 0.72
-    @Published private(set) var playbackMode: PlaybackMode = .sequential
+    @Published private(set) var playbackMode: PlaybackMode = .repeatAll
+    @Published private(set) var activeSource: PlaybackSource = .album(SoundTrack.deepRelaxation.category)
     @Published private(set) var currentTrack = SoundTrack.deepRelaxation
     @Published private(set) var activeScene: BossScene = SoundTrack.deepRelaxation.bossScene
     @Published private(set) var playbackQueue: [SoundTrack] = SoundTrack.all.filter {
@@ -133,8 +140,45 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private let checkInsKey = "quietflow.check-ins.v1"
     private let recipesKey = "quietflow.room-recipes.v1"
     private let playbackModeKey = "quietflow.playbackMode"
+    private let manualPlaybackModeKey = "quietflow.playbackMode.manual"
+    private var hasManualPlaybackMode = false
     static let fadeOutDefaultsKey = "quietflow.fadeOut"
     private var hasConfiguredAudioSession = false
+
+    static func defaultPlaybackMode(for source: PlaybackSource) -> PlaybackMode {
+        if case .album("04 雨声") = source {
+            return .repeatOne
+        }
+        return .repeatAll
+    }
+
+    func resolvedPlaybackMode(for source: PlaybackSource) -> PlaybackMode {
+        hasManualPlaybackMode ? playbackMode : Self.defaultPlaybackMode(for: source)
+    }
+
+    static func primaryScene(forCategory categoryID: String) -> BossScene {
+        switch categoryID {
+        case "01 睡眠": return .space
+        case "02 专注": return .forest
+        case "04 雨声": return .rain
+        default: return .sea
+        }
+    }
+
+    var activeAlbumTitle: String {
+        switch activeSource {
+        case .favorites:
+            return "我的收藏"
+        case .album(let categoryID), .streamed(let categoryID):
+            switch categoryID {
+            case "01 睡眠": return "睡眠专辑"
+            case "02 专注": return "专注专辑"
+            case "03 深度放松": return "深度放松"
+            case "04 雨声": return "雨声专辑"
+            default: return "当前专辑"
+            }
+        }
+    }
 
     var canSkipTrack: Bool { playbackQueue.count > 1 }
     var hasActiveAmbientLayers: Bool {
@@ -151,9 +195,23 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     override init() {
         super.init()
         restoreLocalData()
-        if let savedMode = UserDefaults.standard.object(forKey: playbackModeKey) as? Int,
+        #if DEBUG
+        if ProcessInfo.processInfo.arguments.contains("-debugSeedFavorites"), favoriteIDs.isEmpty {
+            favoriteIDs = [
+                SoundTrack.rain.id,
+                SoundTrack.deepRelaxation.id,
+                SoundTrack.focus.id,
+                SoundTrack.sleep.id
+            ]
+        }
+        #endif
+        hasManualPlaybackMode = UserDefaults.standard.bool(forKey: manualPlaybackModeKey)
+        if hasManualPlaybackMode,
+           let savedMode = UserDefaults.standard.object(forKey: playbackModeKey) as? Int,
            let mode = PlaybackMode(rawValue: savedMode) {
             playbackMode = mode
+        } else {
+            playbackMode = Self.defaultPlaybackMode(for: activeSource)
         }
         observeAudioInterruptions()
         setupRemoteCommands()
@@ -204,16 +262,42 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func selectTrack(_ track: SoundTrack, in queue: [SoundTrack]? = nil, autoPlay: Bool? = nil,
-                     scene: BossScene? = nil) {
+                     scene: BossScene? = nil, source: PlaybackSource? = nil) {
         rememberSource(of: track)
-        let candidates = queue ?? (track.streamURL != nil ? [track] : SoundTrack.all)
-        var newQueue = track.streamURL != nil ? candidates : candidates.filter { $0.category == track.category }
+        let resolvedSource = source ?? (track.streamURL != nil ? .streamed(track.category) : .album(track.category))
+        var newQueue: [SoundTrack]
+        switch resolvedSource {
+        case .favorites:
+            newQueue = queue ?? favoriteTracks
+        case .streamed:
+            newQueue = queue ?? [track]
+        case .album(let categoryID):
+            let candidates = queue ?? SoundTrack.all
+            newQueue = candidates.filter { $0.category == categoryID }
+            if newQueue.isEmpty {
+                newQueue = SoundTrack.all.filter { $0.category == categoryID }
+            }
+        }
         if newQueue.isEmpty { newQueue = [track] }
         if !newQueue.contains(track) { newQueue.append(track) }
+
+        let resolvedScene: BossScene = {
+            if let scene { return scene }
+            if track.category == activeScene.categoryID { return activeScene }
+            return Self.primaryScene(forCategory: track.category)
+        }()
+
         playbackQueue = newQueue
+        activeSource = resolvedSource
+        if !hasManualPlaybackMode {
+            let smartMode = Self.defaultPlaybackMode(for: resolvedSource)
+            playbackMode = smartMode
+            (audio as? AVAudioPlayer)?.numberOfLoops = smartMode == .repeatOne ? -1 : 0
+        }
+
         if currentTrack.id == track.id && currentTrack.streamURL == track.streamURL {
-            if let scene, scene != activeScene {
-                activeScene = scene
+            if resolvedScene != activeScene {
+                activeScene = resolvedScene
                 updateNowPlaying()
             }
             if autoPlay == true {
@@ -241,7 +325,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         stopAt = nil
         remainingStopInterval = preservedRemaining
         currentTrack = track
-        activeScene = scene ?? track.bossScene
+        activeScene = resolvedScene
         if !shouldAutoPlay {
             pauseAmbientLayers()
         }
@@ -253,8 +337,13 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         activeRecipeName = "自定义"
         let sceneTracks = scene.tracks
         let targetTrack = sceneTracks.first ?? SoundTrack.all.first(where: { $0.category == scene.categoryID }) ?? currentTrack
-        selectTrack(targetTrack, in: sceneTracks.isEmpty ? nil : sceneTracks, autoPlay: autoPlay, scene: scene)
+        selectTrack(targetTrack, in: sceneTracks.isEmpty ? nil : sceneTracks, autoPlay: autoPlay,
+                    scene: scene, source: .album(scene.categoryID))
         periodicSyncHook?()
+    }
+
+    func playFavorites(startingAt track: SoundTrack, autoPlay: Bool = true) {
+        selectTrack(track, in: favoriteTracks, autoPlay: autoPlay, source: .favorites)
     }
 
     func nextTrack() {
@@ -271,12 +360,12 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if playbackMode == .shuffle {
             let candidates = playbackQueue.indices.filter { $0 != index }
             if let pick = candidates.randomElement() {
-                selectTrack(playbackQueue[pick], in: playbackQueue)
+                selectTrack(playbackQueue[pick], in: playbackQueue, source: activeSource)
             }
             return
         }
         let nextIndex = (index + offset + playbackQueue.count) % playbackQueue.count
-        selectTrack(playbackQueue[nextIndex], in: playbackQueue)
+        selectTrack(playbackQueue[nextIndex], in: playbackQueue, source: activeSource)
     }
 
     // Recent plays and favorites can refer to a recording available only from the demo server.
@@ -313,6 +402,18 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             favoriteIDs.insert(track.id)
         }
         UserDefaults.standard.set(Array(favoriteIDs).sorted(), forKey: favoritesKey)
+        if activeSource == .favorites {
+            let updated = favoriteTracks
+            if updated.isEmpty {
+                activeSource = .album(currentTrack.category)
+                playbackQueue = SoundTrack.all.filter { $0.category == currentTrack.category }
+                if !hasManualPlaybackMode {
+                    playbackMode = Self.defaultPlaybackMode(for: activeSource)
+                }
+            } else {
+                playbackQueue = updated.contains(currentTrack) ? updated : ([currentTrack] + updated)
+            }
+        }
     }
 
     func setDuration(_ minutes: Int) {
@@ -351,7 +452,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     func setPlaybackMode(_ mode: PlaybackMode) {
+        hasManualPlaybackMode = true
         playbackMode = mode
+        UserDefaults.standard.set(true, forKey: manualPlaybackModeKey)
         UserDefaults.standard.set(mode.rawValue, forKey: playbackModeKey)
         (audio as? AVAudioPlayer)?.numberOfLoops = mode == .repeatOne ? -1 : 0
     }

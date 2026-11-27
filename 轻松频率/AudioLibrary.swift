@@ -275,6 +275,33 @@ struct ExploreCategory: Identifiable, Hashable {
     var trackCount: Int { collections.reduce(0) { $0 + $1.tracks.count } }
     var artworkTrack: SoundTrack? { collections.first?.tracks.first }
 
+    var albumTabTitle: String {
+        switch id {
+        case "01 睡眠": return "睡眠"
+        case "02 专注": return "专注"
+        case "03 深度放松": return "深度放松"
+        case "04 雨声": return "雨声"
+        default: return title
+        }
+    }
+
+    var albumSheetTitle: String {
+        switch id {
+        case "01 睡眠": return "睡眠专辑"
+        case "02 专注": return "专注专辑"
+        case "03 深度放松": return "深度放松"
+        case "04 雨声": return "雨声专辑"
+        default: return title
+        }
+    }
+
+    static func albumTracks(for categoryID: String) -> [SoundTrack] {
+        if categoryID == BossScene.rain.categoryID {
+            return BossScene.rain.tracks
+        }
+        return SoundTrack.all.filter { $0.category == categoryID }
+    }
+
     static func library(tracks: [SoundTrack]) -> [ExploreCategory] {
         let definitions = [
             (id: "01 睡眠", title: "睡眠", subtitle: "慢慢卸下今天，安心入睡", icon: "moon.stars.fill", collection: "睡前放松", detail: "给入睡留一段温柔的缓冲"),

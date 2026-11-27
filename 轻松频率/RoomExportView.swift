@@ -26,6 +26,7 @@ enum ExportCardMode: String, CaseIterable, Identifiable {
 struct RoomExportView: View {
     @EnvironmentObject private var player: CalmPlayer
     @AppStorage("quietflow.roomLampOn") private var roomLampOn = true
+    @AppStorage("quietflow.sessionLampOn") private var sessionLampOn = true
     @EnvironmentObject private var petStore: PetStore
     @Environment(\.dismiss) private var dismiss
 
@@ -76,7 +77,7 @@ struct RoomExportView: View {
                 scene: resolvedScene,
                 equipped: petStore.equippedSkins,
                 wornSummary: petStore.wornSummaryLine,
-                isLampOn: roomLampOn,
+                isLampOn: sessionLampOn,
                 showWarmMilkMug: petStore.milkSupporter || petStore.milkServedTonight,
                 memory: resolvedMemory,
                 includeCaption: true
@@ -533,14 +534,15 @@ private struct ExportRoomCanvasView: View {
                             .offset(x: -2 * s)
                         Circle()
                             .fill(Color(red: 0.910, green: 0.651, blue: 0.392))
-                            .opacity(isLampOn ? 1 : 0.35)
+                            .opacity(0.85)
                             .frame(width: 3.6 * s, height: 3.6 * s)
                             .offset(x: 12.5 * s, y: 7.5 * s)
                     }
                 }
                 .position(x: shelfPt.x - 1 * s, y: plankY - 12 * s)
 
-                // 4. 坐实在开阔橡木地板上的橘子与双层暖接触影
+                // 4. 坐实在开阔橡木地板上的橘子与双层暖接触影（随房间主光源方向偏移）
+                let shadowOffsetX: CGFloat = isDarkRoom ? (isLampOn ? -6 : 0) : 5
                 ZStack {
                     Ellipse()
                         .fill(Color(red: 0.149, green: 0.086, blue: 0.047).opacity(0.24))
@@ -551,7 +553,7 @@ private struct ExportRoomCanvasView: View {
                         .frame(width: catSize * 0.58, height: catSize * 0.12)
                         .blur(radius: 3)
                 }
-                .position(x: catCenterX, y: artH - 12)
+                .position(x: catCenterX + shadowOffsetX, y: artH - 12)
 
                 MikanWholeCatSprite(
                     poseName: "KittenHeroSmug",
@@ -562,13 +564,13 @@ private struct ExportRoomCanvasView: View {
                 )
                 .position(x: catCenterX, y: artH - catSize * 0.5 - 6)
 
-                // 5. 统一房间整体光影叠层（把窗框、隔板、台灯与橘子揉进同一空气光感中）
+                // 5. 统一房间整体光影叠层（仅在台灯开启时渲染右上角暖灯漫射）
                 if isDarkRoom {
                     RadialGradient(
                         stops: [
-                            .init(color: Color(red: 1.0, green: 0.769, blue: 0.471).opacity(0.16), location: 0.0),
-                            .init(color: Color(red: 0.173, green: 0.094, blue: 0.086).opacity(0.10), location: 0.6),
-                            .init(color: Color(red: 0.086, green: 0.055, blue: 0.063).opacity(0.26), location: 1.0)
+                            .init(color: isLampOn ? Color(red: 1.0, green: 0.769, blue: 0.471).opacity(0.16) : Color(red: 0.086, green: 0.055, blue: 0.063).opacity(0.14), location: 0.0),
+                            .init(color: Color(red: 0.173, green: 0.094, blue: 0.086).opacity(0.12), location: 0.6),
+                            .init(color: Color(red: 0.086, green: 0.055, blue: 0.063).opacity(0.28), location: 1.0)
                         ],
                         center: UnitPoint(x: 0.78, y: 0.24),
                         startRadius: 8,
@@ -664,7 +666,9 @@ private struct WindowPostcardPosterView: View {
                             .frame(width: 1.2, height: 240)
                             .offset(x: -38, y: -70)
 
-                        // 底部实体木窗台 + 坐实的左台灯/牛奶杯与右侧蜷睡橘子/收音机
+                        // 底部实体木窗台 + 坐实的左台灯/牛奶杯与右侧橘子/收音机（与播放页共用同一套物理光学）
+                        let lampIntensity: Double = isLampOn ? (darkSky ? 0.92 : 0.48) : 0
+                        let catAmbient: Double = darkSky ? (isLampOn ? 0.86 : 0.74) : 0.98
                         VStack(spacing: 0) {
                             Rectangle()
                                 .fill(
@@ -677,10 +681,22 @@ private struct WindowPostcardPosterView: View {
                                     )
                                 )
                                 .frame(height: 28)
+                                .overlay {
+                                    LinearGradient(
+                                        stops: [
+                                            .init(color: Color(red: 1.0, green: 0.78, blue: 0.46).opacity(0.38 * lampIntensity), location: 0.00),
+                                            .init(color: Color(red: 1.0, green: 0.75, blue: 0.42).opacity(0.20 * lampIntensity), location: 0.28),
+                                            .init(color: .clear, location: 0.86)
+                                        ],
+                                        startPoint: .leading,
+                                        endPoint: .trailing
+                                    )
+                                    .blendMode(.screen)
+                                }
                                 .overlay(alignment: .top) {
                                     Rectangle()
-                                        .fill((darkSky ? Color(red: 0.957, green: 0.698, blue: 0.518) : Color.white).opacity(0.32))
-                                        .frame(height: 2)
+                                        .fill((darkSky ? Color(red: 0.957, green: 0.698, blue: 0.518) : Color.white).opacity(0.28))
+                                        .frame(height: 1.6)
                                 }
 
                             Rectangle()
@@ -699,68 +715,55 @@ private struct WindowPostcardPosterView: View {
                             HStack(alignment: .bottom) {
                                 // 台灯 + 可选热牛奶瓷杯（同桌深对齐）
                                 HStack(alignment: .bottom, spacing: 8) {
-                                    VStack(spacing: 0) {
-                                        TrapezoidShade()
-                                            .fill(isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745) : Color(red: 0.620, green: 0.549, blue: 0.490))
-                                            .frame(width: 28, height: 13)
-                                            .overlay(TrapezoidShade().stroke(Color(red: 0.604, green: 0.447, blue: 0.310), lineWidth: 1))
-                                        Rectangle()
-                                            .fill(Color(red: 0.502, green: 0.369, blue: 0.263))
-                                            .frame(width: 2.5, height: 10)
-                                        Capsule()
-                                            .fill(Color(red: 0.502, green: 0.369, blue: 0.263))
-                                            .frame(width: 16, height: 4)
-                                    }
-                                    .shadow(color: isLampOn ? Color(red: 1.0, green: 0.78, blue: 0.48).opacity(0.45) : .clear, radius: 14)
+                                    WindowsillTableLampView(
+                                        isLit: isLampOn,
+                                        ambientLevel: darkSky ? 0.78 : 0.96,
+                                        lampIntensity: lampIntensity
+                                    )
+                                    .scaleEffect(0.88, anchor: .bottom)
 
                                     if showWarmMilkMug {
-                                        RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                            .fill(Color(red: 0.973, green: 0.953, blue: 0.922))
-                                            .frame(width: 14, height: 15)
-                                            .overlay(
-                                                RoundedRectangle(cornerRadius: 4, style: .continuous)
-                                                    .stroke(Color(red: 0.714, green: 0.639, blue: 0.569), lineWidth: 0.9)
-                                            )
+                                        SteamingMilkCupView(
+                                            animated: false,
+                                            ambientLevel: darkSky ? 0.78 : 0.96,
+                                            lampIntensity: lampIntensity
+                                        )
+                                        .scaleEffect(0.92, anchor: .bottom)
+                                        .offset(y: 1)
                                     }
                                 }
-                                .padding(.leading, 18)
+                                .padding(.leading, 16)
                                 .padding(.bottom, 54)
 
                                 Spacer()
 
-                                // 右侧坐实的蜷眠/坐姿橘子 + 收音机（零悬空隙）
-                                ZStack(alignment: .bottom) {
-                                    Ellipse()
-                                        .fill(Color(red: 0.07, green: 0.04, blue: 0.02).opacity(0.44))
-                                        .frame(width: 100, height: 14)
-                                        .blur(radius: 4.5)
-                                        .offset(y: -4)
-
-                                    MikanWholeCatSprite(
-                                        poseName: darkSky ? "KittenSleep" : "KittenHeroSmug",
-                                        equipped: equipped,
-                                        spriteSize: 132,
-                                        isPlaying: false,
-                                        compactThumbnail: false,
-                                        sleepRadioOnLeft: true
-                                    )
-                                }
+                                // 右侧坐实的蜷眠/坐姿橘子 + 收音机（共用低角度毛尖逆光与顺光投影）
+                                WindowsillLitCatView(
+                                    poseName: darkSky ? "KittenSleep" : "KittenHeroSmug",
+                                    equipped: equipped,
+                                    spriteSize: 128,
+                                    isPlaying: false,
+                                    animatesPoses: false,
+                                    isLampLit: isLampOn,
+                                    ambientLevel: catAmbient,
+                                    lampIntensity: lampIntensity
+                                )
                                 .padding(.trailing, 12)
-                                .padding(.bottom, darkSky ? 42 : 48)
+                                .padding(.bottom, 54)
                             }
                         }
 
-                        // 统一窗台与天色光影融合 pass
+                        // 统一窗台与天色光影融合 pass（光源对齐左下台灯位置，关灯时无残余橙光）
                         if darkSky {
                             RadialGradient(
                                 stops: [
-                                    .init(color: Color(red: 0.957, green: 0.698, blue: 0.518).opacity(0.14), location: 0),
+                                    .init(color: isLampOn ? Color(red: 0.980, green: 0.745, blue: 0.455).opacity(0.16) : Color(red: 0.071, green: 0.047, blue: 0.071).opacity(0.12), location: 0),
                                     .init(color: Color(red: 0.149, green: 0.086, blue: 0.133).opacity(0.12), location: 0.55),
                                     .init(color: Color(red: 0.071, green: 0.047, blue: 0.071).opacity(0.28), location: 1)
                                 ],
-                                center: UnitPoint(x: 0.78, y: 0.56),
+                                center: UnitPoint(x: 0.14, y: 0.78),
                                 startRadius: 10,
-                                endRadius: 230
+                                endRadius: 240
                             )
                             .allowsHitTesting(false)
                         } else {

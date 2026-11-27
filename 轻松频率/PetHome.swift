@@ -73,6 +73,18 @@ struct DeferredArtwork<Fallback: View>: View {
 
     @State private var result: (key: String, image: UIImage?)?
 
+    private var loadingPlaceholderColor: Color {
+        switch name {
+        case "scene_rain": return Color(red: 0.16, green: 0.11, blue: 0.16)
+        case "scene_space": return Color(red: 0.08, green: 0.10, blue: 0.18)
+        case "scene_tram": return Color(red: 0.13, green: 0.13, blue: 0.20)
+        case "scene_snow": return Color(red: 0.18, green: 0.20, blue: 0.26)
+        case "scene_forest": return Color(red: 0.80, green: 0.83, blue: 0.76)
+        case "scene_sea": return Color(red: 0.88, green: 0.83, blue: 0.84)
+        default: return Palette.surfaceLight
+        }
+    }
+
     var body: some View {
         let key = "\(folder ?? "")/\(name)@\(Int(pixels))"
         Group {
@@ -84,7 +96,7 @@ struct DeferredArtwork<Fallback: View>: View {
             } else if pixels > 320, let thumbnail = ArtworkImageCache.cachedImage(name, maxPixelSize: 320, subdirectory: folder) {
                 Image(uiImage: thumbnail).resizable().scaledToFill()
             } else {
-                Palette.surfaceLight
+                loadingPlaceholderColor
             }
         }
         .task(id: key) {
@@ -170,6 +182,33 @@ struct RoomAmbientLighting: Equatable {
         let s = catSepia
         return Color(red: min(1, b * (1 + s * 0.10)), green: b * (1 - s * 0.16), blue: b * (1 - s * 0.42))
     }
+
+    /// 地面投影水平方向：白天受左窗天光影响向右投（+），夜间开右上角隔板台灯向左下投（-），关灯居中（0）
+    var castShadowHorizontalSign: CGFloat {
+        switch phase {
+        case .morning, .afternoon:
+            return (isRainy || isFoggy) ? 0.35 : 0.90
+        case .evening:
+            return isLampOn ? -0.30 : 0.40
+        case .night:
+            return isLampOn ? -0.95 : 0.0
+        }
+    }
+
+    /// 压制房间底图左半侧烤死的白昼晴天光斑，避免夜晚或雨雪天地板仍带强烈日照亮斑
+    var bakedDaylightSuppression: Double {
+        switch phase {
+        case .night:
+            return 1.0
+        case .evening:
+            return 0.62
+        case .morning, .afternoon:
+            if isRainy { return 0.72 }
+            if isSnowy { return 0.58 }
+            if isFoggy { return 0.50 }
+            return 0.0
+        }
+    }
 }
 
 func bundleArtwork(_ name: String, maxPixelSize: CGFloat) -> Image {
@@ -241,6 +280,15 @@ enum HomeGreeting {
 
 // MARK: - 整只穿戴一体猫精灵（直换烤制整图，消除贴纸割裂感）
 
+private struct PlusLighterCrossfadeTransition: Transition {
+    func body(content: Content, phase: TransitionPhase) -> some View {
+        content
+            .compositingGroup()
+            .opacity(phase.isIdentity ? 1 : 0)
+            .blendMode(.plusLighter)
+    }
+}
+
 struct MikanWholeCatSprite: View {
     let poseName: String
     let equipped: [CatSkinSlot: CatSkin]
@@ -251,18 +299,25 @@ struct MikanWholeCatSprite: View {
     var animatesPoses = false
     var bodyScale: CGSize = CGSize(width: 1, height: 1)
     var radioSwing: RoomSwing? = nil
+    var showsCatBody: Bool = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     private var isUprightPose: Bool {
         ["KittenHero", "KittenHeroBlink", "KittenHeroEar", "KittenHeroSmug"].contains(poseName)
     }
 
-    private var isBlinking: Bool { animatesPoses && poseName == "KittenHeroBlink" }
-    private var transitionPose: String { isBlinking ? "KittenHero" : poseName }
+    private var isBlinkPose: Bool { poseName == "KittenHeroBlink" }
+    private var transitionPose: String {
+        (animatesPoses && isBlinkPose) ? "KittenHero" : poseName
+    }
 
     private var activeWholeCatTexture: String? {
-        // In the live room and player, accessories have to follow the pose artwork.
-        guard isUprightPose, !animatesPoses else { return nil }
+        // Use the baked whole-cat artwork whenever Mikan is in the upright neutral/blink pose
+        // and wearing a single head or neck piece, keeping room, player, wardrobe and export identical.
+        let uprightNeutral = poseName == "KittenHero" || poseName == "KittenHeroBlink"
+        guard uprightNeutral else { return nil }
+        let hasBothHeadAndNeck = equipped[.head] != nil && equipped[.neck] != nil
+        guard !hasBothHeadAndNeck else { return nil }
         if let head = equipped[.head], let whole = head.wholeCatTextureName {
             return whole
         }
@@ -275,7 +330,6 @@ struct MikanWholeCatSprite: View {
     private var expressionOffset: CGSize {
         let pixels: CGSize
         switch poseName {
-        case "KittenHeroBlink": pixels = CGSize(width: -49, height: 40)
         case "KittenHeroEar": pixels = CGSize(width: -65, height: 39)
         case "KittenHeroSmug": pixels = CGSize(width: -32, height: animatesPoses ? 47 : 35)
         default: pixels = .zero
@@ -299,14 +353,16 @@ struct MikanWholeCatSprite: View {
 
     var body: some View {
         ZStack {
-            ZStack {
-                seatedArtwork
-                    .transition(.opacity)
-                    .id(transitionPose)
+            if showsCatBody {
+                ZStack {
+                    seatedArtwork
+                        .transition(PlusLighterCrossfadeTransition())
+                        .id(transitionPose)
+                }
+                .compositingGroup()
+                .animation(animatesPoses && !reduceMotion ? .easeInOut(duration: 0.14) : nil, value: transitionPose)
+                .scaleEffect(bodyScale, anchor: .bottom)
             }
-            .compositingGroup()
-            .animation(animatesPoses && !reduceMotion ? .easeInOut(duration: 0.13) : nil, value: transitionPose)
-            .scaleEffect(bodyScale, anchor: .bottom)
 
             if isUprightPose, let companion = equipped[.companion] {
                 CatSkinOverlayView(
@@ -317,17 +373,26 @@ struct MikanWholeCatSprite: View {
                     radioSwing: radioSwing
                 )
             } else if poseName == "KittenSleep", equipped[.companion] == .retroRadio {
-                bundleArtwork("skin_radioOnly", maxPixelSize: compactThumbnail ? 120 : 220)
-                    .resizable()
-                    .interpolation(.high)
-                    .scaledToFit()
-                    .frame(width: spriteSize * 0.27, height: spriteSize * 0.20)
-                    .roomSwing(radioSwing, anchor: .bottom, durationScale: 0.42)
-                    .shadow(color: Color(red: 0.14, green: 0.08, blue: 0.04).opacity(0.32), radius: 2.5, y: 1.5)
-                    .position(
-                        x: sleepRadioOnLeft ? spriteSize * 0.16 : spriteSize * 0.80,
-                        y: spriteSize * 0.72
-                    )
+                ZStack(alignment: .bottom) {
+                    if sleepRadioOnLeft {
+                        Ellipse()
+                            .fill(Color(red: 0.08, green: 0.04, blue: 0.02).opacity(0.42))
+                            .frame(width: spriteSize * 0.24, height: spriteSize * 0.036)
+                            .blur(radius: 2)
+                            .offset(y: spriteSize * 0.012)
+                    }
+                    bundleArtwork("skin_radioOnly", maxPixelSize: compactThumbnail ? 120 : 220)
+                        .resizable()
+                        .interpolation(.high)
+                        .scaledToFit()
+                        .frame(width: spriteSize * 0.27, height: spriteSize * 0.20)
+                        .roomSwing(radioSwing, anchor: .bottom, durationScale: 0.42)
+                        .shadow(color: Color(red: 0.14, green: 0.08, blue: 0.04).opacity(0.32), radius: 2.5, y: 1.5)
+                }
+                .position(
+                    x: sleepRadioOnLeft ? spriteSize * 0.14 : spriteSize * 0.80,
+                    y: sleepRadioOnLeft ? spriteSize * 0.748 : spriteSize * 0.72
+                )
             }
         }
         .frame(width: spriteSize, height: spriteSize)
@@ -371,31 +436,29 @@ struct MikanWholeCatSprite: View {
     private func catArtwork(wholeTexture: String?, maxPixels: CGFloat) -> some View {
         if let wholeTexture {
             poseImage(wholeTexture, maxPixels: maxPixels)
+                .overlay {
+                    if isBlinkPose {
+                        blinkEyesOverlay(maxPixels: maxPixels)
+                    }
+                }
+                .animation(animatesPoses && !reduceMotion ? .easeInOut(duration: 0.07) : nil, value: isBlinkPose)
         } else if !animatesPoses || !isUprightPose {
-            poseImage(poseName, maxPixels: maxPixels)
+            harmonizedFullPoseImage(poseName, maxPixels: maxPixels)
                 .offset(expressionOffset)
         } else if transitionPose == "KittenHero" {
             poseImage("KittenHero", maxPixels: maxPixels)
                 .overlay {
-                    if isBlinking {
-                        poseImage(poseName, maxPixels: maxPixels)
-                            .offset(expressionOffset)
-                            .mask {
-                                ZStack {
-                                    blinkEyeMask(x: 447, y: 319)
-                                    blinkEyeMask(x: 591, y: 287)
-                                }
-                            }
-                            .transition(.opacity)
+                    if isBlinkPose {
+                        blinkEyesOverlay(maxPixels: maxPixels)
                     }
                 }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.065), value: isBlinking)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.07), value: isBlinkPose)
         } else {
             // Use the neutral body's pixels below the neck. The complementary masks also preserve
             // the expression's own silhouette at the cheeks and ears.
             let tilt = poseName == "KittenHeroEar"
-            let fur = tilt ? Color(red: 0.995, green: 0.990, blue: 0.982)
-                : Color(red: 0.994, green: 0.974, blue: 0.947)
+            let fur = tilt ? Color(red: 0.998, green: 0.996, blue: 0.992)
+                : Color(red: 0.995, green: 0.980, blue: 0.956)
             ZStack {
                 poseImage("KittenHero", maxPixels: maxPixels)
                     .mask { neckMask(head: false) }
@@ -406,6 +469,34 @@ struct MikanWholeCatSprite: View {
                     .blendMode(.plusLighter)
             }
             .compositingGroup()
+        }
+    }
+
+    @ViewBuilder
+    private func blinkEyesOverlay(maxPixels: CGFloat) -> some View {
+        poseImage("KittenHeroBlink", maxPixels: maxPixels)
+            .mask {
+                ZStack {
+                    blinkEyeMask(x: 445, y: 328, rx: 58, ry: 52)
+                    blinkEyeMask(x: 588, y: 294, rx: 54, ry: 50)
+                }
+            }
+            .transition(.opacity)
+    }
+
+    @ViewBuilder
+    private func harmonizedFullPoseImage(_ name: String, maxPixels: CGFloat) -> some View {
+        switch name {
+        case "KittenSleep":
+            poseImage(name, maxPixels: maxPixels)
+                .saturation(0.94)
+                .brightness(0.013)
+        case "KittenEat":
+            poseImage(name, maxPixels: maxPixels)
+                .colorMultiply(Color(red: 1.0, green: 0.993, blue: 0.970))
+                .brightness(0.006)
+        default:
+            poseImage(name, maxPixels: maxPixels)
         }
     }
 
@@ -424,17 +515,18 @@ struct MikanWholeCatSprite: View {
         ], startPoint: .top, endPoint: .bottom)
     }
 
-    private func blinkEyeMask(x: CGFloat, y: CGFloat) -> some View {
+    private func blinkEyeMask(x: CGFloat, y: CGFloat, rx: CGFloat, ry: CGFloat) -> some View {
         let scale = spriteSize / 1024
-        let radius = 70 * scale
+        let w = rx * 2 * scale
+        let h = ry * 2 * scale
         return RadialGradient(
             colors: [.white, .clear],
             center: .center,
-            startRadius: radius * 0.71,
-            endRadius: radius
+            startRadius: min(w, h) * 0.36,
+            endRadius: min(w, h) * 0.50
         )
-        .frame(width: radius * 2, height: radius * 2)
-        .scaleEffect(x: 1, y: 0.80)
+        .frame(width: w, height: h)
+        .scaleEffect(x: 1, y: ry / max(1, rx))
         .position(x: x * scale, y: y * scale)
     }
 }
@@ -564,7 +656,7 @@ struct DynamicRoomBackdropView: View {
                     isPlaying: isPlaying,
                     isActive: isActive,
                     isLampOn: isLampOn,
-                    isWindy: (weatherSnapshot?.windSpeed ?? 0) >= 18,
+                    isWindy: false,
                     onToggleLamp: onToggleLamp,
                     onToggleRecord: onToggleRecord,
                     onTapPostcard: {
@@ -606,7 +698,30 @@ struct DynamicRoomBackdropView: View {
     }
 
     private var roomTimeAndWeatherTint: some View {
-        ZStack {
+        let suppress = lighting.bakedDaylightSuppression
+        return ZStack {
+            // 柔和压低底图左窗沿与左地板烤死的白昼斜向日照光斑，使夜晚/阴雨地板光感与天空一致
+            LinearGradient(
+                stops: [
+                    .init(color: Color(red: 0.08, green: 0.06, blue: 0.05).opacity(0.30 * suppress), location: 0.0),
+                    .init(color: Color(red: 0.08, green: 0.06, blue: 0.05).opacity(0.14 * suppress), location: 0.16),
+                    .init(color: .clear, location: 0.34)
+                ],
+                startPoint: .leading,
+                endPoint: .trailing
+            )
+
+            RadialGradient(
+                colors: [
+                    Color(red: 0.10, green: 0.07, blue: 0.05).opacity(0.24 * suppress),
+                    Color(red: 0.10, green: 0.07, blue: 0.05).opacity(0.10 * suppress),
+                    .clear
+                ],
+                center: UnitPoint(x: 0.35, y: 0.69),
+                startRadius: 12,
+                endRadius: 210
+            )
+
             scene.accentColor.opacity(lighting.isNight ? 0.03 : 0.06)
             LinearGradient(colors: [.yellow.opacity(0.16), .clear], startPoint: .topLeading, endPoint: .bottom)
                 .opacity(lighting.phase == .morning ? 1 : 0)
@@ -617,9 +732,19 @@ struct DynamicRoomBackdropView: View {
             Color(red: 0.84, green: 0.89, blue: 0.96).opacity(lighting.isSnowy ? 0.14 : 0)
             Color(red: 0.05, green: 0.04, blue: 0.05)
                 .opacity(lighting.isNight ? (isLampOn ? 0.24 : 0.48) : 0)
-            RadialGradient(colors: [.orange.opacity(0.22), .clear], center: UnitPoint(x: 0.80, y: 0.24),
-                           startRadius: 16, endRadius: 300)
-                .opacity(isLampOn ? (lighting.isNight ? 1 : 0.35) : 0)
+
+            // 右上角隔板台灯向墙面与左下地板橘子方向自然漫射的暖光场
+            RadialGradient(
+                stops: [
+                    .init(color: Color(red: 1.0, green: 0.78, blue: 0.46).opacity(0.26), location: 0.0),
+                    .init(color: Color(red: 1.0, green: 0.72, blue: 0.40).opacity(0.11), location: 0.46),
+                    .init(color: .clear, location: 1.0)
+                ],
+                center: UnitPoint(x: 0.82, y: 0.24),
+                startRadius: 14,
+                endRadius: 430
+            )
+            .opacity(isLampOn ? (lighting.isNight ? 1 : 0.35) : 0)
         }
         .allowsHitTesting(false)
     }
@@ -760,22 +885,27 @@ private struct RoomFloorToyView: View {
             .offset(y: -lift)
             .background {
                 let shadowColor = Color(red: 0.28, green: 0.15, blue: 0.06)
+                let lightSign = lighting.castShadowHorizontalSign
+                // 老鼠身体重心略偏后臀，转身时仅微移贴地核，不反转房间主光源投射方向
+                let bodyAnchorX: CGFloat = toy == .mouse ? (-3.5 * facing) : 0
+                let castOffsetX = (lightSign * (toy == .yarnBall ? 9.0 : 8.0) + bodyAnchorX) * scale
+                let contactOffsetX = (lightSign * 2.0 + bodyAnchorX * 1.4) * scale
                 ZStack {
                     Ellipse()
-                        .fill(shadowColor.opacity(0.37))
-                        .frame(width: width * 0.77, height: 23 * scale)
-                        .rotationEffect(.degrees(toy == .yarnBall ? 23 : 7))
+                        .fill(shadowColor.opacity(0.36))
+                        .frame(width: width * 0.77, height: 22 * scale)
+                        .rotationEffect(.degrees(Double(lightSign) * (toy == .yarnBall ? 14 : 7)))
                         .blur(radius: 6 * scale + lift * 0.45)
-                        .offset(x: (toy == .yarnBall ? 12 : -5 * facing) * scale, y: 23 * scale)
+                        .offset(x: castOffsetX, y: 23 * scale)
 
                     Ellipse()
                         .fill(shadowColor.opacity(0.45))
-                        .frame(width: width * (toy == .yarnBall ? 0.38 : 0.57), height: 7 * scale)
+                        .frame(width: width * (toy == .yarnBall ? 0.38 : 0.56), height: 7 * scale)
                         .blur(radius: 2 * scale)
-                        .offset(x: (toy == .mouse ? -13 * facing : 1) * scale, y: 21 * scale)
+                        .offset(x: contactOffsetX, y: 21 * scale)
                         .opacity(1 - Double(min(0.65, lift / max(1, 6 * scale))))
                 }
-                .opacity(lighting.isNight && !lighting.isLampOn ? 0.72 : 1)
+                .opacity(lighting.isNight && !lighting.isLampOn ? 0.68 : 1)
                 .allowsHitTesting(false)
             }
             .frame(minWidth: 44, minHeight: 44)
@@ -957,7 +1087,7 @@ private struct RoomLiveWindowFrame: View {
                     intensity: 0.72,
                     weatherOverride: weatherOverride,
                     maxPixelSize: 320,
-                    defersArtwork: true
+                    defersArtwork: false
                 )
                 .id(scene)
                 .transition(.opacity)
@@ -1296,7 +1426,7 @@ private struct HangingScenePostcardView: View {
             .frame(width: 26, height: 15)
 
             VStack(alignment: .leading, spacing: 2.5) {
-                BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160, defersArtwork: true)
+                BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160, defersArtwork: false)
                     .frame(width: 28, height: 28)
                     .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
@@ -1422,18 +1552,19 @@ struct CompanionCat2DStageView: View {
     }
 
     private func shadowMetrics(spriteSize: CGFloat) -> (width: CGFloat, height: CGFloat, offsetX: CGFloat, offsetY: CGFloat) {
+        let dir = lighting.castShadowHorizontalSign
         if isResting {
-            return (spriteSize * 0.84, spriteSize * 0.19, 2, spriteSize * 0.36)
+            return (spriteSize * 0.84, spriteSize * 0.19, dir * 7.5, spriteSize * 0.36)
         }
         switch pose {
         case .play:
-            return (spriteSize * 0.80, spriteSize * 0.20, 4, spriteSize * 0.355)
+            return (spriteSize * 0.80, spriteSize * 0.20, dir * 7.5, spriteSize * 0.355)
         case .eat:
-            return (spriteSize * 0.66, spriteSize * 0.16, 2, spriteSize * 0.365)
+            return (spriteSize * 0.66, spriteSize * 0.16, dir * 6.0, spriteSize * 0.365)
         case .scratch:
-            return (spriteSize * 0.64, spriteSize * 0.15, 2, spriteSize * 0.365)
+            return (spriteSize * 0.64, spriteSize * 0.15, dir * 5.5, spriteSize * 0.365)
         default:
-            return (spriteSize * 0.56, spriteSize * 0.14, 2, spriteSize * 0.37)
+            return (spriteSize * 0.56, spriteSize * 0.14, dir * 5.5, spriteSize * 0.37)
         }
     }
 
@@ -1496,7 +1627,7 @@ struct CompanionCat2DStageView: View {
                     .animation(.easeOut(duration: 0.22), value: currentSpriteName)
 
                     // Mikan 2D 整图一体穿搭（轻点抚摸 · 长按呼噜共振 · 双击小睡）
-                    MikanWholeCatSprite(
+                    let roomCatSprite = MikanWholeCatSprite(
                         poseName: currentSpriteName,
                         equipped: store.equippedSkins,
                         spriteSize: spriteSize,
@@ -1505,15 +1636,49 @@ struct CompanionCat2DStageView: View {
                         bodyScale: bodyScale,
                         radioSwing: radioSwing
                     )
-                    .rotationEffect(.degrees(lean), anchor: UnitPoint(x: 0.5, y: 0.82))
-                    .colorMultiply(lighting.catMultiply)
-                    .saturation(lighting.catSaturation)
-                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.65), value: lighting)
+                    let shelfRimStrength: Double = lighting.isLampOn ? (lighting.isNight ? 0.52 : (lighting.phase == .evening ? 0.24 : 0)) : 0
+                    ZStack {
+                        roomCatSprite
+                            .colorMultiply(lighting.catMultiply)
+                            .saturation(lighting.catSaturation)
+
+                        if shelfRimStrength > 0.01 {
+                            // 右上角隔板台灯落在橘子右上耳廓与肩背绒毛上的柔和暖金轮廓光
+                            ZStack {
+                                LinearGradient(
+                                    stops: [
+                                        .init(color: Color(red: 1.0, green: 0.84, blue: 0.54).opacity(shelfRimStrength), location: 0.0),
+                                        .init(color: Color(red: 1.0, green: 0.80, blue: 0.48).opacity(shelfRimStrength * 0.45), location: 0.42),
+                                        .init(color: .clear, location: 0.76)
+                                    ],
+                                    startPoint: .topTrailing,
+                                    endPoint: .bottomLeading
+                                )
+
+                                roomCatSprite
+                                    .offset(x: -spriteSize * 0.024, y: spriteSize * 0.014)
+                                    .blur(radius: spriteSize * 0.020)
+                                    .blendMode(.destinationOut)
+                            }
+                            .frame(width: spriteSize, height: spriteSize)
+                            .compositingGroup()
+                            .blendMode(.screen)
+                        }
+                    }
                     .compositingGroup()
+                    .mask {
+                        if shelfRimStrength > 0.01 {
+                            roomCatSprite
+                        } else {
+                            Rectangle()
+                        }
+                    }
+                    .rotationEffect(.degrees(lean), anchor: UnitPoint(x: 0.5, y: 0.82))
+                    .animation(reduceMotion ? nil : .easeInOut(duration: 0.65), value: lighting)
                     .shadow(
                         color: Color(red: 0.20, green: 0.11, blue: 0.05).opacity(isLyingOrActionPose ? 0.28 : 0.18),
                         radius: isLyingOrActionPose ? 4.5 : 3.0,
-                        x: 1,
+                        x: lighting.castShadowHorizontalSign * 1.6,
                         y: isLyingOrActionPose ? 5.5 : 3.0
                     )
                     .frame(width: spriteSize, height: spriteSize)
@@ -1929,7 +2094,7 @@ struct CatSkinOverlayView: View {
         ZStack {
             if let neckSkin = equipped[.neck] {
                 if neckSkin.usesBundleTexture {
-                    skinTexture(neckSkin.textureName, maxPixelSize: maxPx, size: s, shadowColor: Color(red: 0.26, green: 0.14, blue: 0.06).opacity(0.24), shadowRadius: 2.2, shadowY: 2, saturation: 0.90, brightness: -0.02)
+                    skinTexture(neckSkin.textureName, maxPixelSize: maxPx, size: s, shadowColor: .clear, shadowRadius: 0, shadowY: 0, saturation: 1.0, brightness: 0)
                 } else {
                     proceduralNeckDecor(skin: neckSkin, s: s)
                 }
@@ -1937,7 +2102,7 @@ struct CatSkinOverlayView: View {
 
             if let headSkin = equipped[.head] {
                 if headSkin.usesBundleTexture {
-                    skinTexture(headSkin.textureName, maxPixelSize: maxPx, size: s, shadowColor: Color(red: 0.26, green: 0.14, blue: 0.06).opacity(0.28), shadowRadius: 2.6, shadowY: 2.5, saturation: 0.86, brightness: -0.025)
+                    skinTexture(headSkin.textureName, maxPixelSize: maxPx, size: s, shadowColor: .clear, shadowRadius: 0, shadowY: 0, saturation: 1.0, brightness: 0)
 
                     if headSkin == .sageHeadphones && isPlaying && !compactThumbnail {
                         Image(systemName: "wave.3.left")

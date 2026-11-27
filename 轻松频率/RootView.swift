@@ -148,7 +148,11 @@ struct RootView: View {
                 switch sheet {
                 case .library(let page):
                     LibraryListView(page: page) { track in
-                        player.selectTrack(track, autoPlay: true)
+                        if page == .favorites {
+                            player.playFavorites(startingAt: track, autoPlay: true)
+                        } else {
+                            player.selectTrack(track, autoPlay: true)
+                        }
                         activeRootSheet = nil
                         openPlayer()
                     }
@@ -245,6 +249,15 @@ struct RootView: View {
         }
         .onChange(of: selectedTab) { _, _ in resetSolidBar() }
         .onChange(of: usesGlass) { _, _ in resetSolidBar() }
+        #if DEBUG
+        .onAppear {
+            if ProcessInfo.processInfo.arguments.contains("-debugOpenPlayerSheet"), !showingPlayer {
+                player.selectScene(.rain, autoPlay: false)
+                playerProgress = 1
+                showingPlayer = true
+            }
+        }
+        #endif
         .onOpenURL { url in
             guard url.scheme == "easyfreq", url.host == "open-player" else { return }
             // The link may arrive while a ticket, wardrobe or system share sheet covers the window.
