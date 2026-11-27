@@ -1,10 +1,10 @@
 import SwiftUI
 
-// MARK: - 全屏沉浸共听播放页：窗台共坐 2.0 × 可擦除窗雾 × 推窗雨势拉杆 × 一起关灯撕票根
+// MARK: - 全屏沉浸共听播放页：窗台共坐 2.0 × 可擦除窗雾 × 助眠调光拉杆 × 一起关灯撕票根
 
 struct SessionView: View {
     @EnvironmentObject private var player: CalmPlayer
-    @AppStorage("quietflow.roomLampOn") private var roomLampOn = true
+    @AppStorage("quietflow.sessionLampOn") private var windowLampOn = true
     @EnvironmentObject private var petStore: PetStore
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appTheme) private var appTheme
@@ -23,15 +23,36 @@ struct SessionView: View {
 
     private enum ControlsPanel { case mixer, queue, library }
 
+    private struct DimmerTier {
+        let index: Int
+        let title: String
+        let symbol: String
+
+        static func from(brightness: Double) -> DimmerTier {
+            switch brightness {
+            case let b where b > 0.72:
+                return DimmerTier(index: 0, title: "明亮", symbol: "sun.max.fill")
+            case 0.45...0.72:
+                return DimmerTier(index: 1, title: "柔光", symbol: "sun.min.fill")
+            case 0.22..<0.45:
+                return DimmerTier(index: 2, title: "微光", symbol: "moon.fill")
+            default:
+                return DimmerTier(index: 3, title: "助眠", symbol: "moon.stars.fill")
+            }
+        }
+    }
+
     @State private var controlsPanel: ControlsPanel = .mixer
     @State private var showingControls = false
     @State private var showingTicket = false
     @State private var ticketMinutes = 1
     @State private var ticketFromLightsOut = false
     @State private var lightsOut = false
+    @State private var windowLampOnWhileLightsOut = false
     @State private var lightsOutWork: DispatchWorkItem?
     @State private var zenMode = false
-    @State private var sashFraction: Double = 0.56
+    @State private var isDraggingDimmer = false
+    @State private var lastDimmerTierIndex: Int? = nil
     @State private var hasWipedFog = false
     @State private var touchingCat = false
     @State private var catBounce = false
@@ -54,50 +75,62 @@ struct SessionView: View {
         appTheme.usesNightLighting(colorScheme: colorScheme, localTimeIsNight: timeIsNight)
     }
 
+    private var effectiveBrightness: Double {
+        min(max(player.sessionBrightnessOverride ?? (usesNightLighting ? 0.75 : 1.0), 0), 1)
+    }
+
+    private var dimmerTier: DimmerTier {
+        DimmerTier.from(brightness: effectiveBrightness)
+    }
+
+    private var isSleepDimmed: Bool {
+        effectiveBrightness <= 0.22 && !lightsOut
+    }
+
+    private var dimmerDarkness: Double {
+        1.0 - effectiveBrightness
+    }
+
     private var isDarkSky: Bool {
-        !activeScene.fullScreenTopUsesDarkInk || usesNightLighting || !isLampOn
+        !activeScene.fullScreenTopUsesDarkInk || effectiveBrightness <= 0.78 || lightsOut
     }
 
     private var roomShadeOpacity: Double {
         if lightsOut { return 0.90 }
-        if !isLampOn { return usesNightLighting ? 0.71 : 0.45 }
-        return usesNightLighting ? 0.29 : 0
+        return dimmerDarkness * 0.82
     }
 
     private var furnitureBrightness: Double {
-        if !isLampOn { return -0.14 }
-        return usesNightLighting ? -0.06 : 0
+        if lightsOut { return -0.16 }
+        return -dimmerDarkness * 0.18
     }
 
     private var topPrimaryInk: Color {
         isDarkSky ? Color(red: 0.980, green: 0.949, blue: 0.910) : Color(red: 0.169, green: 0.125, blue: 0.094)
     }
 
-    private var isLampOn: Bool {
-        roomLampOn && !lightsOut
-    }
-
-    private var useSleepingCat: Bool {
-        usesNightLighting && !isLampOn
+    private var isWindowLampLit: Bool {
+        lightsOut ? windowLampOnWhileLightsOut : windowLampOn
     }
 
     private var effectiveCatPose: String {
-        if useSleepingCat { return "KittenSleep" }
+        if lightsOut { return "KittenSleep" }
         if isPurringHold { return "KittenHeroSmug" }
+        if isSleepDimmed { return "KittenSleep" }
         return player.isPlaying ? "KittenHeroEar" : "KittenHero"
     }
 
     private var whisperLine: String {
+        if lightsOut { return "灯暗下来了，橘子在窗台蜷成一团" }
         if let customWhisper { return customWhisper.text }
         if isPurringHold { return "把手机靠在掌心，一拍一拍慢下来" }
-        if lightsOut { return usesNightLighting ? "灯暗下来了，晚安，我陪你睡着" : "灯暗下来了，我陪你安静听一会儿" }
-        if useSleepingCat { return "橘子窝在窗台，陪你静静听一会儿" }
+        if isSleepDimmed { return "光线调暗了，橘子蜷在窗台陪你眯一会儿" }
         return idleThought ?? activeScene.whisper
     }
 
     private var canShareThought: Bool {
         scenePhase == .active && !isTransitioning && !zenMode && !showingControls && !showingTicket
-            && !useSleepingCat && !lightsOut && !touchingCat && !isPurringHold && customWhisper == nil
+            && !lightsOut && !isSleepDimmed && !isDraggingDimmer && !touchingCat && !isPurringHold && customWhisper == nil
     }
 
     var body: some View {
@@ -118,22 +151,13 @@ struct SessionView: View {
                     painterly: true,
                     portrait: true,
                     fps: 24,
-                    intensity: 0.30 + sashFraction * 0.90,
+                    intensity: 0.78,
                     defersArtwork: true
                 )
                 .frame(width: w, height: h)
                 .clipped()
 
-                // 2. 推窗程度雾气漫射 + 单根半透明玻璃接缝反光
-                Rectangle()
-                    .fill(
-                        darkSky
-                            ? Color(red: 0.10, green: 0.06, blue: 0.09).opacity((1.0 - sashFraction) * 0.18)
-                            : Color(red: 0.98, green: 0.96, blue: 0.93).opacity((1.0 - sashFraction) * 0.14)
-                    )
-                    .frame(width: w, height: glassHeight)
-                    .allowsHitTesting(false)
-
+                // 2. 单根半透明玻璃接缝反光
                 Rectangle()
                     .fill(
                         LinearGradient(
@@ -169,7 +193,15 @@ struct SessionView: View {
                 }
                 .frame(width: w, height: glassHeight)
 
-                // 6. 一起关灯仪式的渐暗暖夜光
+                // 6. 暖夜色护眼调光 & 一起关灯仪式的渐暗暖夜光
+                Color(red: 0.15, green: 0.08, blue: 0.04)
+                    .opacity(lightsOut ? 0.36 : dimmerDarkness * 0.32)
+                    .animation(
+                        reduceMotion || isDraggingDimmer ? nil : .easeInOut(duration: lightsOut ? 1.9 : 0.35),
+                        value: lightsOut ? 0.36 : dimmerDarkness
+                    )
+                    .allowsHitTesting(false)
+
                 RadialGradient(
                     colors: [
                         Color(red: 1.0, green: 0.66, blue: 0.34).opacity(0.14),
@@ -181,10 +213,13 @@ struct SessionView: View {
                     endRadius: max(w, h) * 0.85
                 )
                 .opacity(roomShadeOpacity)
-                .animation(reduceMotion ? nil : .easeInOut(duration: lightsOut ? 1.9 : 0.45), value: roomShadeOpacity)
+                .animation(
+                    reduceMotion || isDraggingDimmer ? nil : .easeInOut(duration: lightsOut ? 1.9 : 0.45),
+                    value: roomShadeOpacity
+                )
                 .allowsHitTesting(false)
 
-                // 7. 前景交互层：顶栏 + 天空排版 + 右侧推窗拉杆 + 实体橡木窗台与底座控件
+                // 7. 前景交互层：顶栏 + 天空排版 + 右侧助眠调光拉杆 + 实体橡木窗台与底座控件
                 VStack(spacing: 0) {
                     topHeaderBar(darkSky: darkSky)
                         .opacity(zenMode ? 0.14 : 1.0)
@@ -240,11 +275,11 @@ struct SessionView: View {
 
                     HStack {
                         Spacer(minLength: 0)
-                        sashControlSlider(darkSky: darkSky, accent: scene.accentColor)
+                        sleepDimmerSlider(darkSky: darkSky)
                             .fixedSize()
-                            .padding(.trailing, 18)
-                            .opacity(zenMode ? 0.14 : 1.0)
-                            .allowsHitTesting(!zenMode)
+                            .padding(.trailing, 10)
+                            .opacity(zenMode ? 0.14 : (lightsOut ? 0.25 : 1.0))
+                            .allowsHitTesting(!zenMode && !lightsOut)
                     }
                     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .trailing)
 
@@ -276,23 +311,26 @@ struct SessionView: View {
                                     sillTop = top
                                 }
                                 .background(alignment: .topLeading) {
-                                    if isLampOn && !lightsOut {
-                                        RadialGradient(
-                                            colors: [
-                                                Color(red: 1.0, green: 0.75, blue: 0.45).opacity(darkSky ? 0.34 : 0.20),
-                                                .clear
-                                            ],
-                                            center: UnitPoint(x: 0.28, y: 0.65),
-                                            startRadius: 8,
-                                            endRadius: 120
-                                        )
-                                        .frame(width: 220, height: 180)
-                                        .offset(x: -18, y: -115)
-                                        .allowsHitTesting(false)
-                                    }
+                                    RadialGradient(
+                                        colors: [
+                                            Color(red: 1.0, green: 0.75, blue: 0.45).opacity(darkSky ? 0.24 : 0.16),
+                                            .clear
+                                        ],
+                                        center: UnitPoint(x: 0.44, y: 0.56),
+                                        startRadius: 4,
+                                        endRadius: 64
+                                    )
+                                    .frame(width: 136, height: 126)
+                                    .offset(x: -24, y: -73)
+                                    .opacity(isWindowLampLit ? (0.48 + 0.52 * effectiveBrightness) : 0)
+                                    .animation(
+                                        reduceMotion || isDraggingDimmer ? nil : .easeInOut(duration: 0.25),
+                                        value: isWindowLampLit ? effectiveBrightness : 0
+                                    )
+                                    .allowsHitTesting(false)
                                 }
 
-                            windowsillForegroundItems(darkSky: darkSky)
+                            windowsillForegroundItems
                                 .padding(.bottom, 15)
                         }
 
@@ -331,14 +369,12 @@ struct SessionView: View {
             .coordinateSpace(name: "sessionCanvas")
         }
         .ignoresSafeArea()
-        .onAppear {
-            sashFraction = player.rainLayerVolume > 0.02
-                ? min(1.0, player.rainLayerVolume / 0.85)
-                : 0.56
-        }
         .onDisappear {
             lightsOutWork?.cancel()
             stopPurrHold()
+        }
+        .onChange(of: isSleepDimmed) { _, dimmed in
+            if dimmed { idleThought = nil }
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { stopPurrHold() }
@@ -362,7 +398,7 @@ struct SessionView: View {
             lines: [
                 "玻璃上起雾了，用指尖划开一点看看？",
                 "在我身上长按，能摸到心跳。",
-                "右边的拉杆往上拨一点，雨声就近一点。",
+                "觉得光线亮的话，把右边的拉杆往下拨一点。",
                 "想换首歌吗？点一下右上角的歌名。",
                 "点时间就能设好多久停，我陪你听到那会儿。",
                 "点点玻璃空白处，就能只看窗外。",
@@ -406,7 +442,7 @@ struct SessionView: View {
             )
             .environmentObject(player)
             .environmentObject(petStore)
-            .preferredColorScheme(colorScheme)
+            .preferredColorScheme(lightsOut ? .dark : colorScheme)
             .presentationDetents([.height(590), .large])
             .presentationDragIndicator(.visible)
         }
@@ -478,66 +514,119 @@ struct SessionView: View {
         .padding(.top, max(12, contentInsets.top + 8))
     }
 
-    // MARK: 右侧推窗雨势细线拉杆
+    // MARK: 右侧窗边助眠调光细线拉杆
 
-    private func sashControlSlider(darkSky: Bool, accent: Color) -> some View {
-        let trackH: CGFloat = 176
-        let pctInt = Int((sashFraction * 100).rounded())
+    private func sleepDimmerSlider(darkSky: Bool) -> some View {
+        let trackH: CGFloat = 164
+        let iconH: CGFloat = 18
+        let iconSpacing: CGFloat = 8
+        let trackTopOffset = iconH + iconSpacing
+        let brightness = effectiveBrightness
+        let tier = dimmerTier
+        let warmCandle = Color(red: 0.933, green: 0.710, blue: 0.435)
 
-        return HStack(spacing: 6) {
-            Text("\(pctInt)%")
-                .font(.bodyFont(11, weight: .semibold))
-                .monospacedDigit()
-                .foregroundStyle(topPrimaryInk)
-                .shadow(color: darkSky ? .black.opacity(0.5) : .white.opacity(0.85), radius: 4)
+        return VStack(spacing: iconSpacing) {
+            Group {
+                if reduceMotion {
+                    Image(systemName: tier.symbol)
+                } else {
+                    Image(systemName: tier.symbol)
+                        .contentTransition(.symbolEffect(.replace))
+                }
+            }
+            .font(.system(size: 13, weight: .semibold))
+            .foregroundStyle(topPrimaryInk.opacity(0.90))
+            .shadow(color: darkSky ? .black.opacity(0.48) : .white.opacity(0.85), radius: 4)
+            .frame(width: 44, height: iconH)
 
             ZStack(alignment: .bottom) {
                 Capsule()
                     .fill(darkSky ? Color(red: 1.0, green: 0.98, blue: 0.96).opacity(0.32) : Color(red: 0.169, green: 0.125, blue: 0.094).opacity(0.24))
-                    .frame(width: 2.2, height: trackH)
+                    .frame(width: 2.4, height: trackH)
 
                 Capsule()
-                    .fill(accent)
-                    .frame(width: 2.4, height: max(4, trackH * sashFraction))
+                    .fill(warmCandle)
+                    .frame(width: 2.6, height: max(4, trackH * brightness))
 
                 Circle()
                     .fill(Color(red: 1.0, green: 0.992, blue: 0.984))
-                    .frame(width: 14, height: 14)
-                    .overlay(Circle().stroke(accent, lineWidth: 2))
+                    .frame(width: 15, height: 15)
+                    .overlay(Circle().stroke(warmCandle, lineWidth: 2))
                     .shadow(color: Color.black.opacity(0.25), radius: 4, y: 1)
-                    .offset(y: -(trackH - 14) * sashFraction)
-            }
-            .frame(width: 26, height: trackH, alignment: .bottom)
-            .contentShape(Rectangle())
-            .gesture(
-                DragGesture(minimumDistance: 0)
-                    .onChanged { value in
-                        let frac = 1.0 - min(max(value.location.y / trackH, 0), 1)
-                        sashFraction = frac
-                        player.setRainLayerVolume(frac * 0.85)
+                    .overlay(alignment: .trailing) {
+                        Text(tier.title)
+                            .font(.bodyFont(11.5, weight: .medium))
+                            .foregroundStyle(Color(red: 0.980, green: 0.949, blue: 0.910))
+                            .padding(.horizontal, 10)
+                            .padding(.vertical, 4)
+                            .background(Color(red: 0.10, green: 0.07, blue: 0.06).opacity(0.76), in: Capsule())
+                            .overlay(Capsule().stroke(Color(red: 1.0, green: 0.965, blue: 0.925).opacity(0.28), lineWidth: 0.8))
+                            .fixedSize()
+                            .offset(x: -24)
+                            .opacity(isDraggingDimmer ? 1 : 0)
+                            .animation(reduceMotion ? nil : .easeOut(duration: 0.16), value: isDraggingDimmer)
+                            .allowsHitTesting(false)
                     }
-            )
+                    .offset(y: -(trackH - 15) * brightness)
+            }
+            .frame(width: 44, height: trackH, alignment: .bottom)
         }
-        .accessibilityLabel("推窗雨势强弱 \(pctInt)%")
+        .frame(width: 44, height: trackH + 28, alignment: .top)
+        .contentShape(Rectangle())
+        .gesture(
+            DragGesture(minimumDistance: 0)
+                .onChanged { value in
+                    if !isDraggingDimmer {
+                        isDraggingDimmer = true
+                    }
+                    let frac = 1.0 - min(max((value.location.y - trackTopOffset) / trackH, 0), 1)
+                    player.sessionBrightnessOverride = frac
+                    let newTierIndex = DimmerTier.from(brightness: frac).index
+                    if let prev = lastDimmerTierIndex, prev != newTierIndex, hapticsEnabled {
+                        HapticFeedback.soft(intensity: 0.45)
+                    }
+                    lastDimmerTierIndex = newTierIndex
+                }
+                .onEnded { _ in
+                    isDraggingDimmer = false
+                    lastDimmerTierIndex = nil
+                }
+        )
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("助眠调光")
+        .accessibilityValue("\(Int((brightness * 100).rounded()))%，\(tier.title)")
+        .accessibilityAdjustableAction { direction in
+            let step = 0.10
+            let current = effectiveBrightness
+            switch direction {
+            case .increment:
+                player.sessionBrightnessOverride = min(1.0, current + step)
+            case .decrement:
+                player.sessionBrightnessOverride = max(0.0, current - step)
+            @unknown default:
+                break
+            }
+        }
     }
 
     // MARK: 实体橡木窗台贴合底座物体（严格坐实无悬空）
 
-    private func windowsillForegroundItems(darkSky: Bool) -> some View {
+    private var windowsillForegroundItems: some View {
         HStack(alignment: .bottom, spacing: 0) {
             // 左侧：窗台台灯 + 磨砂胶囊标签 + 可选温热牛奶瓷杯
             HStack(alignment: .bottom, spacing: 10) {
                 Button {
                     HapticFeedback.light()
-                    lightsOutWork?.cancel()
-                    roomLampOn = !isLampOn
-                    lightsOut = false
-                    customWhisper = nil
+                    if lightsOut {
+                        windowLampOnWhileLightsOut.toggle()
+                    } else {
+                        windowLampOn.toggle()
+                    }
                 } label: {
                     HStack(alignment: .bottom, spacing: 7) {
                         VStack(spacing: 0) {
                             PaperLampShadeShape()
-                                .fill(isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745) : Color(red: 0.620, green: 0.549, blue: 0.490))
+                                .fill(isWindowLampLit ? Color(red: 0.988, green: 0.898, blue: 0.745) : Color(red: 0.620, green: 0.549, blue: 0.490))
                                 .frame(width: 30, height: 14)
                                 .overlay {
                                     PaperLampShadeShape()
@@ -552,27 +641,30 @@ struct SessionView: View {
                         }
 
                         // 清晰易读的磨砂圆角胶囊标签
-                        Text(isLampOn ? "暖灯微亮" : "轻点开灯")
+                        Text(isWindowLampLit ? "台灯已开" : "台灯已关")
                             .font(.bodyFont(11.5, weight: .medium))
                             .tracking(0.4)
-                            .foregroundStyle(isLampOn ? Color(red: 1.0, green: 0.961, blue: 0.902) : Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.92))
+                            .foregroundStyle(isWindowLampLit ? Color(red: 1.0, green: 0.961, blue: 0.902) : Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.92))
                             .padding(.horizontal, 10)
                             .padding(.vertical, 4)
                             .background(
-                                isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745).opacity(0.20) : Color.white.opacity(0.14),
+                                isWindowLampLit ? Color(red: 0.988, green: 0.898, blue: 0.745).opacity(0.20) : Color.white.opacity(0.14),
                                 in: Capsule()
                             )
                             .overlay(
                                 Capsule().stroke(
-                                    isLampOn ? Color(red: 0.988, green: 0.898, blue: 0.745).opacity(0.36) : Color.white.opacity(0.24),
+                                    isWindowLampLit ? Color(red: 0.988, green: 0.898, blue: 0.745).opacity(0.36) : Color.white.opacity(0.24),
                                     lineWidth: 0.9
                                 )
                             )
                             .padding(.bottom, 4)
                     }
+                    .frame(minHeight: 44, alignment: .bottom)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressFeedback)
-                .accessibilityLabel(isLampOn ? "关掉窗台暖灯" : "点亮窗台暖灯")
+                .accessibilityLabel(isWindowLampLit ? "关掉窗台台灯" : "打开窗台台灯")
+                .accessibilityHint("调节窗台附近的光")
 
                 if petStore.milkSupporter || petStore.milkServedTonight {
                     Button {
@@ -591,6 +683,8 @@ struct SessionView: View {
             Spacer(minLength: 8)
 
             let spriteSize: CGFloat = 130
+            let catBrightness = lightsOut ? -0.17 : furnitureBrightness * 0.62
+            let sleepingPose = lightsOut || (isSleepDimmed && !isPurringHold)
             let sprite = MikanWholeCatSprite(
                 poseName: effectiveCatPose,
                 equipped: petStore.equippedSkins,
@@ -601,21 +695,45 @@ struct SessionView: View {
                 animatesPoses: true
             )
             ZStack(alignment: .bottom) {
-                Ellipse()
-                    .fill(Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.38))
-                    .frame(width: useSleepingCat ? 101 : 73, height: 13)
-                    .blur(radius: 4.5)
-                    .offset(y: 5)
-                Ellipse()
-                    .fill(Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.51))
-                    .frame(width: useSleepingCat ? 76 : 52, height: 5)
-                    .blur(radius: 1.8)
-                    .offset(y: 2)
-                sprite.offset(y: (1 - sprite.groundContactFraction) * spriteSize)
+                ZStack(alignment: .bottom) {
+                    Ellipse()
+                        .fill(Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.38))
+                        .frame(width: sleepingPose ? 101 : 73, height: 13)
+                        .blur(radius: 4.5)
+                        .offset(y: 5)
+                    Ellipse()
+                        .fill(Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.51))
+                        .frame(width: sleepingPose ? 76 : 52, height: 5)
+                        .blur(radius: 1.8)
+                        .offset(y: 2)
+                }
+                .brightness(catBrightness)
+
+                sprite
+                    .brightness(catBrightness)
+                    .overlay {
+                        let warmLight = Color(red: 1.0, green: 0.89, blue: 0.69)
+                        LinearGradient(
+                            stops: [
+                                .init(color: warmLight.opacity(0.53), location: 0),
+                                .init(color: warmLight.opacity(0.39), location: 0.35),
+                                .init(color: warmLight.opacity(0.12), location: 0.65),
+                                .init(color: .clear, location: 0.86)
+                            ],
+                            startPoint: UnitPoint(x: 0, y: 0.72),
+                            endPoint: UnitPoint(x: 0.87, y: 0.42)
+                        )
+                        .opacity(isWindowLampLit ? (isDarkSky ? 1 : 0.55) : 0)
+                        .blendMode(.sourceAtop)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.25), value: isWindowLampLit)
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                    }
+                    .compositingGroup()
+                    .offset(y: (1 - sprite.groundContactFraction) * spriteSize)
             }
             .frame(width: 132, height: 112, alignment: .bottom)
-            .brightness(furnitureBrightness * 0.62)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: furnitureBrightness)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 0.45), value: catBrightness)
             .scaleEffect(touchingCat ? 0.985 : (catBounce ? 1.025 : 1.0), anchor: .bottom)
             .contentShape(Rectangle())
             .onTapGesture {
@@ -647,7 +765,12 @@ struct SessionView: View {
                     }
                 }
             }, perform: {})
-            .accessibilityLabel("窗台上的橘子，轻点安抚，长按感受掌心心跳")
+            .allowsHitTesting(!lightsOut)
+            .accessibilityLabel(
+                lightsOut
+                    ? "橘子在窗台躺着休息"
+                    : (isSleepDimmed ? "窗台上蜷睡的橘子，轻点安抚，长按感受掌心心跳" : "窗台上的橘子，轻点安抚，长按感受掌心心跳")
+            )
         }
         .padding(.horizontal, 20)
     }
@@ -656,7 +779,7 @@ struct SessionView: View {
         let dockBg = Color(red: 0.086, green: 0.059, blue: 0.051).opacity(0.64)
         let dockBorder = Color(red: 1.0, green: 0.965, blue: 0.925).opacity(0.24)
         let dockInk = Color(red: 0.980, green: 0.949, blue: 0.910)
-        let endButtonFill = !isLampOn
+        let endButtonFill = lightsOut
             ? Color(red: 0.60, green: 0.34, blue: 0.25)
             : (usesNightLighting ? Color(red: 0.68, green: 0.39, blue: 0.28) : Palette.sage)
 
@@ -712,15 +835,21 @@ struct SessionView: View {
 
             Button {
                 HapticFeedback.soft()
-                startLightsOutCeremony()
+                if lightsOut {
+                    restoreSessionLighting()
+                } else {
+                    startLightsOutCeremony()
+                }
             } label: {
-                Text("一起关灯")
+                Text(lightsOut ? "一起开灯" : "一起关灯")
                     .font(.bodyFont(11.5, weight: .medium))
                     .foregroundStyle(dockInk)
                     .padding(.horizontal, 11)
                     .frame(height: 32)
                     .background(dockBg, in: Capsule())
                     .overlay(Capsule().stroke(dockBorder, lineWidth: 0.9))
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
 
@@ -743,23 +872,29 @@ struct SessionView: View {
     }
 
     private func presentTicket(fromLightsOut: Bool) {
+        lightsOutWork?.cancel()
+        lightsOutWork = nil
         ticketMinutes = max(1, Int(ceil(player.sessionListeningSeconds / 60)))
         ticketFromLightsOut = fromLightsOut
         showingTicket = true
     }
 
     private func startLightsOutCeremony() {
-        lightsOutWork?.cancel()
-        withAnimation(reduceMotion ? nil : .easeInOut(duration: 1.6)) {
-            roomLampOn = false
-            lightsOut = true
-        }
+        stopPurrHold()
+        windowLampOnWhileLightsOut = false
+        lightsOut = true
         customWhisper = nil
         let work = DispatchWorkItem {
             presentTicket(fromLightsOut: true)
         }
         lightsOutWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 2.4, execute: work)
+    }
+
+    private func restoreSessionLighting() {
+        lightsOutWork?.cancel()
+        lightsOutWork = nil
+        lightsOut = false
     }
 
     private func startPurrHold() {

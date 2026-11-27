@@ -11,8 +11,8 @@ import UIKit
 enum ArtworkImageCache {
     private static let cache: NSCache<NSString, UIImage> = {
         let cache = NSCache<NSString, UIImage>()
-        cache.totalCostLimit = 16 * 1024 * 1024
-        cache.countLimit = 40
+        cache.totalCostLimit = 36 * 1024 * 1024
+        cache.countLimit = 64
         return cache
     }()
 
@@ -257,6 +257,9 @@ struct MikanWholeCatSprite: View {
         ["KittenHero", "KittenHeroBlink", "KittenHeroEar", "KittenHeroSmug"].contains(poseName)
     }
 
+    private var isBlinking: Bool { animatesPoses && poseName == "KittenHeroBlink" }
+    private var transitionPose: String { isBlinking ? "KittenHero" : poseName }
+
     private var activeWholeCatTexture: String? {
         // In the live room and player, accessories have to follow the pose artwork.
         guard isUprightPose, !animatesPoses else { return nil }
@@ -269,12 +272,12 @@ struct MikanWholeCatSprite: View {
         return nil
     }
 
-    private var seatedOffset: CGSize {
+    private var expressionOffset: CGSize {
         let pixels: CGSize
         switch poseName {
         case "KittenHeroBlink": pixels = CGSize(width: -49, height: 40)
         case "KittenHeroEar": pixels = CGSize(width: -65, height: 39)
-        case "KittenHeroSmug": pixels = CGSize(width: -32, height: 35)
+        case "KittenHeroSmug": pixels = CGSize(width: -32, height: animatesPoses ? 47 : 35)
         default: pixels = .zero
         }
         let scale = spriteSize / 1024
@@ -284,36 +287,25 @@ struct MikanWholeCatSprite: View {
     private var headPlacement: (angle: Double, x: CGFloat, y: CGFloat, heightScale: CGFloat) {
         switch poseName {
         case "KittenHeroEar": return (-5.3, -6, 4, 1)
-        case "KittenHeroSmug": return (2.6, 0, -32, 0.87)
+        case "KittenHeroSmug": return (2.6, 0, animatesPoses ? -20 : -32, 0.87)
         default: return (0, 0, 0, 1)
         }
     }
 
     // Opaque contact edge of the cat artwork, excluding the provenance mark and transparent padding.
     var groundContactFraction: CGFloat {
-        if activeWholeCatTexture != nil { return 0.983 }
-        let edge: CGFloat
-        switch poseName {
-        case "KittenSleep": edge = 0.839
-        case "KittenHeroBlink", "KittenHeroEar": edge = 0.948
-        case "KittenHeroSmug": edge = 0.952
-        default: edge = 0.983
-        }
-        return edge + seatedOffset.height / spriteSize
+        poseName == "KittenSleep" ? 0.839 : 0.983
     }
 
     var body: some View {
         ZStack {
             ZStack {
-                // Flatten each pose before blending so overlapping accessories retain their colors.
                 seatedArtwork
-                    .compositingGroup()
-                    .blendMode(.plusLighter)
                     .transition(.opacity)
-                    .id(poseName)
+                    .id(transitionPose)
             }
             .compositingGroup()
-            .animation(animatesPoses && !reduceMotion ? .easeInOut(duration: 0.13) : nil, value: poseName)
+            .animation(animatesPoses && !reduceMotion ? .easeInOut(duration: 0.13) : nil, value: transitionPose)
             .scaleEffect(bodyScale, anchor: .bottom)
 
             if isUprightPose, let companion = equipped[.companion] {
@@ -343,18 +335,13 @@ struct MikanWholeCatSprite: View {
 
     private var seatedArtwork: some View {
         let wholeTexture = activeWholeCatTexture
-        let maxPixels: CGFloat = compactThumbnail ? 220 : 720
+        let maxPixels: CGFloat = compactThumbnail ? 220 : min(600, max(360, ceil(spriteSize * 3)))
         let head = headPlacement
         let scale = spriteSize / 1024
         let faceAnchor = UnitPoint(x: 0.503, y: 0.299)
 
         return ZStack {
-            bundleArtwork(wholeTexture ?? poseName, maxPixelSize: maxPixels)
-                .resizable()
-                .interpolation(.high)
-                .scaledToFit()
-                .frame(width: spriteSize, height: spriteSize)
-                .offset(wholeTexture == nil ? seatedOffset : .zero)
+            catArtwork(wholeTexture: wholeTexture, maxPixels: maxPixels)
 
             if isUprightPose, wholeTexture == nil {
                 if let neck = equipped[.neck] {
@@ -378,6 +365,77 @@ struct MikanWholeCatSprite: View {
                 }
             }
         }
+    }
+
+    @ViewBuilder
+    private func catArtwork(wholeTexture: String?, maxPixels: CGFloat) -> some View {
+        if let wholeTexture {
+            poseImage(wholeTexture, maxPixels: maxPixels)
+        } else if !animatesPoses || !isUprightPose {
+            poseImage(poseName, maxPixels: maxPixels)
+                .offset(expressionOffset)
+        } else if transitionPose == "KittenHero" {
+            poseImage("KittenHero", maxPixels: maxPixels)
+                .overlay {
+                    if isBlinking {
+                        poseImage(poseName, maxPixels: maxPixels)
+                            .offset(expressionOffset)
+                            .mask {
+                                ZStack {
+                                    blinkEyeMask(x: 447, y: 319)
+                                    blinkEyeMask(x: 591, y: 287)
+                                }
+                            }
+                            .transition(.opacity)
+                    }
+                }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.065), value: isBlinking)
+        } else {
+            // Use the neutral body's pixels below the neck. The complementary masks also preserve
+            // the expression's own silhouette at the cheeks and ears.
+            let tilt = poseName == "KittenHeroEar"
+            let fur = tilt ? Color(red: 0.995, green: 0.990, blue: 0.982)
+                : Color(red: 0.994, green: 0.974, blue: 0.947)
+            ZStack {
+                poseImage("KittenHero", maxPixels: maxPixels)
+                    .mask { neckMask(head: false) }
+                poseImage(poseName, maxPixels: maxPixels)
+                    .offset(expressionOffset)
+                    .colorMultiply(fur)
+                    .mask { neckMask(head: true) }
+                    .blendMode(.plusLighter)
+            }
+            .compositingGroup()
+        }
+    }
+
+    private func poseImage(_ name: String, maxPixels: CGFloat) -> some View {
+        bundleArtwork(name, maxPixelSize: maxPixels)
+            .resizable()
+            .interpolation(.high)
+            .scaledToFit()
+            .frame(width: spriteSize, height: spriteSize)
+    }
+
+    private func neckMask(head: Bool) -> LinearGradient {
+        LinearGradient(stops: [
+            .init(color: head ? .white : .clear, location: 0.43),
+            .init(color: head ? .clear : .white, location: 0.55)
+        ], startPoint: .top, endPoint: .bottom)
+    }
+
+    private func blinkEyeMask(x: CGFloat, y: CGFloat) -> some View {
+        let scale = spriteSize / 1024
+        let radius = 70 * scale
+        return RadialGradient(
+            colors: [.white, .clear],
+            center: .center,
+            startRadius: radius * 0.71,
+            endRadius: radius
+        )
+        .frame(width: radius * 2, height: radius * 2)
+        .scaleEffect(x: 1, y: 0.80)
+        .position(x: x * scale, y: y * scale)
     }
 }
 
@@ -898,7 +956,8 @@ private struct RoomLiveWindowFrame: View {
                     fps: 15,
                     intensity: 0.72,
                     weatherOverride: weatherOverride,
-                    maxPixelSize: 320
+                    maxPixelSize: 320,
+                    defersArtwork: true
                 )
                 .id(scene)
                 .transition(.opacity)
@@ -1048,12 +1107,12 @@ private struct VinylMusicCornerFixture: View {
         .background {
             Circle()
                 .fill(RadialGradient(
-                    colors: [Color(red: 1, green: 0.78, blue: 0.48).opacity(lampPulse ? 0.52 : 0.30), .clear],
+                    colors: [Color(red: 1, green: 0.78, blue: 0.48).opacity(0.52), .clear],
                     center: .center, startRadius: 2, endRadius: 34
                 ))
                 .frame(width: 68, height: 68)
                 .offset(y: -4)
-                .opacity(isLampOn ? 1 : 0)
+                .opacity(isLampOn ? (lampPulse ? 1.0 : 0.58) : 0)
                 .allowsHitTesting(false)
         }
     }
@@ -1237,7 +1296,7 @@ private struct HangingScenePostcardView: View {
             .frame(width: 26, height: 15)
 
             VStack(alignment: .leading, spacing: 2.5) {
-                BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160)
+                BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160, defersArtwork: true)
                     .frame(width: 28, height: 28)
                     .clipShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 2, style: .continuous))
@@ -1532,6 +1591,15 @@ struct CompanionCat2DStageView: View {
                 }
                 .animation(reduceMotion ? nil : .easeInOut(duration: 0.26), value: reactionBubble?.text ?? idleThought)
                 .allowsHitTesting(false)
+            }
+            .task(id: isActive ? Int(spriteSize) : 0) {
+                guard isActive else { return }
+                let warmPixels = min(600, max(360, ceil(spriteSize * 3)))
+                try? await Task.sleep(for: .milliseconds(300))
+                for name in ["KittenHero", "KittenHeroBlink", "KittenHeroEar", "KittenHeroSmug"] {
+                    guard !Task.isCancelled else { return }
+                    _ = await ArtworkDecoder.shared.load(name, pixels: warmPixels, folder: nil)
+                }
             }
             .modifier(OccasionalCompanionThought(
                 lines: idleLines,
@@ -1857,7 +1925,7 @@ struct CatSkinOverlayView: View {
 
     var body: some View {
         let s = spriteSize
-        let maxPx: CGFloat = compactThumbnail ? 180 : 720
+        let maxPx: CGFloat = compactThumbnail ? 180 : min(600, max(360, ceil(s * 3)))
         ZStack {
             if let neckSkin = equipped[.neck] {
                 if neckSkin.usesBundleTexture {

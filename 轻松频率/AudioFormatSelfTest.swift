@@ -49,8 +49,8 @@ enum AudioFormatSelfTest {
     private static func checkAudioLibrary() -> Bool {
         do {
             let live = SoundTrack.tracks(in: .main)
-            guard live.contains(where: {
-                $0.id == "sleep2" && $0.resourceExtension == "wav" && $0.audioURL != nil
+            guard let sleep2 = live.first(where: {
+                $0.id == "sleep2" && ["wav", "m4a"].contains($0.resourceExtension) && $0.audioURL != nil
             }) else {
                 print("FORMAT_CHECK|catalog-existing-sleep2|FAIL")
                 return false
@@ -82,7 +82,7 @@ enum AudioFormatSelfTest {
                 print("FORMAT_CHECK|catalog-auto-discovery|FAIL|\(discovered.map(\.title))")
                 return false
             }
-            print("FORMAT_CHECK|catalog-existing-sleep2|PASS|wav")
+            print("FORMAT_CHECK|catalog-existing-sleep2|PASS|\(sleep2.resourceExtension)")
             print("FORMAT_CHECK|catalog-auto-discovery|PASS|new mp3 and flac files require no catalog edit")
             return true
         } catch {

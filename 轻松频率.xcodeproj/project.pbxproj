@@ -11,6 +11,7 @@
 		A10000000000000000000000 /* BossArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000000 /* BossArt.swift */; };
 		A10000000000000000000001 /* EasyFreqApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* EasyFreqApp.swift */; };
 		A10000000000000000000002 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* RootView.swift */; };
+		A10000000000000000000019 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000019 /* OnboardingView.swift */; };
 		A10000000000000000000003 /* CalmPlayer.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000003 /* CalmPlayer.swift */; };
 		A10000000000000000000009 /* AppData.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1000000000000000000000B /* AppData.swift */; };
 		A1000000000000000000000F /* ScienceLibrary.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000011 /* ScienceLibrary.swift */; };
@@ -123,6 +124,7 @@
 		B10000000000000000000000 /* BossArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BossArt.swift; sourceTree = "<group>"; };
 		B10000000000000000000001 /* EasyFreqApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EasyFreqApp.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
+		B10000000000000000000019 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
 		B10000000000000000000003 /* CalmPlayer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CalmPlayer.swift; sourceTree = "<group>"; };
 		B10000000000000000000005 /* 轻松频率.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = "轻松频率.app"; sourceTree = BUILT_PRODUCTS_DIR; };
 		B10000000000000000000006 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -321,6 +323,7 @@
 				249829DAEFBD4B038D2C6039 /* CatCompanion/Assets/Cat3D */,
 				B10000000000000000000001 /* EasyFreqApp.swift */,
 				B10000000000000000000002 /* RootView.swift */,
+				B10000000000000000000019 /* OnboardingView.swift */,
 				C10000000000000000A001 /* Artwork */,
 				C10000000000000000F001 /* Fonts */,
 				B10000000000000000000003 /* CalmPlayer.swift */,
@@ -530,6 +533,7 @@
 			files = (
 				A10000000000000000000001 /* EasyFreqApp.swift in Sources */,
 				A10000000000000000000002 /* RootView.swift in Sources */,
+				A10000000000000000000019 /* OnboardingView.swift in Sources */,
 				A10000000000000000000003 /* CalmPlayer.swift in Sources */,
 				A10000000000000000000014 /* AudioLibrary.swift in Sources */,
 				E70000000000000000000013 /* DemoMusicLibrary.swift in Sources */,

@@ -3,9 +3,11 @@ import SwiftUI
 // MARK: - 我和橘子：暖橘纸感陪伴手账 × 票根墙 × 睡前热牛奶仪式
 
 private struct JournalSettingsButton: View {
+    @Environment(\.colorScheme) private var colorScheme
     @State private var showingSettings = false
 
     var body: some View {
+        let presentingColorScheme = colorScheme
         Button { showingSettings = true } label: {
             Image(systemName: "gearshape")
                 .font(.system(size: 14, weight: .regular))
@@ -18,6 +20,7 @@ private struct JournalSettingsButton: View {
         .accessibilityLabel("设置")
         .sheet(isPresented: $showingSettings) {
             SettingsView()
+                .preferredColorScheme(presentingColorScheme)
                 .presentationBackground(Palette.background)
         }
     }

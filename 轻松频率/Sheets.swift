@@ -160,6 +160,7 @@ private enum SettingsDestination: Hashable {
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("quietflow.appearance") private var appTheme: AppTheme = .dark
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
@@ -167,6 +168,7 @@ struct SettingsView: View {
     @AppStorage(LiquidGlassSettings.intensityKey) private var liquidGlassIntensity = LiquidGlassSettings.defaultIntensity
 
     @State private var destination: SettingsDestination?
+    @State private var showingOnboardingReplay = false
 
     var body: some View {
         NavigationStack {
@@ -209,6 +211,12 @@ struct SettingsView: View {
                     SettingsSection(title: "更多设置") {
                         Button { destination = .experience } label: {
                             SettingsRow(icon: "iphone.gen3", title: "使用方式", subtitle: "本地体验 · 无需登录或订阅", color: Palette.sage, showsChevron: true)
+                        }
+                        .buttonStyle(.pressFeedback)
+                        Divider().overlay(Palette.border).padding(.leading, 62)
+
+                        Button { showingOnboardingReplay = true } label: {
+                            SettingsRow(icon: "book.pages", title: "开场绘本", subtitle: "重看轻松频率的三幕介绍", color: Palette.peach, showsChevron: true)
                         }
                         .buttonStyle(.pressFeedback)
                         Divider().overlay(Palette.border).padding(.leading, 62)
@@ -293,8 +301,15 @@ struct SettingsView: View {
                         .foregroundStyle(Palette.sage)
                 }
             }
+            .fullScreenCover(isPresented: $showingOnboardingReplay) {
+                OnboardingView(
+                    mode: .replay,
+                    onComplete: { _ in showingOnboardingReplay = false },
+                    onSkip: { showingOnboardingReplay = false }
+                )
+                .preferredColorScheme(appTheme.colorScheme ?? colorScheme)
+            }
         }
-        .preferredColorScheme(appTheme.colorScheme)
     }
 
     private var glassSettings: some View {

@@ -250,10 +250,9 @@ struct SoundTrack: Identifiable, Hashable, Codable {
     private static func isAudioCandidate(_ url: URL) -> Bool {
         let pathExtension = url.pathExtension.lowercased()
         guard !pathExtension.isEmpty else { return false }
-        if UTType(filenameExtension: pathExtension)?.conforms(to: .audio) == true { return true }
-        // Less common codecs are allowed through for AVAudioPlayer to validate.
-        // Unsupported codecs surface a useful error instead of silently disappearing.
-        return extraExtensions.contains(pathExtension)
+        // Fast path for bundled formats avoids dozens of UTType lookups during catalog discovery.
+        if extraExtensions.contains(pathExtension) { return true }
+        return UTType(filenameExtension: pathExtension)?.conforms(to: .audio) == true
     }
 }
 

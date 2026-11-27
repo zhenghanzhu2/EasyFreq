@@ -59,6 +59,7 @@ struct RootView: View {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage(LiquidGlassSettings.enabledKey) private var liquidGlassEnabled = true
     @AppStorage(LiquidGlassSettings.intensityKey) private var liquidGlassIntensity = LiquidGlassSettings.defaultIntensity
+    @AppStorage("quietflow.hasCompletedOnboarding") private var hasCompletedOnboarding = false
     @ScaledMetric(relativeTo: .body) private var tabIconSize = 20.0
 
     @State private var selectedTab: AppTab = .home
@@ -81,6 +82,10 @@ struct RootView: View {
         appTheme.colorScheme ?? inheritedColorScheme
     }
 
+    private var showingOnboarding: Bool {
+        !hasCompletedOnboarding
+    }
+
     private var usesGlass: Bool {
         LiquidGlassSettings.isActive(
             enabled: liquidGlassEnabled,
@@ -98,7 +103,8 @@ struct RootView: View {
                     tabContent(.home, HomeView(
                         mood: $mood,
                         notice: $homeNotice,
-                        sceneVisible: !showingPlayer && activeRootSheet == nil && activeRootCover == nil && selectedTab == .home,
+                        sceneVisible: !showingPlayer && activeRootSheet == nil && activeRootCover == nil && selectedTab == .home && !showingOnboarding,
+                        onboardingActive: showingOnboarding,
                         onOpenPlayer: { openPlayer() },
                         onOpenMusic: { selectedTab = .music },
                         onGoScenes: { activeRootSheet = .scenes }
@@ -212,6 +218,26 @@ struct RootView: View {
                     }
                 )
                 .zIndex(50)
+            }
+
+            if showingOnboarding {
+                OnboardingView(
+                    mode: .firstLaunch,
+                    onComplete: { chosenScene in
+                        player.selectScene(chosenScene, autoPlay: true)
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.42)) {
+                            hasCompletedOnboarding = true
+                        }
+                    },
+                    onSkip: {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.32)) {
+                            hasCompletedOnboarding = true
+                        }
+                    }
+                )
+                .preferredColorScheme(activeColorScheme)
+                .transition(.opacity)
+                .zIndex(100)
             }
         }
         .onChange(of: selectedTab == .home && !showingPlayer, initial: true) { _, inLobby in
@@ -661,6 +687,7 @@ struct HomeView: View {
     @Binding var mood: Mood
     @Binding var notice: String
     let sceneVisible: Bool
+    let onboardingActive: Bool
     let onOpenPlayer: () -> Void
     let onOpenMusic: () -> Void
     let onGoScenes: () -> Void
@@ -828,7 +855,14 @@ struct HomeView: View {
         }
         .onAppear {
             mood = HomeGreeting.autoMood
-            weather.refresh()
+            if !onboardingActive {
+                weather.refresh()
+            }
+        }
+        .onChange(of: onboardingActive) { _, isActive in
+            if !isActive {
+                weather.refresh()
+            }
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {

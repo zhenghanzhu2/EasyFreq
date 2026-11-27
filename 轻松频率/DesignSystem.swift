@@ -130,31 +130,29 @@ private let displayFontCache: NSCache<NSString, UIFont> = {
     return cache
 }()
 
+private let notoSerifBaseDescriptor = UIFontDescriptor(fontAttributes: [
+    .family: "Noto Serif SC"
+])
+
 extension Font {
     /// 标题字体：真实中文衬线（Noto Serif SC 思源宋体），匹配网页端 Baskerville + Songti SC 质感
     static func display(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        let psName: String
         let wghtVal: CGFloat
         switch weight {
         case .bold, .heavy, .black:
-            psName = "NotoSerifSC-Bold"; wghtVal = 700
+            wghtVal = 700
         case .semibold:
-            psName = "NotoSerifSC-SemiBold"; wghtVal = 600
+            wghtVal = 600
         case .medium:
-            psName = "NotoSerifSC-Medium"; wghtVal = 500
+            wghtVal = 500
         case .light, .thin, .ultraLight:
-            psName = "NotoSerifSC-Light"; wghtVal = 300
+            wghtVal = 300
         default:
-            psName = "NotoSerifSC-Regular"; wghtVal = 400
+            wghtVal = 400
         }
-        let key = "\(psName)@\(size)" as NSString
+        let key = "NotoSerifSC-\(Int(wghtVal))@\(size)" as NSString
         if let cached = displayFontCache.object(forKey: key) { return Font(cached) }
-        if let named = UIFont(name: psName, size: size) {
-            displayFontCache.setObject(named, forKey: key)
-            return Font(named)
-        }
-        let desc = UIFontDescriptor(fontAttributes: [
-            .family: "Noto Serif SC",
+        let desc = notoSerifBaseDescriptor.addingAttributes([
             kCTFontVariationAttribute as UIFontDescriptor.AttributeName: [
                 NSNumber(value: 0x77676874): wghtVal
             ]

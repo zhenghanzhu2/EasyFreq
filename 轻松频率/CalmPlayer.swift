@@ -80,6 +80,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     @Published private(set) var recipes: [RoomRecipe] = RoomRecipe.defaults
     @Published var activeRecipeName: String = "自定义"
 
+    /// 全屏共听页单次会话内的助眠调光手动覆盖值（0...1，nil 表示使用昼夜默认初值）
+    @Published var sessionBrightnessOverride: Double? = nil
+
     private var audio: (any MainTrackPlayback)?
     private var rainAudio: AVAudioPlayer?
     private var hearthAudio: AVAudioPlayer?
@@ -131,6 +134,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private let recipesKey = "quietflow.room-recipes.v1"
     private let playbackModeKey = "quietflow.playbackMode"
     static let fadeOutDefaultsKey = "quietflow.fadeOut"
+    private var hasConfiguredAudioSession = false
 
     var canSkipTrack: Bool { playbackQueue.count > 1 }
     var hasActiveAmbientLayers: Bool {
@@ -151,11 +155,15 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
            let mode = PlaybackMode(rawValue: savedMode) {
             playbackMode = mode
         }
-        configureAudioSession()
         observeAudioInterruptions()
         setupRemoteCommands()
-        loadAudioAsync(for: currentTrack, autoPlay: false, preservedStopAt: nil)
-        updateNowPlaying()
+        // Defer audio session activation and initial track decode until after the first UI frame renders.
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(350))
+            guard let self, self.audio == nil, !self.isLoadingTrack else { return }
+            self.loadAudioAsync(for: self.currentTrack, autoPlay: false, preservedStopAt: nil)
+            self.updateNowPlaying()
+        }
     }
 
     /// 监听系统音频中断（来电、Siri、锁屏挂起）
@@ -185,7 +193,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                         finishListeningSegment()
                     }
                 case .ended:
-                    try? AVAudioSession.sharedInstance().setActive(true)
+                    if self.hasConfiguredAudioSession {
+                        try? AVAudioSession.sharedInstance().setActive(true)
+                    }
                 default:
                     break
                 }
@@ -321,6 +331,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     /// 主动结束本次聆听：停止主音频与叠音台并重置定时倒计时
     func endSession() {
         hasListeningSession = false
+        sessionBrightnessOverride = nil
         pendingAutoPlay = false
         preservedStopAtForLoad = nil
         audio?.pause()
@@ -354,11 +365,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             return
         }
         guard let audio else {
-            if currentTrack.streamURL != nil {
-                loadAudioAsync(for: currentTrack, autoPlay: true, preservedStopAt: nil)
-                return
-            }
-            if playbackIssue == nil { playbackIssue = "音频尚未准备好，请重新选择这首声音。" }
+            loadAudioAsync(for: currentTrack, autoPlay: true, preservedStopAt: nil)
             return
         }
         if isPlaying {
@@ -382,7 +389,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         guard let audio else { return }
         if audio.currentTime >= audio.duration { audio.currentTime = 0 }
         fadeMultiplier = 1.0
-        try? AVAudioSession.sharedInstance().setActive(true)
+        activateAudioSessionIfNeeded()
         applyVolumes()
         guard audio.play() else {
             playbackIssue = "系统未能开始播放「\(currentTrack.title)」，请稍后重试。"
@@ -502,7 +509,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             prepareRainAudioIfNeeded()
             applyVolumes()
             if isPlaying, let rain = rainAudio, !rain.isPlaying {
-                try? AVAudioSession.sharedInstance().setActive(true)
+                activateAudioSessionIfNeeded()
                 rain.play()
             }
         } else {
@@ -514,7 +521,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             prepareHearthAudioIfNeeded()
             applyVolumes()
             if isPlaying, let hearth = hearthAudio, !hearth.isPlaying {
-                try? AVAudioSession.sharedInstance().setActive(true)
+                activateAudioSessionIfNeeded()
                 hearth.play()
             }
         } else {
@@ -526,7 +533,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             preparePurrAudioIfNeeded()
             applyVolumes()
             if isPlaying, let purr = purrAudio, !purr.isPlaying {
-                try? AVAudioSession.sharedInstance().setActive(true)
+                activateAudioSessionIfNeeded()
                 purr.play()
             }
         } else {
@@ -559,7 +566,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 self.hearthAudio = readyPlayer
                 self.applyVolumes()
                 if !self.inLobby && self.isPlaying && self.hearthLayerVolume > 0.01 && !readyPlayer.isPlaying {
-                    try? AVAudioSession.sharedInstance().setActive(true)
+                    self.activateAudioSessionIfNeeded()
                     readyPlayer.play()
                 }
             }
@@ -586,7 +593,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 self.rainAudio = readyPlayer
                 self.applyVolumes()
                 if !self.inLobby && self.isPlaying && self.rainLayerVolume > 0.01 && !readyPlayer.isPlaying {
-                    try? AVAudioSession.sharedInstance().setActive(true)
+                    self.activateAudioSessionIfNeeded()
                     readyPlayer.play()
                 }
             }
@@ -620,7 +627,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                 self.purrAudio = readyPlayer
                 self.applyVolumes()
                 if !self.inLobby && self.isPlaying && self.purrLayerVolume > 0.01 && !readyPlayer.isPlaying {
-                    try? AVAudioSession.sharedInstance().setActive(true)
+                    self.activateAudioSessionIfNeeded()
                     readyPlayer.play()
                 }
             }
@@ -793,9 +800,13 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    private func configureAudioSession() {
-        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
-        try? AVAudioSession.sharedInstance().setActive(true)
+    private func activateAudioSessionIfNeeded() {
+        let session = AVAudioSession.sharedInstance()
+        if !hasConfiguredAudioSession {
+            hasConfiguredAudioSession = true
+            try? session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
+        }
+        try? session.setActive(true)
     }
 
     func dismissPlaybackIssue() {
