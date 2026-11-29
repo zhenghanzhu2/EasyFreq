@@ -31,6 +31,7 @@ xcuserdata/
 *.ape
 *.dff
 *.dsf
+!轻松频率/Audio/RoomAmbience/quiet-window-rain.wav
 
 # Local archives and verification output
 *.zip
