@@ -9,6 +9,7 @@
 /* Begin PBXBuildFile section */
 		4D33FA0745454E82A401907C /* RoomDetails.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D33FA0745454E82A401907D /* RoomDetails.swift */; };
 		A10000000000000000000000 /* BossArt.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000000 /* BossArt.swift */; };
+		A10000000000000000RSH001 /* RainWindowShader.metal in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000RSH001 /* RainWindowShader.metal */; };
 		A10000000000000000000001 /* EasyFreqApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000001 /* EasyFreqApp.swift */; };
 		A10000000000000000000002 /* RootView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000002 /* RootView.swift */; };
 		A10000000000000000000019 /* OnboardingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = B10000000000000000000019 /* OnboardingView.swift */; };
@@ -122,6 +123,7 @@
 		249829DAEFBD4B038D2C6039 /* CatCompanion/Assets/Cat3D */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CatCompanion/Assets/Cat3D; sourceTree = "<group>"; };
 		96878254F895433A817DE115 /* CatCompanion/Assets/Photoreal */ = {isa = PBXFileReference; lastKnownFileType = folder; path = CatCompanion/Assets/Photoreal; sourceTree = "<group>"; };
 		B10000000000000000000000 /* BossArt.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = BossArt.swift; sourceTree = "<group>"; };
+		B10000000000000000RSH001 /* RainWindowShader.metal */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.metal; path = RainWindowShader.metal; sourceTree = "<group>"; };
 		B10000000000000000000001 /* EasyFreqApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EasyFreqApp.swift; sourceTree = "<group>"; };
 		B10000000000000000000002 /* RootView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RootView.swift; sourceTree = "<group>"; };
 		B10000000000000000000019 /* OnboardingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = OnboardingView.swift; sourceTree = "<group>"; };
@@ -333,6 +335,7 @@
 				B10000000000000000000017 /* AudioFormatSelfTest.swift */,
 				B1000000000000000000000B /* AppData.swift */,
 				B10000000000000000000000 /* BossArt.swift */,
+				B10000000000000000RSH001 /* RainWindowShader.metal */,
 				B100000000000002C2 /* DesignSystem.swift */,
 				B100000000000002C3 /* ScenesFlow.swift */,
 				B100000000000002C4 /* RhythmView.swift */,
@@ -541,6 +544,7 @@
 				A10000000000000000000015 /* AudioFormatSelfTest.swift in Sources */,
 				A10000000000000000000009 /* AppData.swift in Sources */,
 				A10000000000000000000000 /* BossArt.swift in Sources */,
+				A10000000000000000RSH001 /* RainWindowShader.metal in Sources */,
 				A100000000000001C2 /* DesignSystem.swift in Sources */,
 				A100000000000001C3 /* ScenesFlow.swift in Sources */,
 				A100000000000001C4 /* RhythmView.swift in Sources */,

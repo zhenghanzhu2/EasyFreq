@@ -53,8 +53,8 @@ private final class MiniPlayerVisibilityBridge: ObservableObject {
 struct RootView: View {
     let player: CalmPlayer
     let petStore: PetStore
+    @Environment(\.colorScheme) private var colorScheme
     @Environment(\.appTheme) private var appTheme
-    @Environment(\.colorScheme) private var inheritedColorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     @AppStorage(LiquidGlassSettings.enabledKey) private var liquidGlassEnabled = true
@@ -70,6 +70,7 @@ struct RootView: View {
     @State private var activeRootCover: RootCover?
     @State private var solidBarIsCollapsed = false
     @State private var solidScrollStart: CGFloat?
+    @State private var bottomSafeAreaInset: CGFloat = 0
 
     @State private var playerProgress: CGFloat = 0
     @State private var dragDismissOffset: CGFloat = 0
@@ -77,10 +78,6 @@ struct RootView: View {
     @State private var isClosingPlayer = false
     @State private var transitionID = 0
     @StateObject private var miniPlayerVisibility = MiniPlayerVisibilityBridge()
-
-    private var activeColorScheme: ColorScheme {
-        appTheme.colorScheme ?? inheritedColorScheme
-    }
 
     private var showingOnboarding: Bool {
         !hasCompletedOnboarding
@@ -144,6 +141,7 @@ struct RootView: View {
             .easyFreqBottomAccessory(isEnabled: usesGlass) {
                 miniPlayer
             }
+            .accessibilityHidden(showingPlayer || showingOnboarding)
             .sheet(item: $activeRootSheet) { sheet in
                 switch sheet {
                 case .library(let page):
@@ -157,7 +155,6 @@ struct RootView: View {
                         openPlayer()
                     }
                     .environmentObject(player)
-                    .preferredColorScheme(activeColorScheme)
 
                 case .scenes:
                     ScenesFlowView(
@@ -174,14 +171,12 @@ struct RootView: View {
                     )
                     .environmentObject(player)
                     .environmentObject(petStore)
-                    .preferredColorScheme(activeColorScheme)
 
                 case .science:
                     ScienceLibraryView(onPlay: { track in
                         player.selectTrack(track, autoPlay: true)
                     })
                     .environmentObject(player)
-                    .preferredColorScheme(activeColorScheme)
                 }
             }
             .fullScreenCover(item: $activeRootCover) { cover in
@@ -189,7 +184,6 @@ struct RootView: View {
                 case .checkIn:
                     CheckInContainerView()
                         .environmentObject(player)
-                        .preferredColorScheme(activeColorScheme)
 
                 case .petSpace:
                     NavigationStack {
@@ -197,7 +191,6 @@ struct RootView: View {
                             .environmentObject(petStore)
                             .environmentObject(player)
                     }
-                    .preferredColorScheme(activeColorScheme)
                 }
             }
 
@@ -206,7 +199,6 @@ struct RootView: View {
                     player: player,
                     petStore: petStore,
                     homeNotice: $homeNotice,
-                    colorScheme: activeColorScheme,
                     reduceMotion: reduceMotion,
                     playerProgress: $playerProgress,
                     dragDismissOffset: $dragDismissOffset,
@@ -221,7 +213,39 @@ struct RootView: View {
                         closePlayer(dragDistance: dragDistance)
                     }
                 )
+                .accessibilityAddTraits(.isModal)
                 .zIndex(50)
+            }
+
+            if !homeNotice.isEmpty {
+                VStack {
+                    Button {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
+                            homeNotice = ""
+                        }
+                    } label: {
+                        HStack(spacing: 8) {
+                            Image(systemName: "ticket.fill")
+                                .font(.system(size: 13, weight: .semibold))
+                                .foregroundStyle(Palette.sage)
+                            Text(homeNotice)
+                                .font(.bodyFont(12.5, weight: .medium))
+                                .foregroundStyle(Palette.text)
+                                .lineLimit(2)
+                        }
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 10)
+                        .warmGlassPill(in: Capsule())
+                        .shadow(color: Palette.floatingShadow, radius: 10, y: 4)
+                    }
+                    .buttonStyle(.pressFeedback)
+                    .padding(.horizontal, 20)
+                    .padding(.top, 10)
+
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .zIndex(80)
             }
 
             if showingOnboarding {
@@ -239,16 +263,26 @@ struct RootView: View {
                         }
                     }
                 )
-                .preferredColorScheme(activeColorScheme)
+                .accessibilityAddTraits(.isModal)
                 .transition(.opacity)
                 .zIndex(100)
             }
         }
-        .onChange(of: selectedTab == .home && !showingPlayer, initial: true) { _, inLobby in
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { bottomSafeAreaInset = $0 }
+        .onChange(of: selectedTab == .home && !showingPlayer && activeRootSheet != .scenes, initial: true) { _, inLobby in
             player.setLobbyPlayback(inLobby)
         }
         .onChange(of: selectedTab) { _, _ in resetSolidBar() }
         .onChange(of: usesGlass) { _, _ in resetSolidBar() }
+        .task(id: homeNotice) {
+            guard !homeNotice.isEmpty else { return }
+            do {
+                try await Task.sleep(for: .seconds(3.2))
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) {
+                    homeNotice = ""
+                }
+            } catch {}
+        }
         #if DEBUG
         .onAppear {
             if ProcessInfo.processInfo.arguments.contains("-debugOpenPlayerSheet"), !showingPlayer {
@@ -259,7 +293,9 @@ struct RootView: View {
         }
         #endif
         .onOpenURL { url in
-            guard url.scheme == "easyfreq", url.host == "open-player" else { return }
+            guard !showingOnboarding, url.scheme == "easyfreq", url.host == "open-player" else { return }
+            activeRootSheet = nil
+            activeRootCover = nil
             // The link may arrive while a ticket, wardrobe or system share sheet covers the window.
             let windowScene = UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }
                 .first { $0.activationState == .foregroundActive || $0.activationState == .foregroundInactive }
@@ -274,18 +310,28 @@ struct RootView: View {
     private func tabContent<Content: View>(_ tab: AppTab, _ content: Content) -> some View {
         content
             .toolbarVisibility(nativeTabBarVisibility, for: .tabBar)
-            .onScrollPhaseChange { old, phase, context in
-                guard !usesGlass, tab == selectedTab, tab != .home else { return }
+            .environment(
+                \.solidBarScrollObserver,
+                (!usesGlass && tab == selectedTab && tab != .home) ? makeSolidBarScrollObserver() : nil
+            )
+            .safeAreaInset(edge: .bottom, spacing: usesGlass ? 0 : (hasHomeIndicator ? -9 : 4)) {
+                if !usesGlass {
+                    solidBottomBar
+                }
+            }
+    }
+
+    private func makeSolidBarScrollObserver() -> SolidBarScrollObserver {
+        SolidBarScrollObserver(
+            onPhaseChange: { old, phase, context in
                 if phase == .tracking || (phase == .interacting && old != .tracking) {
                     solidScrollStart = context.geometry.contentOffset.y + context.geometry.contentInsets.top
                 } else if phase == .idle {
                     solidScrollStart = nil
                 }
-            }
-            .onScrollGeometryChange(for: CGFloat.self) {
-                $0.contentOffset.y + $0.contentInsets.top
-            } action: { _, offset in
-                guard !usesGlass, tab == selectedTab, tab != .home, let start = solidScrollStart else { return }
+            },
+            onOffsetChange: { _, offset in
+                guard let start = solidScrollStart else { return }
                 if offset <= 0 {
                     setSolidBarCollapsed(false)
                 } else if abs(offset - start) >= 24 {
@@ -293,12 +339,10 @@ struct RootView: View {
                     setSolidBarCollapsed(offset > start)
                 }
             }
-            .safeAreaInset(edge: .bottom, spacing: usesGlass ? 0 : -9) {
-                if !usesGlass {
-                    solidBottomBar
-                }
-            }
+        )
     }
+
+    private var hasHomeIndicator: Bool { bottomSafeAreaInset >= 20 }
 
     private func tabLabel(_ tab: AppTab) -> some View {
         Label {
@@ -310,39 +354,57 @@ struct RootView: View {
     }
 
     private var miniPlayer: some View {
-        MiniPlayerBar(visibility: miniPlayerVisibility, onOpen: openPlayer)
-            .environmentObject(player)
+        miniPlayerView(isCompact: false)
+    }
+
+    private func miniPlayerView(isCompact: Bool) -> some View {
+        MiniPlayerBar(
+            visibility: miniPlayerVisibility,
+            isOnHomeTab: selectedTab == .home,
+            isCompact: isCompact,
+            onOpen: openPlayer
+        )
+        .environmentObject(player)
     }
 
     private var solidBottomBar: some View {
-        Group {
-            if solidBarIsCollapsed {
-                HStack(spacing: 10) {
-                    Button {
-                        resetSolidBar()
-                    } label: {
-                        Image(systemName: selectedTab.icon(isSelected: true))
-                            .font(.system(size: tabIconSize, weight: .medium))
-                            .foregroundStyle(Palette.paperButtonFill)
-                            .frame(width: 52, height: 52)
-                            .background { solidTabBackground }
-                            .contentShape(Capsule())
+        TimelineView(.everyMinute) { tick in
+            let useRoomDark = selectedTab == .home && appTheme.usesNightLighting(
+                colorScheme: colorScheme,
+                localTimeIsNight: RoomAmbientLighting.isNightTime(at: tick.date)
+            )
+            let effectiveScheme: ColorScheme = selectedTab == .home ? (useRoomDark ? .dark : .light) : colorScheme
+            Group {
+                if solidBarIsCollapsed {
+                    HStack(spacing: 10) {
+                        Button {
+                            resetSolidBar()
+                        } label: {
+                            Image(systemName: selectedTab.icon(isSelected: true))
+                                .font(.system(size: tabIconSize, weight: .medium))
+                                .foregroundStyle(Palette.paperButtonFill)
+                                .frame(width: 52, height: 52)
+                                .background { solidTabBackground }
+                                .contentShape(Capsule())
+                        }
+                        .buttonStyle(.pressFeedback)
+                        .accessibilityLabel("展开标签栏，当前\(selectedTab.title)")
+                        miniPlayerView(isCompact: true)
                     }
-                    .buttonStyle(.pressFeedback)
-                    .accessibilityLabel("展开标签栏，当前\(selectedTab.title)")
-                    miniPlayer
-                }
-            } else {
-                VStack(spacing: 8) {
-                    miniPlayer
-                    solidTabItems
+                } else {
+                    VStack(spacing: 8) {
+                        miniPlayer
+                        solidTabItems
+                    }
                 }
             }
+            .environment(\.colorScheme, effectiveScheme)
+            .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+            .padding(.horizontal, 20)
+            .padding(.bottom, hasHomeIndicator ? 2 : 8)
+            // Follow the native floating bar's overlap with the home-indicator safe area.
+            .offset(y: hasHomeIndicator ? 14 : 0)
         }
-        .padding(.horizontal, 20)
-        .padding(.bottom, 2)
-        // Follow the native floating bar's overlap with the home-indicator safe area.
-        .offset(y: 14)
     }
 
     private var solidTabItems: some View {
@@ -452,7 +514,6 @@ private struct PlayerOverlayContainer: View {
     @ObservedObject var player: CalmPlayer
     let petStore: PetStore
     @Binding var homeNotice: String
-    let colorScheme: ColorScheme
     let reduceMotion: Bool
     @Binding var playerProgress: CGFloat
     @Binding var dragDismissOffset: CGFloat
@@ -461,6 +522,7 @@ private struct PlayerOverlayContainer: View {
     let onClose: () -> Void
     let onOpenJournal: () -> Void
     let onInteractiveDismiss: (CGFloat) -> Void
+    @GestureState private var activeDragDismissOffset: CGFloat = 0
 
     var body: some View {
         GeometryReader { proxy in
@@ -471,9 +533,10 @@ private struct PlayerOverlayContainer: View {
                 height: proxy.size.height + insets.top + insets.bottom
             )
             let dragDistance = max(fullSize.height * 0.55, 300)
+            let currentOffset = dragDismissOffset + activeDragDismissOffset
             let effectiveProgress = min(
                 playerProgress,
-                max(0, min(1, 1 - dragDismissOffset / dragDistance))
+                max(0, min(1, 1 - currentOffset / dragDistance))
             )
             let slideOffsetY = (1 - effectiveProgress) * fullSize.height * 1.04
             let overlayOpacity = min(1.0, Double(effectiveProgress) * 1.55)
@@ -495,7 +558,6 @@ private struct PlayerOverlayContainer: View {
                         )
                         .environmentObject(player)
                         .environmentObject(petStore)
-                        .preferredColorScheme(colorScheme)
                     }
                     .frame(width: fullSize.width, height: fullSize.height, alignment: .topLeading)
                     .offset(x: -origin.x, y: -origin.y + slideOffsetY)
@@ -503,21 +565,27 @@ private struct PlayerOverlayContainer: View {
                     .allowsHitTesting(!isClosing)
                     .gesture(
                         DragGesture(minimumDistance: 12)
-                            .onChanged { value in
+                            .updating($activeDragDismissOffset) { value, state, _ in
                                 guard !isClosing else { return }
                                 // 仅顶部区域向下滑动时收起，避免与窗玻璃擦雾冲突
                                 guard value.startLocation.y < insets.top + 140,
                                       value.translation.height > 0,
-                                      abs(value.translation.height) > abs(value.translation.width) * 1.1 else { return }
-                                dragDismissOffset = max(0, value.translation.height)
+                                      abs(value.translation.height) > abs(value.translation.width) * 1.1 else {
+                                    state = 0
+                                    return
+                                }
+                                state = max(0, value.translation.height)
                             }
                             .onEnded { value in
                                 guard !isClosing else { return }
-                                guard value.startLocation.y < insets.top + 140 else {
+                                guard value.startLocation.y < insets.top + 140,
+                                      value.translation.height > 0,
+                                      abs(value.translation.height) > abs(value.translation.width) * 1.1 else {
                                     dragDismissOffset = 0
                                     return
                                 }
                                 if value.translation.height > 110 || value.predictedEndTranslation.height > 180 {
+                                    dragDismissOffset = max(0, value.translation.height)
                                     onInteractiveDismiss(dragDistance)
                                 } else {
                                     withAnimation(
@@ -543,14 +611,12 @@ private extension View {
     ) -> some View {
         if #available(iOS 26.1, *) {
             self.tabViewBottomAccessory(isEnabled: isEnabled, content: content)
-        } else if isEnabled {
-            self.safeAreaInset(edge: .bottom, spacing: 4) {
-                content()
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 4)
-            }
         } else {
-            self
+            self.tabViewBottomAccessory {
+                if isEnabled {
+                    content()
+                }
+            }
         }
     }
 }
@@ -564,29 +630,45 @@ private struct MiniPlayerBar: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("quietflow.roomLampOn") private var roomLampOn = true
     @ObservedObject var visibility: MiniPlayerVisibilityBridge
+    let isOnHomeTab: Bool
+    var isCompact: Bool = false
     let onOpen: () -> Void
 
     var body: some View {
         TimelineView(.everyMinute) { tick in
-            let isNight = appTheme.usesNightLighting(
+            let useRoomDark = isOnHomeTab && appTheme.usesNightLighting(
                 colorScheme: colorScheme,
                 localTimeIsNight: RoomAmbientLighting.isNightTime(at: tick.date)
             )
-            bar
+            let effectiveScheme: ColorScheme = isOnHomeTab ? (useRoomDark ? .dark : .light) : colorScheme
+            let dimOpacity: Double = (isOnHomeTab && !roomLampOn) ? (useRoomDark ? 0.16 : 0.06) : 0
+            bar(isDark: effectiveScheme == .dark)
                 .adaptiveGlass(in: Capsule(), interactive: false)
-                .environment(\.colorScheme, isNight ? .dark : .light)
+                .environment(\.colorScheme, effectiveScheme)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                 .overlay {
-                    Capsule().fill(.black.opacity(roomLampOn ? 0 : (isNight ? 0.16 : 0.06)))
+                    Capsule().fill(.black.opacity(dimOpacity))
                         .allowsHitTesting(false)
                         .accessibilityHidden(true)
                 }
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.42), value: roomLampOn)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.42), value: dimOpacity)
                 .opacity(visibility.isHidden ? 0 : 1)
+                .accessibilityHidden(visibility.isHidden)
         }
     }
 
-    private var bar: some View {
-        HStack(spacing: 6) {
+    private func bar(isDark: Bool) -> some View {
+        let ink = isDark
+            ? Color(red: 0.961, green: 0.925, blue: 0.898)
+            : Color(red: 0.216, green: 0.169, blue: 0.129)
+        let muted = isDark
+            ? Color(red: 0.667, green: 0.588, blue: 0.529)
+            : Color(red: 0.498, green: 0.427, blue: 0.365)
+        let accent = isDark
+            ? Color(red: 0.920, green: 0.570, blue: 0.420)
+            : Color(red: 0.800, green: 0.427, blue: 0.275)
+
+        return HStack(spacing: 6) {
             Button(action: onOpen) {
                 HStack(spacing: 10) {
                     DeferredArtwork(name: player.activeScene.artworkName, pixels: 320) {
@@ -597,23 +679,23 @@ private struct MiniPlayerBar: View {
                     .contentShape(RoundedRectangle(cornerRadius: 9, style: .continuous))
                     .overlay(
                         RoundedRectangle(cornerRadius: 9, style: .continuous)
-                            .stroke(Palette.text.opacity(0.10), lineWidth: 0.7)
+                            .stroke(ink.opacity(0.10), lineWidth: 0.7)
                     )
 
                     VStack(alignment: .leading, spacing: 1.5) {
                         Text(player.currentTrack.title)
                             .font(.bodyFont(13.5, weight: .semibold))
-                            .foregroundStyle(Palette.text)
+                            .foregroundStyle(ink)
                             .lineLimit(1)
                         HStack(spacing: 4.5) {
                             if player.isPlaying {
                                 Circle()
-                                    .fill(Palette.sage)
+                                    .fill(accent)
                                     .frame(width: 5, height: 5)
                             }
                             Text(player.isPlaying ? player.activeScene.whisper : "点一下推开这扇窗")
                                 .font(.bodyFont(10.5))
-                                .foregroundStyle(Palette.muted)
+                                .foregroundStyle(muted)
                                 .lineLimit(1)
                         }
                     }
@@ -630,25 +712,27 @@ private struct MiniPlayerBar: View {
             } label: {
                 Image(systemName: player.playButtonIcon)
                     .font(.system(size: 17, weight: .semibold))
-                    .foregroundStyle(Palette.sage)
+                    .foregroundStyle(accent)
                     .frame(width: 44, height: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
             .accessibilityLabel(player.playButtonLabel)
 
-            Button(action: player.nextTrack) {
-                Image(systemName: "forward.end.fill")
-                    .font(.system(size: 14, weight: .semibold))
-                    .foregroundStyle(player.canSkipTrack ? Palette.text.opacity(0.85) : Palette.text.opacity(0.25))
-                    .frame(width: 44, height: 44)
-                    .contentShape(Rectangle())
+            if !isCompact {
+                Button(action: player.nextTrack) {
+                    Image(systemName: "forward.end.fill")
+                        .font(.system(size: 14, weight: .semibold))
+                        .foregroundStyle(player.canSkipTrack ? ink.opacity(0.85) : ink.opacity(0.25))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressFeedback)
+                .disabled(!player.canSkipTrack)
+                .accessibilityLabel("下一首")
             }
-            .buttonStyle(.pressFeedback)
-            .disabled(!player.canSkipTrack)
-            .accessibilityLabel("下一首")
         }
-        .padding(.horizontal, 13)
+        .padding(.horizontal, isCompact ? 10 : 13)
         .padding(.vertical, 2)
     }
 }
@@ -742,163 +826,160 @@ struct HomeView: View {
     }
 
     var body: some View {
-        ZStack(alignment: .top) {
-            TimelineView(.everyMinute) { tick in
-                let lighting = RoomAmbientLighting(theme: appTheme,
-                                                   colorScheme: colorScheme,
-                                                   weather: autoWeatherSync ? currentWeatherSnapshot : nil,
-                                                   isLampOn: roomLampOn, date: tick.date)
-                ZStack {
-                    // 1. 全屏房间背景（居中窗框 + 隔板牛腿支架台灯唱片机 + 隔板正下方同步明信片框）
-                    DynamicRoomBackdropView(
-                        scene: activeScene,
-                        stage: petStore.stage,
-                        isPlaying: player.isPlaying,
-                        isActive: isStageAnimating,
-                        latestMemory: petStore.memories.first,
-                        onTapPostcard: {
-                            HapticFeedback.light()
-                            activeSheet = .export
-                        },
-                        onSelectScene: selectBossScene,
-                        weatherSnapshot: autoWeatherSync ? currentWeatherSnapshot : nil,
-                        lighting: lighting,
-                        onToggleLamp: {
-                            roomLampOn.toggle()
-                            if roomLampOn {
-                                externalCatBubble = "台灯亮了，屋里暖了一点 ♪"
-                            } else {
-                                externalCatBubble = lighting.isNight
-                                    ? "灯关了，我蜷起来陪你。"
-                                    : "台灯关了，我还在这儿陪你。"
-                            }
-                        },
-                        onTapWindow: {
-                            HapticFeedback.light()
-                            activeSheet = .quickWindow
-                        },
-                        onPlayToy: { toy in
-                            playedRoomToy = toy
-                        },
-                        onToggleRecord: {
-                            RoomSound.play(.needle)
-                            player.playPause()
-                        },
-                        curtainClosed: curtainClosed,
-                        onToggleCurtain: { curtainClosed.toggle() },
-                        onCatchMeteor: { externalCatBubble = "我替你把愿望记下来啦" }
-                    )
-
-                    // 2. 2D 橘白猫 Mikan 陪伴舞台（落在开阔橡木地板上，避开地上玩具）
-                    CompanionCat2DStageView(
-                        scene: activeScene,
-                        isPlaying: player.isPlaying,
-                        isActive: isStageAnimating,
-                        isVisible: isRoomVisible,
-                        lighting: lighting,
-                        externalBubble: $externalCatBubble,
-                        playedRoomToy: $playedRoomToy,
-                        isSleeping: $catSleeping,
-                        onTapRadio: player.nextTrack
-                    )
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-            }
-
-            // 3. 顶栏（对齐网页版磨砂乳白胶囊样式、晴雨温度与线框图标）
-            VStack(alignment: .leading, spacing: 6) {
-                HStack(alignment: .center, spacing: 0) {
-                    HStack(alignment: .center, spacing: 8) {
-                        Text(greeting.0)
-                            .font(.display(25, weight: .semibold))
-                            .foregroundStyle(Palette.text)
-                            .shadow(
-                                color: colorScheme == .dark ? Color.black.opacity(0.35) : Palette.background.opacity(0.65),
-                                radius: 4,
-                                y: 1
-                            )
-                        weatherPill
-                    }
-                    .fixedSize(horizontal: true, vertical: false)
-
-                    Spacer(minLength: 6)
-
-                    HStack(spacing: 6) {
-                        CurrentTrackChip(title: player.currentTrack.title) {
-                            HapticFeedback.light()
-                            activeSheet = .music
+        TimelineView(.everyMinute) { tick in
+            let lighting = RoomAmbientLighting(theme: appTheme,
+                                               colorScheme: colorScheme,
+                                               weather: autoWeatherSync ? currentWeatherSnapshot : nil,
+                                               isLampOn: roomLampOn, date: tick.date)
+            ZStack(alignment: .top) {
+                // 1. 全屏房间背景（居中窗框 + 隔板牛腿支架台灯唱片机 + 隔板正下方同步明信片框）
+                DynamicRoomBackdropView(
+                    scene: activeScene,
+                    stage: petStore.stage,
+                    isPlaying: player.isActivelyPlayingOrTransitioning,
+                    isActive: isStageAnimating,
+                    latestMemory: petStore.memories.first,
+                    onTapPostcard: {
+                        activeSheet = .export
+                    },
+                    onSelectScene: selectBossScene,
+                    weatherSnapshot: autoWeatherSync ? currentWeatherSnapshot : nil,
+                    lighting: lighting,
+                    onToggleLamp: {
+                        roomLampOn.toggle()
+                        if roomLampOn {
+                            externalCatBubble = "台灯亮了，屋里暖了一点 ♪"
+                        } else {
+                            externalCatBubble = lighting.isNight
+                                ? "灯关了，我蜷起来陪你。"
+                                : "台灯关了，我还在这儿陪你。"
                         }
+                    },
+                    onTapWindow: {
+                        activeSheet = .quickWindow
+                    },
+                    onPlayToy: { toy in
+                        playedRoomToy = toy
+                    },
+                    onToggleRecord: {
+                        RoomSound.play(.needle)
+                        player.playPause()
+                    },
+                    curtainClosed: curtainClosed,
+                    onToggleCurtain: { curtainClosed.toggle() },
+                    onCatchMeteor: { externalCatBubble = "我替你把愿望记下来啦" }
+                )
 
-                        Button {
-                            HapticFeedback.light()
-                            activeSheet = .wardrobe
-                        } label: {
-                            HStack(spacing: 4) {
-                                Image(systemName: "tshirt")
-                                    .font(.system(size: 12.5, weight: .medium))
-                                Text("衣橱")
-                                    .font(.bodyFont(11.5, weight: .semibold))
-                            }
-                            .foregroundStyle(Palette.text)
-                            .padding(.horizontal, 10)
-                            .frame(height: 34)
-                            .contentShape(Capsule())
-                            .warmGlassPill(in: Capsule())
-                            .fixedSize()
-                            .frame(minHeight: 44)
-                            .contentShape(Rectangle())
+                // 2. 2D 橘白猫 Mikan 陪伴舞台（落在开阔橡木地板上，避开地上玩具）
+                CompanionCat2DStageView(
+                    scene: activeScene,
+                    isPlaying: player.isActivelyPlayingOrTransitioning,
+                    isActive: isStageAnimating,
+                    isVisible: isRoomVisible,
+                    lighting: lighting,
+                    externalBubble: $externalCatBubble,
+                    playedRoomToy: $playedRoomToy,
+                    isSleeping: $catSleeping,
+                    onTapRadio: player.nextTrack
+                )
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+
+                // 3. 顶栏（对齐网页版磨砂乳白胶囊样式、晴雨温度与线框图标）
+                let topInk = lighting.isNight
+                    ? Color(red: 0.961, green: 0.925, blue: 0.898)
+                    : Color(red: 0.216, green: 0.169, blue: 0.129)
+                VStack(alignment: .leading, spacing: 6) {
+                    HStack(alignment: .center, spacing: 0) {
+                        HStack(alignment: .center, spacing: 8) {
+                            Text(greeting.0)
+                                .font(.display(25, weight: .semibold))
+                                .foregroundStyle(topInk)
+                                .shadow(
+                                    color: lighting.isNight ? Color.black.opacity(0.35) : Palette.background.opacity(0.65),
+                                    radius: 4,
+                                    y: 1
+                                )
+                            weatherPill(isDark: lighting.isNight)
                         }
-                        .buttonStyle(.pressFeedback)
-                        .accessibilityLabel("打开小猫纪念衣橱")
-                    }
-                }
+                        .fixedSize(horizontal: true, vertical: false)
 
-                Text(greeting.1)
-                    .font(.bodyFont(12.5))
-                    .foregroundStyle(Palette.text.opacity(0.78))
-                    .shadow(
-                        color: colorScheme == .dark ? Color.black.opacity(0.30) : Palette.background.opacity(0.65),
-                        radius: 3,
-                        y: 1
-                    )
-                    .lineLimit(1)
+                        Spacer(minLength: 6)
+
+                        HStack(spacing: 6) {
+                            CurrentTrackChip(title: player.currentTrack.title) {
+                                HapticFeedback.light()
+                                activeSheet = .music
+                            }
+
+                            Button {
+                                HapticFeedback.light()
+                                activeSheet = .wardrobe
+                            } label: {
+                                HStack(spacing: 4) {
+                                    Image(systemName: "tshirt")
+                                        .font(.system(size: 12.5, weight: .medium))
+                                    Text("衣橱")
+                                        .font(.bodyFont(11.5, weight: .semibold))
+                                }
+                                .foregroundStyle(topInk)
+                                .padding(.horizontal, 10)
+                                .frame(height: 34)
+                                .contentShape(Capsule())
+                                .warmGlassPill(in: Capsule())
+                                .fixedSize()
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.pressFeedback)
+                            .accessibilityLabel("打开小猫纪念衣橱")
+                        }
+                    }
+
+                    Text(greeting.1)
+                        .font(.bodyFont(12.5))
+                        .foregroundStyle(topInk.opacity(0.78))
+                        .shadow(
+                            color: lighting.isNight ? Color.black.opacity(0.30) : Palette.background.opacity(0.65),
+                            radius: 3,
+                            y: 1
+                        )
+                        .lineLimit(1)
+                }
+                .environment(\.colorScheme, lighting.isNight ? .dark : .light)
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .padding(.horizontal, 20)
+                .padding(.top, 4)
             }
-            .padding(.horizontal, 20)
-            .padding(.top, 4)
         }
         .onAppear {
             mood = HomeGreeting.autoMood
             if !onboardingActive {
-                weather.refresh()
+                weather.refreshIfNeeded()
             }
         }
         .onChange(of: onboardingActive) { _, isActive in
             if !isActive {
-                weather.refresh()
+                weather.refreshIfNeeded()
             }
         }
         .sheet(item: $activeSheet) { sheet in
             switch sheet {
             case .weather:
                 weatherDetailSheet
-                    .preferredColorScheme(colorScheme)
 
             case .wardrobe:
                 CatWardrobeSheet()
                     .environmentObject(petStore)
-                    .preferredColorScheme(colorScheme)
                     .presentationDetents([.medium, .large])
 
             case .music:
                 PlaybackQueueView(includesLibrary: true)
                     .environmentObject(player)
-                    .preferredColorScheme(colorScheme)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
 
             case .quickWindow:
                 quickWindowPickerSheet
-                    .preferredColorScheme(colorScheme)
                     .presentationDetents([.medium, .large])
                     .presentationDragIndicator(.visible)
 
@@ -906,7 +987,6 @@ struct HomeView: View {
                 RoomExportView(initialScene: activeScene)
                     .environmentObject(player)
                     .environmentObject(petStore)
-                    .preferredColorScheme(colorScheme)
                     .presentationDragIndicator(.visible)
             }
         }
@@ -1005,13 +1085,25 @@ struct HomeView: View {
         }
     }
 
-    private var weatherPill: some View {
-        Button {
+    private func weatherPill(isDark: Bool) -> some View {
+        let ink = isDark
+            ? Color(red: 0.961, green: 0.925, blue: 0.898)
+            : Color(red: 0.216, green: 0.169, blue: 0.129)
+        let muted = isDark
+            ? Color(red: 0.667, green: 0.588, blue: 0.529)
+            : Color(red: 0.498, green: 0.427, blue: 0.365)
+
+        return Button {
             HapticFeedback.light()
-            if case .idle = weather.state {
-                weather.refresh()
-            } else if case .failed = weather.state {
-                weather.refresh()
+            switch weather.state {
+            case .idle, .failed, .denied:
+                weather.refresh(userInitiated: true)
+            case .loaded:
+                if weather.isCacheStale {
+                    weather.refresh(userInitiated: true)
+                }
+            case .locating:
+                break
             }
             activeSheet = .weather
         } label: {
@@ -1027,24 +1119,26 @@ struct HomeView: View {
                     Text("\(Int(snapshot.temperature.rounded()))°")
                         .font(.bodyFont(11.5, weight: .semibold))
                         .monospacedDigit()
-                        .foregroundStyle(Palette.text)
+                        .foregroundStyle(ink)
                 case .locating:
                     ProgressView()
                         .scaleEffect(0.55)
                 case .denied:
                     Image(systemName: "location.slash")
                         .font(.system(size: 11))
-                        .foregroundStyle(Palette.muted)
+                        .foregroundStyle(muted)
                 default:
                     Image(systemName: "cloud")
                         .font(.system(size: 13, weight: .medium))
-                        .foregroundStyle(Palette.muted)
+                        .foregroundStyle(muted)
                 }
             }
             .padding(.horizontal, 10)
             .frame(minWidth: 50, minHeight: 34)
             .contentShape(Capsule())
             .warmGlassPill(in: Capsule())
+            .frame(minHeight: 44)
+            .contentShape(Rectangle())
         }
         .buttonStyle(.pressFeedback)
         .accessibilityLabel(currentWeatherSnapshot.map {
@@ -1058,8 +1152,9 @@ struct HomeView: View {
             state: weather.state,
             timeLabel: chineseTimePeriodLabel,
             recommended: recommended,
+            isRefreshing: weather.isRefreshing,
             followsWeather: $autoWeatherSync,
-            onRefresh: weather.refresh,
+            onRefresh: { weather.refresh(userInitiated: true) },
             onPlay: {
                 HapticFeedback.light()
                 activeSheet = nil

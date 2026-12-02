@@ -3,6 +3,7 @@ import UniformTypeIdentifiers
 
 /// 统一导出两种纪念画面：棉纸票根（与实景房间 1:1 比例同步） & 窗景明信片（与窗台共坐 2.0 同步）。
 private struct RoomPosterExport: Transferable {
+    let sceneName: String
     let render: @MainActor @Sendable () throws -> UIImage
 
     static var transferRepresentation: some TransferRepresentation {
@@ -12,6 +13,9 @@ private struct RoomPosterExport: Transferable {
                 guard let data = image.pngData() else { throw CocoaError(.fileWriteUnknown) }
                 return data
             }.value
+        }
+        .suggestedFileName { item in
+            "轻松频率-\(item.sceneName).png"
         }
     }
 }
@@ -29,6 +33,7 @@ struct RoomExportView: View {
     @AppStorage("quietflow.sessionLampOn") private var sessionLampOn = true
     @EnvironmentObject private var petStore: PetStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var initialScene: BossScene? = nil
     var initialMemory: ListeningMemory? = nil
@@ -36,8 +41,10 @@ struct RoomExportView: View {
     @State private var mode: ExportCardMode = .ticket
     @State private var selectedTicketIndex: Int = 0
     @State private var overrideScene: BossScene? = nil
+    @State private var hasInitialized = false
 
     private var resolvedMemory: ListeningMemory? {
+        if !hasInitialized, let initialMemory { return initialMemory }
         if overrideScene != nil { return nil }
         if petStore.memories.indices.contains(selectedTicketIndex) {
             return petStore.memories[selectedTicketIndex]
@@ -61,34 +68,37 @@ struct RoomExportView: View {
 
     @ViewBuilder
     private var poster: some View {
-        if mode == .ticket {
-            RoomTicketPosterView(
-                scene: resolvedScene,
-                stage: petStore.stage,
-                equipped: petStore.equippedSkins,
-                wornSummary: petStore.wornSummaryLine,
-                isLampOn: roomLampOn,
-                memory: resolvedMemory,
-                serialText: serialNumberText,
-                includeCaption: true
-            )
-        } else {
-            WindowPostcardPosterView(
-                scene: resolvedScene,
-                equipped: petStore.equippedSkins,
-                wornSummary: petStore.wornSummaryLine,
-                isLampOn: sessionLampOn,
-                showWarmMilkMug: petStore.milkSupporter || petStore.milkServedTonight,
-                memory: resolvedMemory,
-                includeCaption: true
-            )
+        Group {
+            if mode == .ticket {
+                RoomTicketPosterView(
+                    scene: resolvedScene,
+                    stage: petStore.stage,
+                    equipped: petStore.equippedSkins,
+                    wornSummary: petStore.wornSummaryLine,
+                    isLampOn: roomLampOn,
+                    memory: resolvedMemory,
+                    serialText: serialNumberText,
+                    includeCaption: true
+                )
+            } else {
+                WindowPostcardPosterView(
+                    scene: resolvedScene,
+                    equipped: petStore.equippedSkins,
+                    wornSummary: petStore.wornSummaryLine,
+                    isLampOn: sessionLampOn,
+                    showWarmMilkMug: petStore.milkSupporter || petStore.milkServedTonight,
+                    memory: resolvedMemory,
+                    includeCaption: true
+                )
+            }
         }
+        .dynamicTypeSize(.large)
     }
 
     private var exportItem: RoomPosterExport {
         // Freeze the selected card before the sharing service asks for its bytes.
         let card = poster.frame(width: 340, height: 490)
-        return RoomPosterExport {
+        return RoomPosterExport(sceneName: resolvedScene.name) {
             try autoreleasepool {
                 let renderer = ImageRenderer(content: card)
                 renderer.scale = 2
@@ -99,6 +109,8 @@ struct RoomExportView: View {
     }
 
     private func initializeSelection() {
+        guard !hasInitialized else { return }
+        hasInitialized = true
         if let initialMemory, let idx = petStore.memories.firstIndex(of: initialMemory) {
             selectedTicketIndex = idx
             overrideScene = nil
@@ -118,10 +130,26 @@ struct RoomExportView: View {
 
     private func cycleTicket() {
         HapticFeedback.light()
-        withAnimation(.easeOut(duration: 0.2)) {
+        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
             if petStore.memories.count > 1 {
-                overrideScene = nil
-                selectedTicketIndex = (selectedTicketIndex + 1) % petStore.memories.count
+                if overrideScene != nil {
+                    overrideScene = nil
+                    selectedTicketIndex = 0
+                } else {
+                    selectedTicketIndex = (selectedTicketIndex + 1) % petStore.memories.count
+                }
+            } else if let onlyMemory = petStore.memories.first {
+                let savedScene = BossScene.from(name: onlyMemory.sceneName)
+                let current = resolvedScene
+                let all = BossScene.allCases
+                let idx = all.firstIndex(of: current) ?? 0
+                let nextScene = all[(idx + 1) % all.count]
+                if nextScene == savedScene {
+                    overrideScene = nil
+                    selectedTicketIndex = 0
+                } else {
+                    overrideScene = nextScene
+                }
             } else {
                 let current = resolvedScene
                 let all = BossScene.allCases
@@ -149,18 +177,20 @@ struct RoomExportView: View {
                     let active = mode == item
                     Button {
                         HapticFeedback.light()
-                        withAnimation(.easeOut(duration: 0.2)) { mode = item }
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { mode = item }
                     } label: {
                         Text(item.rawValue)
                             .font(.bodyFont(12.5, weight: active ? .semibold : .regular))
-                            .foregroundStyle(active ? Color(red: 1.0, green: 0.992, blue: 0.984) : Palette.muted)
+                            .foregroundStyle(active ? Palette.paperButtonInk : Palette.muted)
                             .padding(.horizontal, 16)
                             .padding(.vertical, 7.5)
-                            .background(active ? Palette.sage : Palette.surface, in: Capsule())
-                            .overlay(Capsule().stroke(active ? Palette.sage : Palette.border, lineWidth: 1))
-                            .contentShape(Capsule())
+                            .background(active ? Palette.paperButtonFill : Palette.surface, in: Capsule())
+                            .overlay(Capsule().stroke(active ? Palette.paperButtonFill : Palette.border, lineWidth: 1))
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressFeedback)
+                    .accessibilityAddTraits(active ? .isSelected : [])
                 }
             }
             .padding(.bottom, 14)
@@ -178,12 +208,12 @@ struct RoomExportView: View {
                 item: exportItem,
                 preview: SharePreview("轻松频率 · \(resolvedScene.name)", image: Image(systemName: "photo.fill"))
             ) {
-                Text("保存 PNG 图片")
+                Text("分享或保存图片")
                     .font(.bodyFont(14, weight: .semibold))
-                    .foregroundStyle(Color(red: 1.0, green: 0.992, blue: 0.984))
-                    .frame(maxWidth: .infinity)
-                    .frame(height: 48)
-                    .background(Palette.sage, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .foregroundStyle(Palette.paperButtonInk)
+                    .padding(.vertical, 12)
+                    .frame(maxWidth: .infinity, minHeight: 48)
+                    .background(Palette.paperButtonFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                     .contentShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
             }
             .buttonStyle(.pressFeedback)
@@ -257,7 +287,7 @@ private struct RoomTicketPosterView: View {
                         }
 
                         Text(dateLine)
-                            .font(.bodyFont(10))
+                            .font(.system(size: 10, design: .rounded))
                             .foregroundStyle(Color(red: 0.498, green: 0.427, blue: 0.365))
 
                         Rectangle()
@@ -291,11 +321,11 @@ private struct RoomTicketPosterView: View {
                     HStack {
                         VStack(alignment: .leading, spacing: 2.5) {
                             Text(wornSummary)
-                                .font(.bodyFont(10))
+                                .font(.system(size: 10, design: .rounded))
                                 .foregroundStyle(Color(red: 0.498, green: 0.427, blue: 0.365))
                                 .lineLimit(1)
                             Text(serialText)
-                                .font(.bodyFont(9))
+                                .font(.system(size: 9, design: .rounded))
                                 .foregroundStyle(Color(red: 0.498, green: 0.427, blue: 0.365).opacity(0.75))
                         }
                         Spacer(minLength: 8)
@@ -643,7 +673,11 @@ private struct WindowPostcardPosterView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
+        GeometryReader { geo in
+            let innerHeight = max(240, geo.size.height - 28)
+            let windowHeight: CGFloat = includeCaption ? round(innerHeight * 0.56) : max(240, innerHeight - 28)
+            let catSize = min(128, max(108, round(windowHeight * 0.48)))
+
             ZStack(alignment: .top) {
                 RoundedRectangle(cornerRadius: 20, style: .continuous)
                     .fill(Color(red: 1.0, green: 0.992, blue: 0.984))
@@ -654,7 +688,6 @@ private struct WindowPostcardPosterView: View {
 
                 VStack(spacing: 0) {
                     // 完整无框窗景 + 同一深度的橡木窗台摆件
-                    let windowHeight: CGFloat = includeCaption ? 286 : 404
                     ZStack(alignment: .bottom) {
                         BossSceneArt(scene: scene, active: false, painterly: true, portrait: true)
                             .frame(maxWidth: .infinity)
@@ -663,8 +696,8 @@ private struct WindowPostcardPosterView: View {
                         // 单道微弱玻璃竖线反光
                         Rectangle()
                             .fill((darkSky ? Color(red: 1.0, green: 0.97, blue: 0.92) : Color(red: 0.24, green: 0.17, blue: 0.12)).opacity(0.14))
-                            .frame(width: 1.2, height: 240)
-                            .offset(x: -38, y: -70)
+                            .frame(width: 1.2, height: min(240, windowHeight * 0.84))
+                            .offset(x: -38, y: -windowHeight * 0.24)
 
                         // 底部实体木窗台 + 坐实的左台灯/牛奶杯与右侧橘子/收音机（与播放页共用同一套物理光学）
                         let lampIntensity: Double = isLampOn ? (darkSky ? 0.92 : 0.48) : 0
@@ -741,7 +774,7 @@ private struct WindowPostcardPosterView: View {
                                 WindowsillLitCatView(
                                     poseName: darkSky ? "KittenSleep" : "KittenHeroSmug",
                                     equipped: equipped,
-                                    spriteSize: 128,
+                                    spriteSize: catSize,
                                     isPlaying: false,
                                     animatesPoses: false,
                                     isLampLit: isLampOn,
@@ -811,24 +844,28 @@ private struct WindowPostcardPosterView: View {
 
                             Spacer(minLength: 0)
 
-                            HStack {
-                                Text("轻松频率 EasyFreq")
+                            HStack(spacing: 8) {
+                                Text("轻松频率")
                                     .font(.display(10.5, weight: .medium))
-                                Spacer()
+                                    .lineLimit(1)
+                                Spacer(minLength: 8)
                                 Text(wornSummary)
-                                    .font(.bodyFont(10))
+                                    .font(.system(size: 10, design: .rounded))
+                                    .lineLimit(1)
+                                    .minimumScaleFactor(0.78)
                             }
                             .foregroundStyle(Color(red: 0.498, green: 0.427, blue: 0.365))
                         }
                         .padding(.horizontal, 18)
-                        .padding(.vertical, 16)
+                        .padding(.vertical, 12)
                     } else {
                         Spacer(minLength: 0)
                     }
                 }
             }
+            .padding(14)
+            .frame(width: geo.size.width, height: geo.size.height)
         }
-        .padding(14)
         .background(Color(red: 0.929, green: 0.906, blue: 0.875))
     }
 }

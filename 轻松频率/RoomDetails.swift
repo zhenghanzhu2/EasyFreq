@@ -69,16 +69,16 @@ struct RoomWindowDetails: View {
 
                 if isCabinWindow {
                     WindowSillObject(isCandle: lighting.isNight, isActive: isActive)
-                        .position(x: width * 0.29, y: height - 19)
+                        .position(x: width * 0.56, y: height - 22)
                 }
 
                 if isCabinWindow && (hasRain || scene == .sea || weather.map({ $0.code <= 1 }) == true) {
                     WindowHanger(isRainDoll: hasRain)
-                        .position(x: 18, y: 20)
+                        .position(x: 18, y: 22)
                 }
 
                 curtainPull(travel: travel)
-                    .position(x: pullX, y: height * 0.52)
+                    .position(x: pullX, y: max(66, height * 0.64))
             }
         }
         .onChange(of: isPullingCurtain) { _, pulling in
@@ -126,7 +126,7 @@ struct RoomWindowDetails: View {
                 }
         }
         .shadow(color: .black.opacity(0.26), radius: 1)
-        .frame(width: 44, height: 46)
+        .frame(width: 44, height: 44)
         .contentShape(Rectangle())
         .gesture(DragGesture(minimumDistance: 7, coordinateSpace: .global)
             .updating($isPullingCurtain) { _, pulling, _ in pulling = true }
@@ -188,7 +188,7 @@ private struct WindowSillObject: View {
                             .offset(y: -13)
                     }
                 }
-                .frame(width: 34, height: 38, alignment: .bottom)
+                .frame(width: 44, height: 44, alignment: .bottom)
                 .contentShape(Rectangle())
             }
         }
@@ -294,7 +294,7 @@ private struct WindowHanger: View {
             }
             .roomSwing(swing)
             .shadow(color: .black.opacity(0.3), radius: 1)
-            .frame(width: 26, height: 40, alignment: .top)
+            .frame(width: 44, height: 44, alignment: .top)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -411,19 +411,30 @@ struct OccasionalCompanionThought: ViewModifier {
     let isActive: Bool
     @Binding var text: String?
     @State private var nextIndex = 0
+    @State private var nextEligibleAt: Date? = nil
 
     func body(content: Content) -> some View {
         content.task(id: isActive) {
             text = nil
-            guard isActive, !lines.isEmpty else { return }
+            guard !lines.isEmpty else { return }
+            guard isActive else {
+                if nextEligibleAt != nil {
+                    nextEligibleAt = Date().addingTimeInterval(Double.random(in: 26...38))
+                }
+                return
+            }
             do {
-                try await Task.sleep(for: .seconds(5))
+                let initialWait = max(5.0, nextEligibleAt?.timeIntervalSinceNow ?? 5.0)
+                try await Task.sleep(for: .seconds(initialWait))
+                nextEligibleAt = Date()
                 while !Task.isCancelled {
                     text = lines[nextIndex % lines.count]
                     nextIndex += 1
                     try await Task.sleep(for: .seconds(6))
                     text = nil
-                    try await Task.sleep(for: .seconds(Int.random(in: 26...38)))
+                    let cooldown = Double.random(in: 26...38)
+                    nextEligibleAt = Date().addingTimeInterval(cooldown)
+                    try await Task.sleep(for: .seconds(cooldown))
                 }
             } catch { return }
         }
@@ -433,12 +444,14 @@ struct OccasionalCompanionThought: ViewModifier {
 struct RoomWeatherSheet: View {
     @Environment(\.dismiss) private var dismiss
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
-    @ScaledMetric(relativeTo: .largeTitle) private var temperatureSize = 65.0
+    @Environment(\.scenePhase) private var scenePhase
     @State private var measuredHeight: CGFloat?
+    @State private var bottomSafeArea: CGFloat = 0
 
     let state: WeatherService.State
     let timeLabel: String
     let recommended: BossScene
+    var isRefreshing: Bool = false
     @Binding var followsWeather: Bool
     let onRefresh: () -> Void
     let onPlay: () -> Void
@@ -448,20 +461,49 @@ struct RoomWeatherSheet: View {
         return snapshot
     }
 
+    private var refreshingNow: Bool {
+        isRefreshing || state == .locating
+    }
+
     var body: some View {
         ResponsiveScrollView {
             VStack(alignment: .leading, spacing: 16) {
-                HStack(spacing: 12) {
+                HStack(spacing: 10) {
                     Text("窗外天气")
                         .font(.title2.weight(.semibold))
                         .accessibilityAddTraits(.isHeader)
                     Spacer(minLength: 0)
-                    Button("关闭天气", systemImage: "xmark") { dismiss() }
-                        .labelStyle(.iconOnly)
-                        .font(.system(size: 14, weight: .semibold))
+                    Button {
+                        onRefresh()
+                    } label: {
+                        Group {
+                            if refreshingNow {
+                                ProgressView()
+                                    .controlSize(.small)
+                            } else {
+                                Image(systemName: "arrow.clockwise")
+                                    .font(.system(size: 14, weight: .semibold))
+                            }
+                        }
                         .frame(width: 44, height: 44)
                         .background(Palette.background, in: Circle())
-                        .buttonStyle(.pressFeedback)
+                        .contentShape(Circle())
+                    }
+                    .buttonStyle(.pressFeedback)
+                    .disabled(refreshingNow)
+                    .accessibilityLabel("刷新天气")
+
+                    Button {
+                        dismiss()
+                    } label: {
+                        Image(systemName: "xmark")
+                            .font(.system(size: 14, weight: .semibold))
+                            .frame(width: 44, height: 44)
+                            .background(Palette.background, in: Circle())
+                            .contentShape(Circle())
+                    }
+                    .buttonStyle(.pressFeedback)
+                    .accessibilityLabel("关闭天气")
                 }
 
                 if let snapshot {
@@ -507,11 +549,28 @@ struct RoomWeatherSheet: View {
                 if height > 0 { measuredHeight = height }
             }
         }
+        .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.bottom } action: { inset in
+            bottomSafeArea = inset
+        }
         .foregroundStyle(Palette.text)
         .presentationBackground(Palette.surface)
-        .presentationDetents([.height(measuredHeight ?? (snapshot == nil ? 320 : 395))])
+        .presentationDetents([
+            .height((measuredHeight ?? (snapshot == nil ? 330 : 410)) + bottomSafeArea),
+            .large
+        ])
         .presentationContentInteraction(.scrolls)
         .presentationDragIndicator(.visible)
+        .onChange(of: scenePhase) { _, phase in
+            guard phase == .active else { return }
+            switch state {
+            case .denied, .failed, .idle:
+                onRefresh()
+            case .locating where !isRefreshing:
+                onRefresh()
+            default:
+                break
+            }
+        }
     }
 
     private func currentConditions(_ snapshot: WeatherSnapshot) -> some View {
@@ -523,7 +582,7 @@ struct RoomWeatherSheet: View {
                     .foregroundStyle(Palette.muted)
 
                 Text("\(degrees)°")
-                    .font(.display(temperatureSize, weight: .regular))
+                    .font(.display(65, weight: .regular))
                     .monospacedDigit()
                     .lineLimit(1)
                     .minimumScaleFactor(0.65)
@@ -539,29 +598,34 @@ struct RoomWeatherSheet: View {
                         )
                         .accessibilityHidden(true)
                 }
+
+                if let updatedText = updatedLabel(snapshot.fetchedAt) {
+                    Text(updatedText)
+                        .font(.caption)
+                        .foregroundStyle(Palette.muted.opacity(0.85))
+                }
             }
             .accessibilityElement(children: .combine)
             .frame(maxWidth: .infinity, alignment: .leading)
 
             if !dynamicTypeSize.isAccessibilitySize {
-                weatherVignette(for: snapshot)
+                weatherVignette(for: recommended)
                     .frame(width: 127, height: 132)
                     .accessibilityHidden(true)
             }
         }
     }
 
-    private func weatherVignette(for snapshot: WeatherSnapshot) -> some View {
-        let style: BossScene
-        if snapshot.isRainy {
-            style = .rain
-        } else if snapshot.isSnowy {
-            style = .snow
-        } else if !snapshot.effectiveIsDay {
-            style = .space
-        } else {
-            style = snapshot.code <= 1 ? .sea : .forest
-        }
+    private func updatedLabel(_ date: Date?) -> String? {
+        guard let date else { return nil }
+        let minutes = max(0, Int(Date().timeIntervalSince(date) / 60))
+        if minutes < 1 { return "刚刚更新" }
+        if minutes < 60 { return "\(minutes) 分钟前更新" }
+        let hours = minutes / 60
+        return "\(hours) 小时前更新"
+    }
+
+    private func weatherVignette(for style: BossScene) -> some View {
         let window = RoundedRectangle(cornerRadius: 18)
         return window
             .fill(Palette.kraftSoft)
@@ -612,8 +676,13 @@ struct RoomWeatherSheet: View {
             case .denied:
                 Label("定位权限已关闭", systemImage: "location.slash")
                     .font(.headline)
-                if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
-                    Link("前往设置", destination: settingsURL)
+                HStack(spacing: 16) {
+                    if let settingsURL = URL(string: UIApplication.openSettingsURLString) {
+                        Link("前往设置", destination: settingsURL)
+                            .frame(minHeight: 44)
+                            .foregroundStyle(Palette.paperButtonFill)
+                    }
+                    Button("重新获取", action: onRefresh)
                         .frame(minHeight: 44)
                         .foregroundStyle(Palette.paperButtonFill)
                 }

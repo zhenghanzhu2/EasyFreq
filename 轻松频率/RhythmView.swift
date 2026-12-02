@@ -3,11 +3,9 @@ import SwiftUI
 // MARK: - 我和橘子：暖橘纸感陪伴手账 × 票根墙 × 睡前热牛奶仪式
 
 private struct JournalSettingsButton: View {
-    @Environment(\.colorScheme) private var colorScheme
     @State private var showingSettings = false
 
     var body: some View {
-        let presentingColorScheme = colorScheme
         Button { showingSettings = true } label: {
             Image(systemName: "gearshape")
                 .font(.system(size: 14, weight: .regular))
@@ -15,12 +13,13 @@ private struct JournalSettingsButton: View {
                 .frame(width: 32, height: 32)
                 .contentShape(Circle())
                 .warmGlassPill(in: Circle())
+                .frame(width: 44, height: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.pressFeedback)
         .accessibilityLabel("设置")
         .sheet(isPresented: $showingSettings) {
             SettingsView()
-                .preferredColorScheme(presentingColorScheme)
                 .presentationBackground(Palette.background)
         }
     }
@@ -29,21 +28,30 @@ private struct JournalSettingsButton: View {
 struct RhythmView: View {
     @EnvironmentObject private var player: CalmPlayer
     @EnvironmentObject private var petStore: PetStore
-    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let onOpenScience: () -> Void
     let onOpenCheckIn: () -> Void
     let onOpenPetSpace: () -> Void
 
     @State private var selectedDayIndex: Int? = nil
-    @State private var showingJournal = false
-    @State private var showingWarmMilk = false
-    @State private var exportTarget: ExportTarget?
+    @State private var activeSheet: RhythmSheet?
     @State private var scienceFootnoteExpanded = false
+    @State private var topSafeArea: CGFloat = 0
 
-    private struct ExportTarget: Identifiable {
-        let id = UUID()
-        let scene: BossScene
-        let memory: ListeningMemory?
+    private enum RhythmSheet: Identifiable {
+        case journal
+        case warmMilk
+        case export(BossScene, ListeningMemory?)
+
+        var id: String {
+            switch self {
+            case .journal: return "journal"
+            case .warmMilk: return "warmMilk"
+            case .export(let scene, let memory):
+                return "export-\(scene.id)-\(memory?.id.uuidString ?? "none")"
+            }
+        }
     }
 
     private var hasData: Bool { !player.listeningHistory.isEmpty }
@@ -61,7 +69,7 @@ struct RhythmView: View {
 
     var body: some View {
         NavigationStack {
-            ResponsiveScrollView(showsIndicators: false) {
+            ResponsiveScrollView(showsIndicators: false, tracksSolidBarCollapse: true) {
                 LazyVStack(alignment: .leading, spacing: 0) {
                     // 顶栏（网页同款：衬线「我和橘子」+ 独立磨砂热牛奶胶囊 & 细线齿轮按钮）
                     HStack(alignment: .center) {
@@ -72,10 +80,10 @@ struct RhythmView: View {
 
                         Spacer(minLength: 8)
 
-                        HStack(spacing: 7) {
+                        HStack(spacing: 2) {
                             Button {
                                 HapticFeedback.light()
-                                showingWarmMilk = true
+                                activeSheet = .warmMilk
                             } label: {
                                 HStack(spacing: 5) {
                                     Circle()
@@ -86,15 +94,19 @@ struct RhythmView: View {
                                         .foregroundStyle(Palette.text)
                                 }
                                 .padding(.horizontal, 11)
-                                .frame(height: 32)
+                                .padding(.vertical, 6)
+                                .frame(minHeight: 32)
                                 .contentShape(Capsule())
                                 .warmGlassPill(in: Capsule())
+                                .frame(minHeight: 44)
+                                .contentShape(Rectangle())
                             }
                             .buttonStyle(.pressFeedback)
                             .accessibilityLabel("睡前热牛奶仪式")
 
                             JournalSettingsButton()
                         }
+                        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     }
                     .padding(.top, 12)
 
@@ -134,38 +146,39 @@ struct RhythmView: View {
                 }
                 .padding(.horizontal, 20)
             }
+            .onGeometryChange(for: CGFloat.self) { $0.safeAreaInsets.top } action: { topSafeArea = $0 }
             .background(Palette.background.ignoresSafeArea())
             .overlay(alignment: .top) {
-                LinearGradient(
-                    colors: [Palette.background, Palette.background.opacity(0.92), Palette.background.opacity(0)],
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-                .frame(height: 62)
-                .ignoresSafeArea(edges: .top)
-                .allowsHitTesting(false)
+                if topSafeArea > 0 {
+                    LinearGradient(
+                        colors: [Palette.background, Palette.background.opacity(0.92), Palette.background.opacity(0)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .frame(height: topSafeArea + 12)
+                    .ignoresSafeArea(edges: .top)
+                    .allowsHitTesting(false)
+                }
             }
             .toolbar(.hidden, for: .navigationBar)
         }
-        .sheet(isPresented: $showingJournal) {
-            ListeningJournalView()
-                .environmentObject(player)
-                .environmentObject(petStore)
-                .preferredColorScheme(colorScheme)
-        }
-        .sheet(isPresented: $showingWarmMilk) {
-            WarmMilkRitualSheet()
-                .environmentObject(petStore)
-                .preferredColorScheme(colorScheme)
-                .presentationDetents([.large, .fraction(0.82)])
-                .presentationDragIndicator(.visible)
-        }
-        .sheet(item: $exportTarget) { target in
-            RoomExportView(initialScene: target.scene, initialMemory: target.memory)
-                .environmentObject(player)
-                .environmentObject(petStore)
-                .preferredColorScheme(colorScheme)
-                .presentationDragIndicator(.visible)
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .journal:
+                ListeningJournalView()
+                    .environmentObject(player)
+                    .environmentObject(petStore)
+            case .warmMilk:
+                WarmMilkRitualSheet()
+                    .environmentObject(petStore)
+                    .presentationDetents([.large, .fraction(0.82)])
+                    .presentationDragIndicator(.visible)
+            case .export(let scene, let memory):
+                RoomExportView(initialScene: scene, initialMemory: memory)
+                    .environmentObject(player)
+                    .environmentObject(petStore)
+                    .presentationDragIndicator(.visible)
+            }
         }
     }
 
@@ -179,94 +192,113 @@ struct RhythmView: View {
             return "今天干干净净地窝在窗边，陪你慢慢过完今天。"
         }()
 
-        return Button(action: onOpenPetSpace) {
-            HStack(spacing: 14) {
-                // 和纸胶带固定的微倾拍立得橘子
-                ZStack(alignment: .top) {
-                    ZStack {
-                        bundleArtwork("art-room", maxPixelSize: 220)
-                            .resizable()
-                            .scaledToFill()
-                            .frame(width: 72, height: 78)
-                            .overlay(
-                                Color(red: 0.18, green: 0.12, blue: 0.08).opacity(0.12)
-                            )
-                            .clipped()
-                            .contentShape(Rectangle())
-
-                        MikanWholeCatSprite(
-                            poseName: "KittenHero",
-                            equipped: petStore.equippedSkins,
-                            spriteSize: 64,
-                            isPlaying: false,
-                            compactThumbnail: true
-                        )
-                        .offset(y: 6)
-                    }
+        let portrait = ZStack(alignment: .top) {
+            ZStack {
+                bundleArtwork("art-room", maxPixelSize: 220)
+                    .resizable()
+                    .scaledToFill()
                     .frame(width: 72, height: 78)
-                    .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
-                    .padding(3.5)
-                    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                    .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.border, lineWidth: 1))
-                    .shadow(color: Palette.cardShadow, radius: 7, y: 3)
+                    .overlay(
+                        Color(red: 0.18, green: 0.12, blue: 0.08).opacity(0.12)
+                    )
+                    .clipped()
+                    .contentShape(Rectangle())
 
+                MikanWholeCatSprite(
+                    poseName: "KittenHero",
+                    equipped: petStore.equippedSkins,
+                    spriteSize: 64,
+                    isPlaying: false,
+                    compactThumbnail: true
+                )
+                .offset(y: 6)
+            }
+            .frame(width: 72, height: 78)
+            .clipShape(RoundedRectangle(cornerRadius: 11, style: .continuous))
+            .padding(3.5)
+            .background(Palette.surface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.border, lineWidth: 1))
+            .shadow(color: Palette.cardShadow, radius: 7, y: 3)
+
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(Palette.peach.opacity(0.45))
+                .frame(width: 30, height: 9)
+                .overlay(
                     RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(Palette.peach.opacity(0.45))
-                        .frame(width: 30, height: 9)
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .stroke(Color.white.opacity(0.56), lineWidth: 0.8)
-                        )
-                        .rotationEffect(.degrees(-3))
-                        .offset(y: -4.5)
+                        .stroke(Color.white.opacity(0.56), lineWidth: 0.8)
+                )
+                .rotationEffect(.degrees(-3))
+                .offset(y: -4.5)
+        }
+        .rotationEffect(.degrees(-2))
+
+        let statistics = Group {
+            HStack(spacing: 4) {
+                Image(systemName: "star")
+                    .font(.caption2.weight(.medium))
+                    .foregroundStyle(Palette.sage)
+                Text("\(CatSkin.commemorativeCatalog.count) 件纪念穿搭")
+                    .font(.bodyFont(11, weight: .medium))
+                    .foregroundStyle(Palette.text)
+            }
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(Palette.kraftSoft, in: Capsule())
+
+            HStack(spacing: 4) {
+                Image(systemName: "moon")
+                    .font(.caption2.weight(.medium))
+                Text("本月共听 \(monthlySessionCount) 次")
+                    .font(.bodyFont(11, weight: .medium))
+            }
+            .foregroundStyle(Palette.twilightPlum)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(Palette.twilightPlum.opacity(0.11), in: Capsule())
+        }
+
+        let details = VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                Text(petStore.profile.name)
+                    .font(.display(21, weight: .semibold))
+                    .foregroundStyle(Palette.text)
+                Spacer(minLength: 4)
+                Text("橘子空间 ›")
+                    .font(.bodyFont(11, weight: .semibold))
+                    .foregroundStyle(Palette.sage)
+                    .padding(.horizontal, 9)
+                    .padding(.vertical, 3.5)
+                    .background(Palette.sage.opacity(0.12), in: Capsule())
+            }
+
+            Text(outfitText)
+                .font(.bodyFont(12))
+                .foregroundStyle(Palette.muted)
+                .lineSpacing(3)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 6) { statistics }
+                } else {
+                    HStack(spacing: 6) { statistics }
                 }
-                .rotationEffect(.degrees(-2))
+            }
+            .padding(.top, 1)
+        }
 
-                VStack(alignment: .leading, spacing: 6) {
-                    HStack {
-                        Text(petStore.profile.name)
-                            .font(.display(21, weight: .semibold))
-                            .foregroundStyle(Palette.text)
-                        Spacer(minLength: 4)
-                        Text("橘子空间 ›")
-                            .font(.bodyFont(11, weight: .semibold))
-                            .foregroundStyle(Palette.sage)
-                            .padding(.horizontal, 9)
-                            .padding(.vertical, 3.5)
-                            .background(Palette.sage.opacity(0.12), in: Capsule())
+        return Button(action: onOpenPetSpace) {
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 12) {
+                        portrait
+                        details
                     }
-
-                    Text(outfitText)
-                        .font(.bodyFont(12))
-                        .foregroundStyle(Palette.muted)
-                        .lineSpacing(3)
-                        .lineLimit(2)
-
-                    HStack(spacing: 6) {
-                        HStack(spacing: 4) {
-                            Image(systemName: "star")
-                                .font(.system(size: 9.5, weight: .medium))
-                                .foregroundStyle(Palette.sage)
-                            Text("\(CatSkin.commemorativeCatalog.count) 件纪念穿搭")
-                                .font(.bodyFont(11, weight: .medium))
-                                .foregroundStyle(Palette.text)
-                        }
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(Palette.kraftSoft, in: Capsule())
-
-                        HStack(spacing: 4) {
-                            Image(systemName: "moon")
-                                .font(.system(size: 9.5, weight: .medium))
-                            Text("本月共听 \(monthlySessionCount) 次")
-                                .font(.bodyFont(11, weight: .medium))
-                        }
-                        .foregroundStyle(Palette.twilightPlum)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3.5)
-                        .background(Palette.twilightPlum.opacity(0.11), in: Capsule())
+                } else {
+                    HStack(spacing: 14) {
+                        portrait
+                        details
                     }
-                    .padding(.top, 1)
                 }
             }
             .padding(.horizontal, 14)
@@ -298,82 +330,134 @@ struct RhythmView: View {
 
         return Button {
             HapticFeedback.light()
-            exportTarget = ExportTarget(scene: scene, memory: memory)
+            activeSheet = .export(scene, memory)
         } label: {
-            HStack(spacing: 0) {
-                HStack(spacing: 10) {
-                    BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160)
-                        .frame(width: 46, height: 52)
-                        .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Palette.border, lineWidth: 0.8))
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 12) {
+                        HStack(spacing: 10) {
+                            BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160)
+                                .frame(width: 46, height: 52)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Palette.border, lineWidth: 0.8))
 
-                    VStack(alignment: .leading, spacing: 3) {
-                        HStack(spacing: 5) {
-                            Circle()
-                                .fill(Palette.sage)
-                                .frame(width: 6, height: 6)
-                            Text("最近一张共听小票")
-                                .font(.bodyFont(10.5, weight: .semibold))
-                                .foregroundStyle(Palette.sage)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(Palette.sage)
+                                        .frame(width: 6, height: 6)
+                                    Text("最近一张共听小票")
+                                        .font(.bodyFont(10.5, weight: .semibold))
+                                        .foregroundStyle(Palette.sage)
+                                }
+
+                                Text("和\(petStore.profile.name)在「\(memory.sceneName)」待了一会儿")
+                                    .font(.bodyFont(13, weight: .semibold))
+                                    .foregroundStyle(Palette.text)
+                                    .multilineTextAlignment(.leading)
+
+                                Text("\(shortDateText(memory.date)) · \(serialNo)")
+                                    .font(.bodyFont(10.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
                         }
 
-                        Text("和\(petStore.profile.name)在「\(memory.sceneName)」待了一会儿")
-                            .font(.bodyFont(13, weight: .semibold))
-                            .foregroundStyle(Palette.text)
-                            .lineLimit(1)
+                        Divider().overlay(Palette.border)
 
-                        Text("\(shortDateText(memory.date)) · \(serialNo)")
-                            .font(.bodyFont(10.5))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.muted)
+                        HStack {
+                            Text("共听 \(max(1, memory.minutes)) 分钟")
+                                .font(.display(19, weight: .semibold))
+                                .monospacedDigit()
+                                .foregroundStyle(Palette.sage)
+                            Spacer(minLength: 8)
+                            Text("点击导出")
+                                .font(.bodyFont(12, weight: .medium))
+                                .foregroundStyle(Palette.muted)
+                        }
                     }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                }
-                .padding(.vertical, 12)
-                .padding(.leading, 12)
-                .padding(.trailing, 10)
+                    .padding(14)
+                    .paperCard(cornerRadius: 18, shadowRadius: 8)
+                } else {
+                    HStack(spacing: 0) {
+                        HStack(spacing: 10) {
+                            BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160)
+                                .frame(width: 46, height: 52)
+                                .clipShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .contentShape(RoundedRectangle(cornerRadius: 10, style: .continuous))
+                                .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(Palette.border, lineWidth: 0.8))
 
-                TicketDashedDivider()
-                    .stroke(style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
-                    .foregroundStyle(Palette.border)
-                    .frame(width: 1, height: 52)
+                            VStack(alignment: .leading, spacing: 3) {
+                                HStack(spacing: 5) {
+                                    Circle()
+                                        .fill(Palette.sage)
+                                        .frame(width: 6, height: 6)
+                                    Text("最近一张共听小票")
+                                        .font(.bodyFont(10.5, weight: .semibold))
+                                        .foregroundStyle(Palette.sage)
+                                }
 
-                ZStack {
-                    LinearGradient(
-                        colors: [Palette.kraftWashTop, Palette.kraftWashBottom],
-                        startPoint: .top,
-                        endPoint: .bottom
+                                Text("和\(petStore.profile.name)在「\(memory.sceneName)」待了一会儿")
+                                    .font(.bodyFont(13, weight: .semibold))
+                                    .foregroundStyle(Palette.text)
+                                    .lineLimit(1)
+
+                                Text("\(shortDateText(memory.date)) · \(serialNo)")
+                                    .font(.bodyFont(10.5))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        .padding(.vertical, 12)
+                        .padding(.leading, 12)
+                        .padding(.trailing, 10)
+
+                        TicketDashedDivider()
+                            .stroke(style: StrokeStyle(lineWidth: 1.2, dash: [4, 3]))
+                            .foregroundStyle(Palette.border)
+                            .frame(width: 1)
+                            .padding(.vertical, 10)
+
+                        ZStack {
+                            LinearGradient(
+                                colors: [Palette.kraftWashTop, Palette.kraftWashBottom],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+
+                            // 淡雅邮戳圆纹
+                            Circle()
+                                .stroke(Palette.sage.opacity(0.16), style: StrokeStyle(lineWidth: 1.4, dash: [3, 2]))
+                                .frame(width: 52, height: 52)
+                                .offset(x: 16, y: 18)
+
+                            VStack(spacing: 2) {
+                                Text("\(max(1, memory.minutes))")
+                                    .font(.display(23, weight: .semibold))
+                                    .monospacedDigit()
+                                    .foregroundStyle(Palette.sage)
+                                Text("分钟 · 导出")
+                                    .font(.bodyFont(10, weight: .medium))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                        }
+                        .frame(width: 78)
+                    }
+                    .background {
+                        HorizontalStubTicketShape(stubWidth: 78, notchRadius: 6)
+                            .fill(Palette.surface)
+                    }
+                    .clipShape(HorizontalStubTicketShape(stubWidth: 78, notchRadius: 6))
+                    .overlay(
+                        HorizontalStubTicketShape(stubWidth: 78, notchRadius: 6)
+                            .stroke(Palette.border, lineWidth: 0.9)
                     )
-
-                    // 淡雅邮戳圆纹
-                    Circle()
-                        .stroke(Palette.sage.opacity(0.16), style: StrokeStyle(lineWidth: 1.4, dash: [3, 2]))
-                        .frame(width: 52, height: 52)
-                        .offset(x: 16, y: 18)
-
-                    VStack(spacing: 2) {
-                        Text("\(max(1, memory.minutes))")
-                            .font(.display(23, weight: .semibold))
-                            .monospacedDigit()
-                            .foregroundStyle(Palette.sage)
-                        Text("分钟 · 导出")
-                            .font(.bodyFont(10, weight: .medium))
-                            .foregroundStyle(Palette.muted)
-                    }
+                    .shadow(color: Palette.cardShadow, radius: 10, y: 3)
                 }
-                .frame(width: 78)
             }
-            .background {
-                HorizontalStubTicketShape(stubWidth: 78, notchRadius: 6)
-                    .fill(Palette.surface)
-            }
-            .clipShape(HorizontalStubTicketShape(stubWidth: 78, notchRadius: 6))
-            .overlay(
-                HorizontalStubTicketShape(stubWidth: 78, notchRadius: 6)
-                    .stroke(Palette.border, lineWidth: 0.9)
-            )
-            .shadow(color: Palette.cardShadow, radius: 10, y: 3)
         }
         .buttonStyle(.pressFeedback)
         .accessibilityLabel("导出最近一张共听小票")
@@ -385,36 +469,48 @@ struct RhythmView: View {
         let pebbles = weekPebbles
         let minutes = pebbles.reduce(0.0) { $0 + $1.minutes }
         let weekMinutesTotal = minutes > 0 ? max(1, Int(minutes.rounded())) : 0
-        let activeDays = pebbles.filter { $0.minutes > 0 }.count
-        let blankDays = max(0, 7 - activeDays)
+        let elapsedDays = pebbles.filter { !$0.isFuture }
+        let activeDays = elapsedDays.filter { $0.minutes > 0 }.count
+        let blankDays = max(0, elapsedDays.count - activeDays)
+
+        let weekTitle = Text("这一周的陪伴")
+            .font(.bodyFont(11.5))
+            .foregroundStyle(Palette.muted)
+        let weekSummary = Text("\(activeDays)天共听 · \(blankDays)天留白")
+            .font(.bodyFont(10.5, weight: .medium))
+            .foregroundStyle(Palette.muted)
+            .padding(.horizontal, 8)
+            .padding(.vertical, 3.5)
+            .background(Palette.kraftSoft, in: Capsule())
+        let calendarButton = Button {
+            activeSheet = .journal
+        } label: {
+            Text("月历 ›")
+                .font(.bodyFont(11, weight: .semibold))
+                .foregroundStyle(Palette.sage)
+                .padding(.horizontal, 9)
+                .padding(.vertical, 4)
+                .background(Palette.sage.opacity(0.11), in: Capsule())
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.pressFeedback)
+        .accessibilityLabel("打开共听月历")
 
         return VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .center, spacing: 8) {
-                Text("这一周的陪伴")
-                    .font(.bodyFont(11.5))
-                    .foregroundStyle(Palette.muted)
-
-                Spacer(minLength: 4)
-
-                Text("\(activeDays)天共听 · \(blankDays)天留白")
-                    .font(.bodyFont(10.5, weight: .medium))
-                    .foregroundStyle(Palette.muted)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 3.5)
-                    .background(Palette.kraftSoft, in: Capsule())
-
-                Button {
-                    showingJournal = true
-                } label: {
-                    Text("月历 ›")
-                        .font(.bodyFont(11, weight: .semibold))
-                        .foregroundStyle(Palette.sage)
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(Palette.sage.opacity(0.11), in: Capsule())
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 8) {
+                    weekTitle
+                    weekSummary
+                    calendarButton
                 }
-                .buttonStyle(.pressFeedback)
-                .accessibilityLabel("打开共听月历")
+            } else {
+                HStack(alignment: .center, spacing: 8) {
+                    weekTitle
+                    Spacer(minLength: 4)
+                    weekSummary
+                    calendarButton
+                }
             }
 
             Text(weekMinutesTotal > 0 ? "和橘子一起待了 \(weekMinutesTotal) 分钟" : "这一周才刚刚开始")
@@ -429,7 +525,7 @@ struct RhythmView: View {
                     let diameter = CGFloat(min(34, max(17, 13 + item.minutes * 0.75)))
 
                     Button {
-                        withAnimation(.easeOut(duration: 0.18)) {
+                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.18)) {
                             selectedDayIndex = isSelected ? nil : item.id
                         }
                     } label: {
@@ -472,10 +568,10 @@ struct RhythmView: View {
                                     ZStack {
                                         Circle()
                                             .stroke(style: StrokeStyle(lineWidth: 1.2, dash: [3, 3]))
-                                            .foregroundStyle(Palette.muted.opacity(0.45))
+                                            .foregroundStyle(Palette.muted.opacity(item.isFuture ? 0.38 : 0.62))
                                             .frame(width: 15, height: 15)
                                         Circle()
-                                            .fill(Palette.muted.opacity(0.55))
+                                            .fill(Palette.muted.opacity(item.isFuture ? 0.42 : 0.68))
                                             .frame(width: 3.5, height: 3.5)
                                     }
                                 }
@@ -494,6 +590,9 @@ struct RhythmView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressFeedback)
+                    .accessibilityLabel("\(item.fullDay)\(item.isToday ? "，今天" : "")")
+                    .accessibilityValue(item.minutes > 0 ? "共听 \(max(1, Int(item.minutes.rounded()))) 分钟" : (item.isFuture ? "未到" : "留白"))
+                    .accessibilityAddTraits(isSelected ? .isSelected : [])
                 }
             }
 
@@ -502,6 +601,7 @@ struct RhythmView: View {
                     Image(systemName: "pawprint.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(Palette.peach)
+                        .accessibilityHidden(true)
                     Text(note)
                         .font(.bodyFont(11.5, weight: .medium))
                         .foregroundStyle(Palette.text)
@@ -545,7 +645,7 @@ struct RhythmView: View {
 
                     Button {
                         HapticFeedback.light()
-                        exportTarget = ExportTarget(scene: scene, memory: memory)
+                        activeSheet = .export(scene, memory)
                     } label: {
                         HStack(spacing: 11) {
                             BossSceneArt(scene: scene, active: false, painterly: true, maxPixelSize: 160)
@@ -606,7 +706,51 @@ struct RhythmView: View {
     // MARK: - 5. 更多陪伴（去连续打卡，暮色梅紫与橄榄绿小图标 + 火漆小爪手账折页）
 
     private var toolsSection: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let toolButtons = Group {
+            Button(action: onOpenCheckIn) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "face.smiling")
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(Palette.twilightPlum)
+                        .frame(width: 32, height: 32)
+                        .background(Palette.twilightPlum.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text("状态签到")
+                        .font(.bodyFont(13.5, weight: .semibold))
+                        .foregroundStyle(Palette.text)
+                    Text(latestCheckInStatusText)
+                        .font(.bodyFont(11, weight: .medium))
+                        .foregroundStyle(Palette.twilightPlum)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .paperCard(cornerRadius: 16, shadowRadius: 6)
+            }
+            .buttonStyle(.pressFeedback)
+
+            Button(action: onOpenScience) {
+                VStack(alignment: .leading, spacing: 8) {
+                    Image(systemName: "book.pages")
+                        .font(.system(size: 15.5, weight: .medium))
+                        .foregroundStyle(Palette.oliveLeaf)
+                        .frame(width: 32, height: 32)
+                        .background(Palette.oliveLeaf.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                    Text("聆听科学")
+                        .font(.bodyFont(13.5, weight: .semibold))
+                        .foregroundStyle(Palette.text)
+                    Text("声音如何让人静下来")
+                        .font(.bodyFont(11, weight: .medium))
+                        .foregroundStyle(Palette.oliveLeaf)
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(14)
+                .paperCard(cornerRadius: 16, shadowRadius: 6)
+            }
+            .buttonStyle(.pressFeedback)
+        }
+
+        return VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 2) {
                 Text("给自己留一点空间")
                     .font(.bodyFont(11))
@@ -617,54 +761,18 @@ struct RhythmView: View {
             }
             .padding(.horizontal, 2)
 
-            HStack(spacing: 10) {
-                Button(action: onOpenCheckIn) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Image(systemName: "face.smiling")
-                            .font(.system(size: 16, weight: .medium))
-                            .foregroundStyle(Palette.twilightPlum)
-                            .frame(width: 32, height: 32)
-                            .background(Palette.twilightPlum.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        Text("状态签到")
-                            .font(.bodyFont(13.5, weight: .semibold))
-                            .foregroundStyle(Palette.text)
-                        Text(latestCheckInStatusText)
-                            .font(.bodyFont(11, weight: .medium))
-                            .foregroundStyle(Palette.twilightPlum)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .paperCard(cornerRadius: 16, shadowRadius: 6)
+            Group {
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(spacing: 10) { toolButtons }
+                } else {
+                    HStack(spacing: 10) { toolButtons }
                 }
-                .buttonStyle(.pressFeedback)
-
-                Button(action: onOpenScience) {
-                    VStack(alignment: .leading, spacing: 8) {
-                        Image(systemName: "book.pages")
-                            .font(.system(size: 15.5, weight: .medium))
-                            .foregroundStyle(Palette.oliveLeaf)
-                            .frame(width: 32, height: 32)
-                            .background(Palette.oliveLeaf.opacity(0.11), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        Text("聆听科学")
-                            .font(.bodyFont(13.5, weight: .semibold))
-                            .foregroundStyle(Palette.text)
-                        Text("声音如何让人静下来")
-                            .font(.bodyFont(11, weight: .medium))
-                            .foregroundStyle(Palette.oliveLeaf)
-                            .lineLimit(1)
-                    }
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .padding(14)
-                    .paperCard(cornerRadius: 16, shadowRadius: 6)
-                }
-                .buttonStyle(.pressFeedback)
             }
 
             // 小爪火漆信封卡：橘子的窗边小记
             VStack(alignment: .leading, spacing: 9) {
                 Button {
-                    withAnimation(.easeOut(duration: 0.2)) {
+                    withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                         scienceFootnoteExpanded.toggle()
                     }
                 } label: {
@@ -685,6 +793,8 @@ struct RhythmView: View {
                             .font(.bodyFont(11.5, weight: .medium))
                             .foregroundStyle(Palette.sage)
                     }
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressFeedback)
 
@@ -781,11 +891,13 @@ struct RhythmView: View {
             if item.minutes > 0 {
                 let mins = max(1, Int(item.minutes.rounded()))
                 return "\(item.fullDay)安静共听了 \(mins) 分钟"
+            } else if item.isFuture {
+                return "\(item.fullDay)还没到，到时再一起听吧"
             } else {
                 return "\(item.fullDay)给自己留白的一天，不需要补卡"
             }
         }
-        if let blank = pebbles.first(where: { $0.minutes == 0 }) {
+        if let blank = pebbles.first(where: { !$0.isFuture && $0.minutes == 0 }) {
             return "\(blank.fullDay)给自己留白的一天，不需要补卡"
         }
         return favoriteSceneLine
@@ -805,6 +917,7 @@ struct RhythmView: View {
         let fraction: Double
         let isTop: Bool
         let isToday: Bool
+        let isFuture: Bool
     }
 
     private var currentWeekStart: Date? {
@@ -812,14 +925,16 @@ struct RhythmView: View {
         let today = calendar.startOfDay(for: Date())
         let weekday = calendar.component(.weekday, from: today)
         let mondayOffset = (weekday + 5) % 7
-        return calendar.date(byAdding: .day, value: -mondayOffset, to: today)
+        guard let rawMonday = calendar.date(byAdding: .day, value: -mondayOffset, to: today) else { return nil }
+        return calendar.startOfDay(for: rawMonday)
     }
 
     private var weekPebbles: [WeekPebble] {
         let calendar = Calendar.current
         let today = calendar.startOfDay(for: Date())
         guard let monday = currentWeekStart,
-              let nextMonday = calendar.date(byAdding: .day, value: 7, to: monday) else { return [] }
+              let rawNextMonday = calendar.date(byAdding: .day, value: 7, to: monday) else { return [] }
+        let nextMonday = calendar.startOfDay(for: rawNextMonday)
         var secondsByDay: [Date: Double] = [:]
         for record in player.listeningHistory where record.date >= monday && record.date < nextMonday {
             secondsByDay[calendar.startOfDay(for: record.date), default: 0] += record.seconds
@@ -827,11 +942,14 @@ struct RhythmView: View {
 
         var values: [Double] = []
         var isTodayFlags: [Bool] = []
+        var isFutureFlags: [Bool] = []
         for index in 0..<7 {
-            guard let day = calendar.date(byAdding: .day, value: index, to: monday) else { return [] }
+            guard let rawDay = calendar.date(byAdding: .day, value: index, to: monday) else { return [] }
+            let day = calendar.startOfDay(for: rawDay)
             let seconds = secondsByDay[day] ?? 0
             values.append(seconds / 60.0)
             isTodayFlags.append(calendar.isDate(day, inSameDayAs: today))
+            isFutureFlags.append(day > today)
         }
         let maxValue = values.max() ?? 0
         let labels = ["一", "二", "三", "四", "五", "六", "日"]
@@ -844,7 +962,8 @@ struct RhythmView: View {
                 minutes: minutes,
                 fraction: maxValue > 0 ? minutes / maxValue : 0,
                 isTop: minutes > 0 && minutes == maxValue,
-                isToday: isTodayFlags[index]
+                isToday: isTodayFlags[index],
+                isFuture: isFutureFlags[index]
             )
         }
     }
@@ -854,7 +973,7 @@ struct RhythmView: View {
             .mapValues { $0.count }
         guard let top = counts.max(by: { $0.value < $1.value }) else { return nil }
         let track = player.track(for: top.key)
-        return "最常一起待的地方：\(track.scene)"
+        return "最常一起待的地方：\(track.bossScene.name)"
     }
 
     private var topCategoryName: String {
@@ -877,7 +996,7 @@ struct RhythmView: View {
     private var averageSessionLabel: String {
         let average = player.averageListenedSeconds / 60
         guard average > 0 else { return "几分钟" }
-        return String(format: "%.0f 分钟", average)
+        return "\(max(1, Int(average.rounded()))) 分钟"
     }
 }
 
@@ -886,6 +1005,7 @@ struct RhythmView: View {
 private struct WarmMilkRitualSheet: View {
     @EnvironmentObject private var petStore: PetStore
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage("quietflow.haptics") private var hapticsEnabled = true
 
     private var stageSpec: (pose: String, line: String, btn: String, note: String) {
@@ -905,6 +1025,14 @@ private struct WarmMilkRitualSheet: View {
                 "轻触窗台上的瓷杯随时再温"
             )
         default:
+            if petStore.milkServedTonight {
+                return (
+                    "KittenHero",
+                    "奶锅里的温牛奶还剩半壶，要再替我吹一次吗？",
+                    "再吹吹热气，端给橘子",
+                    "今夜热牛奶已温在窗台小杯里"
+                )
+            }
             return (
                 "KittenHero",
                 "刚热好的牛奶冒着白气，要不要先帮我吹吹？",
@@ -945,7 +1073,7 @@ private struct WarmMilkRitualSheet: View {
 
                         Button {
                             if hapticsEnabled { HapticFeedback.soft(intensity: 0.85) }
-                            withAnimation(.spring(response: 0.32, dampingFraction: 0.72)) {
+                            withAnimation(reduceMotion ? nil : .spring(response: 0.32, dampingFraction: 0.72)) {
                                 petStore.serveWarmMilkRitual()
                             }
                         } label: {
@@ -983,19 +1111,19 @@ private struct WarmMilkRitualSheet: View {
                             .multilineTextAlignment(.center)
                     }
 
-                    // 2. 情绪陪伴与季风窗景权益
+                    // 2. 窗边常留仪式权益说明（诚实对齐当前免费本地体验版）
                     VStack(spacing: 11) {
-                        perkRow(symbol: "✦", tint: Palette.honeyWarm, title: "睡前热牛奶与呼噜暖窝", detail: "窗台多留一只保温瓷杯，长听后橘子会蜷进毛毯发出暖呼噜")
-                        perkRow(symbol: "❖", tint: Palette.mistSlate, title: "解锁全部季风新窗景", detail: "冬日雪屋、深夜电车与后续节气窗景，随时推开新天气")
-                        perkRow(symbol: "❀", tint: Palette.calmSage, title: "橘子的节气穿搭与窗边来信", detail: "随节气添置纪念衣物，共听后收到带小爪印的晚安便签")
+                        perkRow(symbol: "✦", tint: Palette.honeyWarm, title: "窗台与明信片常留热牛奶", detail: "开启后会在播放页窗台与导出明信片旁常留一只温热的保温瓷杯")
+                        perkRow(symbol: "❖", tint: Palette.mistSlate, title: "冬日雪屋与深夜电车全开放", detail: "全部 6 个窗景声景、调音台与手账功能均已在当前本地版完整开放")
+                        perkRow(symbol: "❀", tint: Palette.calmSage, title: "纪念衣橱随心换穿", detail: "纪念穿搭与爪边小摆件无门槛换戴，随时搭配喜欢的声景")
                     }
                     .padding(14)
                     .paperCard(cornerRadius: 18, shadowRadius: 6)
 
-                    // 3. 克制无焦虑支持入口
+                    // 3. 本地常留开启入口
                     if petStore.milkSupporter {
                         VStack(spacing: 10) {
-                            Text("热牛奶已常留炉上 · 季风窗景与晚安礼遇已开启")
+                            Text("热牛奶已常留窗台 · 瓷杯会陪你每次共听")
                                 .font(.bodyFont(13, weight: .semibold))
                                 .foregroundStyle(Palette.calmSage)
                                 .multilineTextAlignment(.center)
@@ -1004,10 +1132,9 @@ private struct WarmMilkRitualSheet: View {
                             } label: {
                                 Text("回窗边和橘子共听")
                                     .font(.bodyFont(13, weight: .semibold))
-                                    .foregroundStyle(Palette.surface)
-                                    .frame(maxWidth: .infinity)
-                                    .padding(.vertical, 11)
-                                    .background(Palette.text, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+                                    .foregroundStyle(Palette.paperButtonInk)
+                                    .frame(maxWidth: .infinity, minHeight: 44)
+                                    .background(Palette.paperButtonFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                             }
                             .buttonStyle(.pressFeedback)
                         }
@@ -1015,53 +1142,28 @@ private struct WarmMilkRitualSheet: View {
                         .background(Palette.calmSage.opacity(0.11), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
                         .overlay(RoundedRectangle(cornerRadius: 18, style: .continuous).stroke(Palette.calmSage, lineWidth: 1))
                     } else {
-                        HStack(spacing: 10) {
-                            Button {
-                                HapticFeedback.medium()
-                                petStore.unlockWarmMilkSupporter()
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Text("这一季的热牛奶")
-                                        .font(.bodyFont(12, weight: .semibold))
-                                        .foregroundStyle(Palette.text)
-                                    Text("¥18")
-                                        .font(.display(22, weight: .semibold))
-                                        .foregroundStyle(Palette.mistSlate)
-                                    Text("陪橘子过完这一季")
-                                        .font(.bodyFont(10))
-                                        .foregroundStyle(Palette.muted)
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .paperCard(cornerRadius: 16, shadowRadius: 6)
+                        Button {
+                            HapticFeedback.medium()
+                            petStore.unlockWarmMilkSupporter()
+                        } label: {
+                            VStack(spacing: 5) {
+                                Text("在窗台常留一杯热牛奶（本地免费体验）")
+                                    .font(.bodyFont(13.5, weight: .semibold))
+                                    .foregroundStyle(Palette.paperButtonInk)
+                                Text("永久点亮播放页窗台与明信片上的热奶瓷杯")
+                                    .font(.bodyFont(11))
+                                    .foregroundStyle(Palette.paperButtonInk.opacity(0.84))
                             }
-                            .buttonStyle(.pressFeedback)
-
-                            Button {
-                                HapticFeedback.medium()
-                                petStore.unlockWarmMilkSupporter()
-                            } label: {
-                                VStack(spacing: 4) {
-                                    Text("炉上常留一杯")
-                                        .font(.bodyFont(12, weight: .semibold))
-                                        .foregroundStyle(Color(red: 0.980, green: 0.949, blue: 0.910))
-                                    Text("¥68")
-                                        .font(.display(22, weight: .semibold))
-                                        .foregroundStyle(Color(red: 0.957, green: 0.788, blue: 0.549))
-                                    Text("永久解锁窗景与陪伴礼")
-                                        .font(.bodyFont(10))
-                                        .foregroundStyle(Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.75))
-                                }
-                                .frame(maxWidth: .infinity)
-                                .padding(.vertical, 14)
-                                .background(Color(red: 0.200, green: 0.161, blue: 0.141), in: RoundedRectangle(cornerRadius: 16, style: .continuous))
-                                .overlay(RoundedRectangle(cornerRadius: 16, style: .continuous).stroke(Color.white.opacity(0.10), lineWidth: 1))
-                            }
-                            .buttonStyle(.pressFeedback)
+                            .multilineTextAlignment(.center)
+                            .frame(maxWidth: .infinity, minHeight: 54)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 10)
+                            .background(Palette.paperButtonFill, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
                         }
+                        .buttonStyle(.pressFeedback)
                     }
 
-                    Text("核心声景、呼噜共振与手账永久免费，不设连续打卡惩罚。")
+                    Text("本地体验版暂未接入支付，可直接开启窗台与明信片常驻热奶瓷杯；全部窗景与手账均已开放。")
                         .font(.bodyFont(11))
                         .foregroundStyle(Palette.muted)
                         .multilineTextAlignment(.center)

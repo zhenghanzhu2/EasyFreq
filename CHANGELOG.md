@@ -2,6 +2,84 @@
 
 本文件按日期记录 EasyFreq 的开发更新、验证结果和待验收事项。
 
+## 2026-12-01 · 15 种白噪音竖向推子调音台、雨窗 Metal 折射着色器与全量无障碍适配
+
+> 本轮汇总自基线 `d06fa0a`（2026-11-29）之后的本地协作改动（修改时间涵盖 2026-11-30 至 2026-12-02 晨间，其中主要改动集中于 2026-12-01；未提交文件无法从 Git 证明作者，统称为“本轮本地/协作改动”）。经 `git fetch origin` 核对，本地 `main` 与 `origin/main` 无分叉、无未推送提交。
+
+### 新增功能
+
+- **房间调音台彻底重做为 4 列棉纸竖向触感推子台 × 同页原位选音盘**（`SessionView.swift`、`AudioLibrary.swift`、`CalmPlayer.swift`、`BossArt.swift`）：
+  - 移除旧雷达图与 3 轨固定水平滑块，改为「音乐 + 3 个可替换白噪音槽」竖向触感推子（`VerticalFaderColumn`），支持刻度线、归零触感吸附、点击百分比一键静音/恢复记忆音量，以及 VoiceOver 可调步进。
+  - 新增 `AmbientSoundLibrary`：内置 15 种白噪音（窗外自然：细雨/远雷/海浪/林风/鸟鸣/溪流/虫鸣/风雪；屋内氛围：炉火/写字/铁轨/风铃；橘子与底噪：呼噜/粉红噪/布朗噪），对应 `Audio/RoomAmbience/01 细雨` 至 `16 更多白噪音` 拖入即用目录，并支持根目录平铺文件与自定义子文件夹自动发现；未放实录的条目自动走柔和无缝循环合成音兜底（`AmbientSoundSynthesizer.makeFallbackWAV` 及交叉淡化修缝）。
+  - 同页原位切换 4 列圆形莫兰迪选音盘（`AmbientSoundPickerMode`），支持单槽即时替换、3 槽多选管理与各场景推荐标识；切场景时自动按场景默认槽位补齐静音槽，保留正在播放的白噪音；呼噜声移出槽位但仍开启时自动显示「后台呼噜」状态条；房间配方升级为保存 3 槽与后台呼噜状态（兼容旧版 `rain/hearth/purr` 解码），内置配方扩展至 4 套（新增「林间专注」，「清晨放空」调整为「清晨听浪」），自定义配方支持命名、长按重命名与删除。
+- **GPU Metal 窗玻璃雨滴折射着色器**（新增 `轻松频率/RainWindowShader.metal`，接入 `BossArt.swift`、`project.pbxproj`、`SessionView.swift`）：
+  - 新增 `[[stitchable]] half4 rainWindow` 着色器与 `RainGlassArtwork` 容器，为雨夜木屋、末班电车及实时雨天渲染 3 层视差雨丝、静止挂珠与滑落水痕尾流折射高光，支持 60fps 驱动、暂停时定格、后台或开启「减少动态效果」时自动停用。
+- **养成与陪伴闭环增强**（`PetSystem.swift`、`PetSpaceView.swift`、`PetHome.swift`、`RhythmView.swift`、`CompanionPersonalizationView.swift`）：
+  - 共听满 3 分钟自动掉落当前库存最少的日常互动道具（`secondsPerCareDrop = 180`），库存为 0 时支持消耗 2 个小鱼干即买即用（`buyAndUseItemWithFish`）；小猫衣橱与橘子空间新增待拆共听礼盒入口及「小鱼干兑换 · 搭配饰品」分区；成年猫房间顶墙新增夜间呼吸星空串灯（`starryStringLights`）。
+  - 成就里程碑持久化 `visitedSceneNames` 与 `hasEverRecordedMemory`，修复记录滚动截断导致里程碑回退；`ListeningRecord` 新增 `sceneName` 字段记录实际窗景名。
+  - 热牛奶弹窗（`WarmMilkRitualSheet`）对齐免费本地体验版，移除模拟支付价签（¥18 / ¥68），改为本地直接常留热奶瓷杯；跨天自动重置每日热牛奶仪式状态（`refreshDailyRitualState`）。
+
+### 界面与无障碍优化
+
+- **全面接入动态字体（Dynamic Type）与 AX3 辅助大字号防截断**（`DesignSystem.swift`、`RhythmView.swift`、`ScenesFlow.swift`、`PetSpaceView.swift`、`OnboardingView.swift`、`SessionView.swift`、`ListeningJournalView.swift`、`Sheets.swift`、`ScienceLibrary.swift`）：
+  - `Font.display` 改为基于 `NotoSerifSC-*` PostScript 名配合 `relativeTo` 随系统动态字体缩放，`Font.bodyFont` 改为映射语义 `Font.TextStyle`；科普文章正文字号经 `UIFontMetrics` 叠加系统缩放，并在顶部菜单新增「减小/增大字号」与预设档位。
+  - 「我和橘子」名片、最近小票、周统计顶栏、状态签到/聆听科学双列卡、「声景」配方卡/窗景卡/快捷入口、「橘子空间」名片/成长卡/互动网格、「开场绘本」试听栏与场景标签条、「切换音乐」专辑头图卡、小猫衣橱网格均按 `dynamicTypeSize.isAccessibilitySize` 自动切换纵向排布与放开截断；海报与邮戳固定 `.large` 字号防止导出构图撑破。
+- **触控热区、VoiceOver 与 Reduce Motion 补齐**：
+  - 统一将关键按钮、胶囊、月历切月、搜索清空、窗台摆件/挂件/拉绳、底部播控与小票操作补足至少 44 × 44 pt 触控热区；整理背景图、纯装饰图标与卡片重复按钮的 `.accessibilityHidden(true)`、`.isSelected` 选中语义与合并标签；全屏播放页与开场绘本覆盖时对底层 Tab 树隐藏无障碍并标注 `.isModal`，窗台橘子新增「感受掌心心跳」VoiceOver 自定义操作。
+  - 补全周视图、窗边小记、热牛奶仪式、明信片导出、主题切换、筛选切换、播放页禅模式/擦雾/台灯/猫咪交互、小组件波形及房间唱机/灯罩的 `accessibilityReduceMotion` 支持。
+- **对比度、外观同步与用户文案修正**：
+  - 加深浅色模式 `Palette.muted`（`#746253`）与绘本 `mutedInk`/`stampInk`，多处主按钮与选中态改用 `Palette.paperButtonFill`/`paperButtonInk` 提升浅色模式可读性；修复周视图夜间未共听虚线圆环可见度。
+  - 通过 `WindowAppearanceSync` 与 `overrideUserInterfaceStyle` 在 `UIWindow` 层统一应用主题外观，移除各 Sheet 零散 `.preferredColorScheme` 覆盖；实体底栏改用单主滚动视图 `SolidBarScrollObserver` 注入与无 Home 指示条设备安全区适配；修复首页顶部通知胶囊（`homeNotice`）展示与自动淡出。
+  - 文案对齐：「场景」专辑页标题改为「全部专辑」并移除英文眉标，单曲板块提示、科普离线空状态、明信片导出按钮（「导出纪念明信片」「分享或保存图片」）、月历分钟缩写（「分」）、成长解锁场景名（「冬日雪屋 / 深夜电车」）、最常待的地方（改用窗景名）、设置页版本号改为动态读取 `CFBundleShortVersionString`、辅助功能设置跳转说明及科普 `science.json` 全文标点与标题层级统一润色。
+
+### 播放、声景与天气
+
+- **音频会话与播放健壮性**（`CalmPlayer.swift`、`StreamPlayback.swift`、`OnboardingView.swift`）：
+  - 新增 `AudioSessionActivator` actor 将 `AVAudioSession` 配置与激活移出主线程，避免主线程卡顿风险；开场绘本试听同步改为异步激活并在翻页或开始试听时自动停止冲突播放。
+  - 完善来电/Siri 中断恢复（遵循 `.shouldResume`）、拔出耳机（`.oldDeviceUnavailable`）自动暂停及媒体服务重置处理；修复定时到期时保留调光与累计时长供唤醒后撕票、切歌保持淡出比例、清除收藏回落当前专辑、锁屏播放速率与进度同步、串流精确 seek（零容差）与夏令时日界线 `startOfDay` 连续天数计算。
+- **天气与定位隐私体验**（`ContextEngine.swift`、`RoomDetails.swift`、`RootView.swift`）：
+  - 首次进入首页自动刷新不再主动弹出系统定位授权框（`.notDetermined` 仅 `userInitiated == true` 时请求）；新增 3 小时缓存有效期、30 分钟过期刷新判断、5 分钟失败冷却、定位拒绝清缓存及 15 秒授权超时保护。
+  - 窗外天气弹窗新增手动刷新按钮、加载态、更新时间显示，返回前台自动重试失败/未授权状态。
+
+### 猫咪与房间
+
+- **消除开关台灯与姿势切换闪烁**（`PetHome.swift`、`SessionView.swift`）：
+  - 移除 `PlusLighterCrossfadeTransition` 与 `WindowsillLitCatView`、`CompanionCat2DStageView` 外层条件 `.mask`/`compositingGroup` 切换，改为恒定视图树配合 `.opacity` 平滑过渡；收音机与鼠尾草耳机播放声波改为独立分层并禁止隐式动画抖动。
+  - 房间与播放页长按摸猫改用 `DragGesture` + `@GestureState` 防止手势被中断后状态残留；触感反馈 `HapticFeedback` 全面遵循 `quietflow.haptics` 开关；「安静陪伴」说话风格下屏蔽闲聊与欢迎气泡；开灯/关灯休息态轻拍仅给柔和回应不强行吵醒；`RoomDetails.swift` 优化窗台摆件、挂件与窗帘拉绳位置。
+- **导出海报与弹窗防冲突**（`RoomExportView.swift`、`SessionView.swift`、`PetSpaceView.swift`、`RhythmView.swift`）：
+  - 多处并行 `.sheet(isPresented:)` 合并为单一 `.sheet(item:)` 消除弹窗抢占；导出海报新增默认文件名 `轻松频率-<声景名>.png`、单张回忆也可在 6 大窗景间循环「换一张」、明信片高度按容器自适应比例。
+
+### 小组件、灵动岛与系统集成
+
+- **桌面组件、床头夜灯与灵动岛重构**（`CompanionWidget/CompanionWidget.swift`、`CompanionWidgetShared.swift`、`EasyFreqApp.swift`、`SystemIntegration.swift`）：
+  - `EasyFreqApp` 抽出共享 `AppSessionContainer` 并经 `AppDependencyManager` 注入 `CompanionWidgetActionBridge`，使桌面组件、灵动岛与快捷指令（`AudioPlaybackIntent`）在冷启动或后台唤醒时稳定等待音频加载并同步刷新状态；快捷指令补齐 `snow`/`tram` 两个窗景。
+  - 小组件时间线按定时结束时刻与 6:00/22:00 作息分界线生成准确条目，到期自动切回休息态；小/中组件按容器高度自适应尺寸、补齐点击直达播放器 `widgetURL`；灵动岛紧凑波形改为 `CompactWaveformIcon`（遵循 Reduce Motion）并自动清理多余重复 Live Activity；床头夜灯按钮区限定为底部 44pt 呼噜控制栏。
+
+### 内容与工程
+
+- `轻松频率/Info.plist`：移除未使用的麦克风与语音识别权限声明，新增 `NSPhotoLibraryAddUsageDescription`（保存共听票根与窗景明信片到相册）。
+- `轻松频率/Audio/README.md` 与 `Audio/RoomAmbience/01 细雨`–`16 更多白噪音/.gitkeep`：建立 16 个白噪音拖拽目录占位与说明；实录音频（11 个 `.m4a` 与 `13 呼噜/猫咪打呼噜.mp3`）随 Releases 完整包分发。
+- `轻松频率/AudioFormatSelfTest.swift`：自检扫描自动过滤隐藏文件与 `.md`/`.txt`/`.json` 说明文件。
+- `轻松频率/Science/science.json`：全量校对 5 篇科普文章的中英文标点、引号、空格与标题层级（共 216 行修订）。
+
+### 关键文件
+
+- 新增：`轻松频率/RainWindowShader.metal`、`轻松频率/Audio/RoomAmbience/01 细雨/.gitkeep`–`16 更多白噪音/.gitkeep`（16 个目录占位）。
+- 修改：`SessionView.swift`（±1783 行，竖向推子调音台、原位选音盘、窗台光效防闪烁与无障碍）、`CalmPlayer.swift`（±1208 行，3 槽白噪音引擎、异步音频会话、中断/耳机路由与合成兜底）、`PetHome.swift`（±773 行）、`RhythmView.swift`（±750 行）、`RootView.swift`（±533 行）、`ScenesFlow.swift`（±399 行）、`AudioLibrary.swift`（±344 行）、`CompanionWidget/CompanionWidget.swift`（±338 行）、`PetSpaceView.swift`（±283 行）、`OnboardingView.swift`（±260 行）、`DesignSystem.swift`（±224 行）、`Science/science.json`（±216 行）、`Sheets.swift`（±189 行）、`EasyFreqApp.swift`（±165 行）、`ScienceLibrary.swift`（±151 行）、`BossArt.swift`（±137 行）、`RoomExportView.swift`（±135 行）、`RoomDetails.swift`（±131 行）、`PetSystem.swift`（±128 行）、`ContextEngine.swift`（±126 行）、`SystemIntegration.swift`、`ListeningJournalView.swift`、`SettingsFeatures.swift`、`CompanionPersonalizationView.swift`、`CompanionWidgetShared.swift`、`Audio/README.md`、`StreamPlayback.swift`、`AppData.swift`、`AudioFormatSelfTest.swift`、`Info.plist`、`轻松频率.xcodeproj/project.pbxproj`。
+- 完整包更新：发布 GitHub Release `v0.3.0-preview`，上传 `EasyFreq-2026-12-02-Full.zip` 与 `.sha256`（含压缩后的主曲库 `.m4a`/`.mp3` 与 12 个新增 `RoomAmbience` 实录音频），同步更新 `README.md` 下载指引。
+
+### 待确认
+
+- 本轮提交未对 App 源码作任何修改或重新编译；虽本地留有 `artifacts/2026-12-01-ui-accessibility/` 昨夜验证截图，但 `SessionView.swift` 与 `PetSpaceView.swift` 在 2026-12-02 09:47 仍有最新编辑，建议在支持 iOS 26 SDK 的 Xcode 模拟器中复测完整编译、调音台多轨混音、雨窗 Metal 着色器帧率、小组件冷启动意图及 AX3 大字号排版。
+- 命名细微差异（未改动源码，留待后续确认）：`PetSystem.swift` 已将阶段文案中的场景名统一为「冬日雪屋 / 深夜电车」，但 `SystemIntegration.swift` 的 `SoundscapeShortcut` 快捷指令枚举显示名仍为「炉火雪夜 / 末班电车」。
+- 本轮新完整包 `EasyFreq-2026-12-02-Full.zip` 中，主曲库音频为 11-27 压缩版 `.m4a`（原无损备份保留在本地 `AudioLosslessBackup/`），且工作区 `轻松频率/FormatChecks/` 当前仅含 `README.md`、不包含 11-25 旧包内的格式检查音频样本。
+
+### 本轮跳过项
+
+- 按约定取消暂存并跳过 12 个 `Audio/RoomAmbience/` 音频文件（11 个已转为 `.m4a` 并删除的 `.wav` 残余索引项 + 1 个受 `.gitignore` 忽略的 `猫咪打呼噜.mp3`；磁盘文件保持不动，并已全部打入 Releases 完整包）。
+- 本地临时文件与验证工件保持未提交：`artifacts/`（含新增 `2026-12-01-ui-accessibility/` 等 22 组截图与 JSON）、`修改要求.txt`、`preview-home*.png`、`preview_6_skins_sheet.png`、`image.png`、`新版PNG贴图首页实机截图.png`、`新版首页实机截图.png`，以及被 `.gitignore` 忽略的 `AudioLosslessBackup/` 和 `.ios-build/`。
+- 同步时本地提交基线：`d06fa0a`（本轮新增提交仅一条同步提交并打标 `v0.3.0-preview`）。
+
 ## 2026-11-29 · 雨声环境音忽略规则白名单保护
 
 > 本轮同步内容较少：经 `git fetch origin main` 核对，本地分支与 origin/main 无分叉、无未推送提交，基线为 972753f（2026-11-27 第二轮同步提交）。工作树中唯一可同步的已跟踪文件改动为 `.gitignore` 一行白名单规则（未提交文件无法从 Git 证明作者，统称为“本轮本地/Antigravity 协作改动”）。本轮无源码、资源或工程配置的实质性改动。

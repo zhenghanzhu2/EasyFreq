@@ -5,12 +5,14 @@ struct ListeningRecord: Codable, Identifiable {
     let trackID: String
     let date: Date
     var seconds: TimeInterval
+    var sceneName: String? = nil
 
-    init(id: UUID = UUID(), trackID: String, date: Date = Date(), seconds: TimeInterval = 0) {
+    init(id: UUID = UUID(), trackID: String, date: Date = Date(), seconds: TimeInterval = 0, sceneName: String? = nil) {
         self.id = id
         self.trackID = trackID
         self.date = date
         self.seconds = seconds
+        self.sceneName = sceneName
     }
 }
 

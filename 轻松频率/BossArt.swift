@@ -99,8 +99,8 @@ enum BossScene: String, CaseIterable, Identifiable, Codable {
         case .sea: "适合 5–20 分钟"
         case .forest: "适合 25–50 分钟"
         case .space: "适合 10–45 分钟"
-        case .snow: "季风限定 · 睡前暖屋"
-        case .tram: "季风限定 · 归途放空"
+        case .snow: "适合 15–45 分钟"
+        case .tram: "适合 10–30 分钟"
         }
     }
 
@@ -185,6 +185,32 @@ enum BossScene: String, CaseIterable, Identifiable, Codable {
     }
 }
 
+extension BossScene {
+    /// 每个声景在调音台默认展示的 3 个白噪音槽位
+    var defaultAmbientSoundIDs: [String] {
+        switch self {
+        case .rain: ["thunder", "hearth", "purr"]
+        case .sea: ["waves", "wind", "birds"]
+        case .forest: ["wind", "birds", "writing"]
+        case .space: ["pink_noise", "brown_noise", "purr"]
+        case .snow: ["hearth", "snow_wind", "purr"]
+        case .tram: ["tram", "rain", "crickets"]
+        }
+    }
+
+    /// 在声音库抽屉顶部展示的「本场景推荐」（4 个）
+    var recommendedAmbientSoundIDs: [String] {
+        switch self {
+        case .rain: ["thunder", "hearth", "purr", "rain"]
+        case .sea: ["waves", "wind", "birds", "purr"]
+        case .forest: ["wind", "birds", "writing", "stream"]
+        case .space: ["pink_noise", "brown_noise", "purr", "windchime"]
+        case .snow: ["hearth", "snow_wind", "purr", "rain"]
+        case .tram: ["tram", "rain", "crickets", "purr"]
+        }
+    }
+}
+
 extension Mood {
     var bossScene: BossScene {
         switch self {
@@ -239,6 +265,50 @@ private enum UniformParticleTable {
 
 // MARK: - 场景插画（厚涂实景 PNG + 均匀分布动态粒子层）
 
+/// Applies the GPU Metal rain-on-glass shader at up to 60fps while active and freezes elapsed time when paused.
+private struct RainGlassArtwork<Content: View>: View {
+    let active: Bool
+    let intensity: Double
+    let isWarmNight: Bool
+    let size: CGSize
+    @ViewBuilder let content: () -> Content
+
+    @State private var baseDate = Date()
+    @State private var pausedElapsed: TimeInterval = 0
+
+    var body: some View {
+        TimelineView(.animation(minimumInterval: 1.0 / 60.0, paused: !active)) { timeline in
+            let elapsed = active
+                ? pausedElapsed + max(0, timeline.date.timeIntervalSince(baseDate))
+                : pausedElapsed
+            let validSize = size.width > 10 && size.height > 10
+            content()
+                .layerEffect(
+                    ShaderLibrary.rainWindow(
+                        .float2(max(size.width, 1), max(size.height, 1)),
+                        .float(Float(elapsed)),
+                        .float(Float(intensity)),
+                        .float(isWarmNight ? 1.0 : 0.0)
+                    ),
+                    maxSampleOffset: CGSize(width: 42, height: 50),
+                    isEnabled: validSize
+                )
+        }
+        .onAppear {
+            if active {
+                baseDate = Date()
+            }
+        }
+        .onChange(of: active) { wasActive, isNowActive in
+            if wasActive && !isNowActive {
+                pausedElapsed += max(0, Date().timeIntervalSince(baseDate))
+            } else if !wasActive && isNowActive {
+                baseDate = Date()
+            }
+        }
+    }
+}
+
 struct BossSceneArt: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -251,36 +321,36 @@ struct BossSceneArt: View {
     var intensity: Double = 0.75
     var weatherOverride: WeatherSnapshot? = nil
     var maxPixelSize: CGFloat? = nil
+    var showsStaticRainGlass: Bool = false
 
     var defersArtwork = false
+
+    private var isRainScene: Bool {
+        scene == .rain || scene == .tram || (weatherOverride?.isRainy == true)
+    }
+
+    private var usesRainGlassShader: Bool {
+        isRainScene && !reduceMotion && scenePhase == .active && (active || showsStaticRainGlass)
+    }
 
     var body: some View {
         ZStack {
             GeometryReader { geo in
-                if defersArtwork {
-                    DeferredArtwork(name: scene.artworkName, pixels: maxPixelSize ?? (portrait ? 960 : 620)) {
-                        fallbackVectorCanvas
+                if usesRainGlassShader {
+                    RainGlassArtwork(
+                        active: active,
+                        intensity: intensity,
+                        isWarmNight: scene != .tram,
+                        size: geo.size
+                    ) {
+                        artworkLayer(size: geo.size)
                     }
-                    .frame(width: geo.size.width, height: geo.size.height)
-                    .clipped()
-                    .contentShape(Rectangle())
-                } else if let uiImage = ArtworkImageCache.image(
-                    scene.artworkName,
-                    maxPixelSize: maxPixelSize ?? (portrait ? 960 : 620)
-                ) {
-                    Image(uiImage: uiImage)
-                        .resizable()
-                        .interpolation(.high)
-                        .scaledToFill()
-                        .frame(width: geo.size.width, height: geo.size.height)
-                        .clipped()
-                        .contentShape(Rectangle())
                 } else {
-                    fallbackVectorCanvas
+                    artworkLayer(size: geo.size)
                 }
             }
 
-            if active && !reduceMotion && scenePhase == .active {
+            if !isRainScene && active && !reduceMotion && scenePhase == .active {
                 TimelineView(.animation(minimumInterval: 1.0 / max(fps, 1.0), paused: false)) { timeline in
                     Canvas { context, size in
                         drawWeatherParticles(
@@ -297,6 +367,31 @@ struct BossSceneArt: View {
         .contentShape(Rectangle())
         .brightness(colorScheme == .dark && !portrait ? -0.04 : 0)
         .saturation(colorScheme == .dark && !portrait ? 0.94 : 1)
+    }
+
+    @ViewBuilder
+    private func artworkLayer(size: CGSize) -> some View {
+        if defersArtwork {
+            DeferredArtwork(name: scene.artworkName, pixels: maxPixelSize ?? (portrait ? 960 : 620)) {
+                fallbackVectorCanvas
+            }
+            .frame(width: size.width, height: size.height)
+            .clipped()
+            .contentShape(Rectangle())
+        } else if let uiImage = ArtworkImageCache.image(
+            scene.artworkName,
+            maxPixelSize: maxPixelSize ?? (portrait ? 960 : 620)
+        ) {
+            Image(uiImage: uiImage)
+                .resizable()
+                .interpolation(.high)
+                .scaledToFill()
+                .frame(width: size.width, height: size.height)
+                .clipped()
+                .contentShape(Rectangle())
+        } else {
+            fallbackVectorCanvas
+        }
     }
 
     private var fallbackVectorCanvas: some View {

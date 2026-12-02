@@ -62,6 +62,7 @@ struct CompanionPersonalizationView: View {
                                     .font(.bodyFont(12))
                                     .foregroundStyle(Palette.muted)
                                     .lineSpacing(3)
+                                    .multilineTextAlignment(.leading)
                             }
                             Spacer(minLength: 8)
                             if petStore.voiceStyle == style {
@@ -74,6 +75,7 @@ struct CompanionPersonalizationView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressFeedback)
+                    .accessibilityAddTraits(petStore.voiceStyle == style ? .isSelected : [])
                 }
             }
 
@@ -111,14 +113,21 @@ struct CompanionPersonalizationView: View {
     }
 
     private var milestones: [Milestone] {
-        let sceneCount = Set(petStore.memories.map(\.sceneName)).count
+        let visitedCount = petStore.visitedSceneNames.union(petStore.memories.map(\.sceneName)).count
         let totalMinutes = Int(petStore.totalListeningSeconds / 60)
+        let hasFirstMemory = petStore.hasEverRecordedMemory || !petStore.memories.isEmpty
+        let collectedSkins = petStore.unlockedSkins.count
+        let totalSkins = CatSkin.allCases.count
+        let scenesDetail = visitedCount >= 4
+            ? "已留下 \(visitedCount)/\(BossScene.allCases.count) 个声景的回忆"
+            : "当前 \(visitedCount)/4 个声景"
+
         return [
             Milestone(
                 id: "first",
                 title: "第一张共听小票",
-                detail: petStore.memories.isEmpty ? "从下一次共听开始。" : "你们已经留下了第一段共同记忆。",
-                achieved: !petStore.memories.isEmpty
+                detail: hasFirstMemory ? "你们已经留下了第一段共同记忆。" : "从下一次共听开始。",
+                achieved: hasFirstMemory
             ),
             Milestone(
                 id: "hundred",
@@ -129,14 +138,14 @@ struct CompanionPersonalizationView: View {
             Milestone(
                 id: "skins",
                 title: "收集 3 款皮肤",
-                detail: "当前 \(petStore.unlockedSkins.count)/6 款",
-                achieved: petStore.unlockedSkins.count >= 3
+                detail: "当前 \(collectedSkins)/\(totalSkins) 款",
+                achieved: collectedSkins >= 3
             ),
             Milestone(
                 id: "scenes",
                 title: "四个声景都有共同回忆",
-                detail: "当前 \(sceneCount)/4 个声景",
-                achieved: sceneCount >= 4
+                detail: scenesDetail,
+                achieved: visitedCount >= 4
             )
         ]
     }

@@ -25,7 +25,7 @@ enum PetStage: Int, Codable, CaseIterable, Identifiable {
     var unlockHeadline: String {
         switch self {
         case .infant: return "温暖绒毯小窝 · 初始鼠尾草耳机"
-        case .kitten: return "推开木窗 · 四大动态声景与光影粒子"
+        case .kitten: return "推开木窗 · 六大动态声景与光影粒子"
         case .teen:   return "黑胶音乐角 · 暖光台灯与旋转唱机"
         case .adult:  return "星空呼吸串灯 · 共听记忆明信片"
         }
@@ -34,9 +34,9 @@ enum PetStage: Int, Codable, CaseIterable, Identifiable {
     var unlockDetail: String {
         switch self {
         case .infant: return "近景陪伴阶段，橘子窝在阳光木地板上戴耳机陪你听歌。"
-        case .kitten: return "窗外与室内光影随「雨夜木屋 / 清晨海边 / 林间书桌 / 深空静舱」实时变化。"
-        case .teen:   return "房间右侧解锁复古黑胶音乐角，播放音乐时唱盘轻转、暖灯呼吸。"
-        case .adult:  return "屋顶亮起柔和呼吸串灯，墙上钉起记录你们每次共听的声音明信片。"
+        case .kitten: return "窗外与室内光影随「雨夜木屋 / 清晨海边 / 林间书桌 / 深空静舱 / 冬日雪屋 / 深夜电车」实时变化。"
+        case .teen:   return "房间右侧的黑胶音乐角与挂绳明信片陪伴你，播放音乐时唱盘轻转、暖灯呼吸。"
+        case .adult:  return "屋顶亮起柔和的星空呼吸串灯，陪你珍藏每一次共听的声音记忆。"
         }
     }
 }
@@ -301,6 +301,8 @@ final class PetStore: ObservableObject {
     @Published private(set) var pendingGiftCount: Int = 0
     @Published private(set) var totalListeningSeconds: Double = 0
     @Published private(set) var memories: [ListeningMemory] = []
+    @Published private(set) var visitedSceneNames: Set<String> = []
+    @Published private(set) var hasEverRecordedMemory: Bool = false
     @Published private(set) var voiceStyle: OrangeVoiceStyle = .warm
     @Published var previewStageOverride: PetStage? = nil
 
@@ -311,14 +313,17 @@ final class PetStore: ObservableObject {
 
     static let secondsPerFish: Double = 60
     static let secondsPerSkinDrop: Double = 900
+    static let secondsPerCareDrop: Double = 180
     static let dailyCap = 60
     static let growthPerFish = 3
+    static let careItemFishCost = 2
     static let starterInventory: [PetItem: Int] = [.catFood: 3, .snack: 3, .toy: 2, .cleaning: 2]
 
     private var earnedToday = 0
     private var earnDateKey: String = ""
     private var listeningCheckpoint: ListeningCheckpoint?
     private var claimedDropMilestones = 0
+    private var claimedCareMilestones = 0
     private let defaults: UserDefaults
     private let ticketArchiveURL: URL
     private var archivedTicketIDs: Set<UUID> = []
@@ -339,8 +344,19 @@ final class PetStore: ObservableObject {
         }
         milkSupporter = defaults.bool(forKey: milkSupporterKey)
         milkStage = defaults.integer(forKey: milkStageKey)
-        milkServedTonight = defaults.string(forKey: milkServedDayKey) == Self.todayKey
+        refreshDailyRitualState()
         applyNeglectIfNeeded()
+    }
+
+    func refreshDailyRitualState() {
+        let servedToday = defaults.string(forKey: milkServedDayKey) == Self.todayKey
+        if milkServedTonight != servedToday {
+            milkServedTonight = servedToday
+        }
+        if !servedToday && milkStage != 0 {
+            milkStage = 0
+            defaults.set(0, forKey: milkStageKey)
+        }
     }
 
     func setVoiceStyle(_ style: OrangeVoiceStyle) {
@@ -391,6 +407,10 @@ final class PetStore: ObservableObject {
         return max(1, Int(ceil(left / 60.0)))
     }
 
+    var unlockedCommemorativeCount: Int {
+        CatSkin.commemorativeCatalog.filter { unlockedSkins.contains($0) }.count
+    }
+
     var primaryWornSkinTitle: String {
         if let whole = primaryWholeCatSkin { return whole.title }
         if let head = equippedSkins[.head] { return head.title }
@@ -432,17 +452,24 @@ final class PetStore: ObservableObject {
         equippedSkins[skin.slot] == skin
     }
 
+    private func equipReplacingWholeConflict(_ skin: CatSkin) {
+        if skin.wholeCatTextureName != nil {
+            if skin.slot == .head, equippedSkins[.neck]?.wholeCatTextureName != nil {
+                equippedSkins.removeValue(forKey: .neck)
+            } else if skin.slot == .neck, equippedSkins[.head]?.wholeCatTextureName != nil {
+                equippedSkins.removeValue(forKey: .head)
+            }
+        }
+        equippedSkins[skin.slot] = skin
+    }
+
     func toggleCommemorativeSkin(_ skin: CatSkin) {
         unlockedSkins.insert(skin)
         if equippedSkins[skin.slot] == skin {
             equippedSkins.removeValue(forKey: skin.slot)
             lastEvent = "\(profile.name)摘下了「\(skin.title)」。"
         } else {
-            if skin.slot == .head || skin.slot == .neck {
-                equippedSkins.removeValue(forKey: .head)
-                equippedSkins.removeValue(forKey: .neck)
-            }
-            equippedSkins[skin.slot] = skin
+            equipReplacingWholeConflict(skin)
             lastEvent = "\(profile.name)换上了「\(skin.title)」。"
         }
         save()
@@ -466,11 +493,14 @@ final class PetStore: ObservableObject {
             note: note
         )
         memories.insert(entry, at: 0)
+        visitedSceneNames.insert(scene.name)
+        hasEverRecordedMemory = true
         persistTicketArchive()
         save()
     }
 
     func serveWarmMilkRitual() {
+        refreshDailyRitualState()
         milkStage = (milkStage + 1) % 3
         milkServedTonight = true
         defaults.set(milkStage, forKey: milkStageKey)
@@ -497,7 +527,7 @@ final class PetStore: ObservableObject {
             equippedSkins.removeValue(forKey: skin.slot)
             lastEvent = "\(profile.name)摘下了「\(skin.title)」，甩了甩毛茸茸的耳朵。"
         } else {
-            equippedSkins[skin.slot] = skin
+            equipReplacingWholeConflict(skin)
             lastEvent = "\(profile.name)换上了「\(skin.title)」，开心地眯起眼睛！"
         }
         save()
@@ -515,7 +545,7 @@ final class PetStore: ObservableObject {
         }
         fish -= skin.fishCost
         unlockedSkins.insert(skin)
-        equippedSkins[skin.slot] = skin
+        equipReplacingWholeConflict(skin)
         profile.mood = min(100, profile.mood + 6)
         lastEvent = "兑换成功！\(profile.name)立刻戴上了「\(skin.title)」。"
         save()
@@ -529,7 +559,7 @@ final class PetStore: ObservableObject {
 
         if let nextLocked = CatSkin.allCases.first(where: { !unlockedSkins.contains($0) }) {
             unlockedSkins.insert(nextLocked)
-            equippedSkins[nextLocked.slot] = nextLocked
+            equipReplacingWholeConflict(nextLocked)
             profile.mood = min(100, profile.mood + 8)
             profile.growth += 25
             lastEvent = "拆开共听礼盒！获得新皮肤「\(nextLocked.title)」，\(profile.name)当场试穿给你看。"
@@ -573,6 +603,10 @@ final class PetStore: ObservableObject {
             persistTicketArchive()
             save()
         }
+        if !memories.isEmpty {
+            visitedSceneNames.formUnion(memories.map(\.sceneName))
+            hasEverRecordedMemory = true
+        }
     }
 
     private func persistTicketArchive() {
@@ -599,6 +633,8 @@ final class PetStore: ObservableObject {
             equippedSkins = [.head: .sageHeadphones]
             pendingGiftCount = 0
             memories = []
+            visitedSceneNames = []
+            hasEverRecordedMemory = false
             save()
             return
         }
@@ -616,7 +652,10 @@ final class PetStore: ObservableObject {
         listeningCheckpoint = saved.checkpoint
         totalListeningSeconds = saved.totalListeningSeconds
         claimedDropMilestones = Int(saved.totalListeningSeconds / Self.secondsPerSkinDrop)
+        claimedCareMilestones = saved.claimedCareMilestones ?? Int(saved.totalListeningSeconds / Self.secondsPerCareDrop)
         memories = saved.memories
+        visitedSceneNames = (saved.visitedSceneNames ?? []).union(memories.map(\.sceneName))
+        hasEverRecordedMemory = (saved.hasEverRecordedMemory ?? false) || !memories.isEmpty
         if earnDateKey != Self.todayKey {
             earnedToday = 0
             earnDateKey = Self.todayKey
@@ -637,8 +676,11 @@ final class PetStore: ObservableObject {
             pendingGiftCount: pendingGiftCount,
             totalListeningSeconds: totalListeningSeconds,
             claimedDropMilestones: claimedDropMilestones,
+            claimedCareMilestones: claimedCareMilestones,
             checkpoint: listeningCheckpoint,
-            memories: memories.filter { !archivedTicketIDs.contains($0.id) }
+            memories: memories.filter { !archivedTicketIDs.contains($0.id) },
+            visitedSceneNames: visitedSceneNames,
+            hasEverRecordedMemory: hasEverRecordedMemory
         )
         if let data = try? JSONEncoder().encode(state) {
             defaults.set(data, forKey: storageKey)
@@ -658,8 +700,11 @@ final class PetStore: ObservableObject {
         var pendingGiftCount: Int
         var totalListeningSeconds: Double
         var claimedDropMilestones: Int
+        var claimedCareMilestones: Int? = nil
         var checkpoint: ListeningCheckpoint?
         var memories: [ListeningMemory]
+        var visitedSceneNames: Set<String>? = nil
+        var hasEverRecordedMemory: Bool? = nil
     }
 
     private struct ListeningCheckpoint: Codable, Equatable {
@@ -699,27 +744,30 @@ final class PetStore: ObservableObject {
     }
 
     func applyNeglectIfNeeded() {
+        refreshDailyRitualState()
         let hours = Date().timeIntervalSince(lastOpenAt) / 3600
-        var changed = false
 
         if hours >= 48 {
             neglectState = .messy
             profile.mood = max(80, profile.mood)
             profile.cleanliness = max(90, profile.cleanliness)
             lastEvent = voiceStyle.welcomeBack
-            changed = true
         } else if hours >= 24 {
             neglectState = .lonely
             profile.mood = max(84, profile.mood)
             lastEvent = "昨天没见，\(profile.name)把最暖的阳光垫子给你留着呢。"
-            changed = true
         } else if neglectState != .normal {
             neglectState = .normal
-            changed = true
         }
 
         lastOpenAt = Date()
-        if changed { save() }
+        save()
+    }
+
+    func acknowledgeNeglectGreeting() {
+        guard neglectState != .normal else { return }
+        neglectState = .normal
+        save()
     }
 
     func syncListeningEarnings(history: [ListeningRecord], currentSceneName: String = "此刻声景") {
@@ -732,6 +780,17 @@ final class PetStore: ObservableObject {
         }
         if accountForListening(history, day: earnDateKey) {
             didChange = true
+            let careMilestones = Int(totalListeningSeconds / Self.secondsPerCareDrop)
+            if careMilestones > claimedCareMilestones {
+                let drops = min(4, careMilestones - claimedCareMilestones)
+                claimedCareMilestones = careMilestones
+                for _ in 0..<drops {
+                    let lowest = PetItem.allCases.min {
+                        inventory[$0, default: 0] < inventory[$1, default: 0]
+                    } ?? .catFood
+                    inventory[lowest, default: 0] += 1
+                }
+            }
             let milestones = Int(totalListeningSeconds / Self.secondsPerSkinDrop)
             if milestones > claimedDropMilestones {
                 let newBoxes = milestones - claimedDropMilestones
@@ -776,9 +835,10 @@ final class PetStore: ObservableObject {
         changed = updated.count != memories.count
         for record in recent {
             let sceneName: String
-            if let track = SoundTrack.all.first(where: { $0.id == record.trackID }),
-               let scene = BossScene.allCases.first(where: { $0.categoryID == track.category }) {
-                sceneName = scene.name
+            if let recordedScene = record.sceneName, !recordedScene.isEmpty {
+                sceneName = recordedScene
+            } else if let track = SoundTrack.all.first(where: { $0.id == record.trackID }) {
+                sceneName = track.bossScene.name
             } else {
                 sceneName = fallbackSceneName
             }
@@ -796,11 +856,21 @@ final class PetStore: ObservableObject {
                         date: record.date,
                         sceneName: sceneName,
                         minutes: targetMinutes,
-                        wornSkinTitle: primaryWornSkinTitle,
+                        wornSkinTitle: primaryWornOutfitTitle ?? "无配饰",
                         sourceRecordID: record.id
                     ),
                     at: 0
                 )
+                changed = true
+            }
+        }
+        if !updated.isEmpty {
+            if !hasEverRecordedMemory {
+                hasEverRecordedMemory = true
+                changed = true
+            }
+            for memory in updated where !visitedSceneNames.contains(memory.sceneName) {
+                visitedSceneNames.insert(memory.sceneName)
                 changed = true
             }
         }
@@ -841,6 +911,18 @@ final class PetStore: ObservableObject {
         neglectState = .normal
         lastEvent = "\(profile.name)贴在屏幕边打呼噜，陪你一起慢慢放松。"
         save()
+    }
+
+    @discardableResult
+    func buyAndUseItemWithFish(_ item: PetItem, cost: Int? = nil) -> Bool {
+        let price = cost ?? Self.careItemFishCost
+        guard fish >= price else {
+            lastEvent = "还差 \(price - fish) 个小鱼干就能补充\(item.rawValue)，陪\(profile.name)听会儿歌就会掉落。"
+            return false
+        }
+        fish -= price
+        inventory[item, default: 0] += 1
+        return useItem(item)
     }
 
     @discardableResult

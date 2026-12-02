@@ -1,4 +1,5 @@
 import Foundation
+import SwiftUI
 import UniformTypeIdentifiers
 
 enum QuietRainAsset {
@@ -230,29 +231,350 @@ struct SoundTrack: Identifiable, Hashable, Codable {
         guard let root = bundle.resourceURL?.appendingPathComponent(audioRoot, isDirectory: true),
               let enumerator = FileManager.default.enumerator(
                 at: root,
-                includingPropertiesForKeys: [.isRegularFileKey],
+                includingPropertiesForKeys: [.isRegularFileKey, .isDirectoryKey],
                 options: [.skipsHiddenFiles, .skipsPackageDescendants]
               ) else { return [] }
 
-        return enumerator.compactMap { item in
-            guard let url = item as? URL,
-                  (try? url.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true,
-                  url.deletingLastPathComponent().lastPathComponent != QuietRainAsset.folder,
-                  isAudioCandidate(url) else { return nil }
-            return AudioFile(
-                url: url,
-                category: url.deletingLastPathComponent().lastPathComponent,
-                name: url.deletingPathExtension().lastPathComponent
+        var results: [AudioFile] = []
+        for case let url as URL in enumerator {
+            let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .isDirectoryKey])
+            if values?.isDirectory == true {
+                if url.lastPathComponent == QuietRainAsset.folder {
+                    enumerator.skipDescendants()
+                }
+                continue
+            }
+            guard values?.isRegularFile == true,
+                  !url.pathComponents.contains(QuietRainAsset.folder),
+                  isAudioCandidate(url) else { continue }
+            results.append(
+                AudioFile(
+                    url: url,
+                    category: url.deletingLastPathComponent().lastPathComponent,
+                    name: url.deletingPathExtension().lastPathComponent
+                )
             )
         }
+        return results
     }
 
-    private static func isAudioCandidate(_ url: URL) -> Bool {
+    static func isAudioCandidate(_ url: URL) -> Bool {
         let pathExtension = url.pathExtension.lowercased()
         guard !pathExtension.isEmpty else { return false }
         // Fast path for bundled formats avoids dozens of UTType lookups during catalog discovery.
         if extraExtensions.contains(pathExtension) { return true }
         return UTType(filenameExtension: pathExtension)?.conforms(to: .audio) == true
+    }
+}
+
+// MARK: - 调音台白噪音目录（15 种注册声景 + Audio/RoomAmbience 自动发现）
+
+enum AmbientZone: String, CaseIterable, Identifiable, Codable {
+    case outdoor = "窗外自然"
+    case indoor = "屋内氛围"
+    case companion = "橘子与底噪"
+
+    var id: String { rawValue }
+    var title: String { rawValue }
+}
+
+struct AmbientSound: Identifiable, Hashable {
+    let id: String
+    let title: String
+    let subtitle: String
+    let icon: String
+    let zone: AmbientZone
+    let tintKey: String
+    let gainScale: Double
+    let preferredFileNames: [String]
+    let audioURL: URL?
+    let isCustomDiscovered: Bool
+
+    var tint: Color {
+        switch tintKey {
+        case "sage": return Self.adaptiveTint(light: Color(red: 0.66, green: 0.33, blue: 0.20), dark: Palette.sage)
+        case "oliveLeaf": return Palette.oliveLeaf
+        case "peach": return Self.adaptiveTint(light: Color(red: 0.72, green: 0.38, blue: 0.17), dark: Palette.peach)
+        case "twilightPlum": return Palette.twilightPlum
+        case "calmSage": return Palette.calmSage
+        case "mistSlate": return Palette.mistSlate
+        case "honeyWarm": return Self.adaptiveTint(light: Color(red: 0.62, green: 0.40, blue: 0.14), dark: Palette.honeyWarm)
+        case "apricotLight": return Self.adaptiveTint(light: Color(red: 0.68, green: 0.42, blue: 0.21), dark: Palette.apricotLight)
+        case "purple": return Palette.purple
+        default: return Palette.calmSage
+        }
+    }
+
+    private static func adaptiveTint(light: Color, dark: Color) -> Color {
+        let day = UIColor(light)
+        let night = UIColor(dark)
+        return Color(uiColor: UIColor { traits in
+            traits.userInterfaceStyle == .dark ? night : day
+        })
+    }
+}
+
+enum AmbientSoundLibrary {
+    static let purrID = "purr"
+    static let folder = QuietRainAsset.folder
+    static let extraFolderName = "16 更多白噪音"
+
+    private struct Spec {
+        let id: String
+        let title: String
+        let subtitle: String
+        let icon: String
+        let zone: AmbientZone
+        let tintKey: String
+        let gainScale: Double
+        let folderName: String
+        let preferredFileNames: [String]
+    }
+
+    private static let specs: [Spec] = [
+        // 窗外自然
+        Spec(id: "rain", title: "细雨", subtitle: "窗台轻滴", icon: "cloud.rain",
+             zone: .outdoor, tintKey: "oliveLeaf", gainScale: 0.85,
+             folderName: "01 细雨", preferredFileNames: ["rain", "quiet-window-rain", "细雨", "雨声"]),
+        Spec(id: "thunder", title: "远雷", subtitle: "云层低滚", icon: "cloud.bolt",
+             zone: .outdoor, tintKey: "mistSlate", gainScale: 0.85,
+             folderName: "02 远雷", preferredFileNames: ["thunder", "远雷", "雷声"]),
+        Spec(id: "waves", title: "海浪", subtitle: "温柔潮汐", icon: "water.waves",
+             zone: .outdoor, tintKey: "calmSage", gainScale: 0.42,
+             folderName: "03 海浪", preferredFileNames: ["waves", "soft-tides", "海浪"]),
+        Spec(id: "wind", title: "林风", subtitle: "松林晚风", icon: "wind",
+             zone: .outdoor, tintKey: "oliveLeaf", gainScale: 0.65,
+             folderName: "04 林风", preferredFileNames: ["wind", "林风", "风声"]),
+        Spec(id: "birds", title: "鸟鸣", subtitle: "林间晨鸟", icon: "bird",
+             zone: .outdoor, tintKey: "honeyWarm", gainScale: 0.68,
+             folderName: "05 鸟鸣", preferredFileNames: ["birds", "鸟鸣", "鸟叫"]),
+        Spec(id: "stream", title: "溪流", subtitle: "山涧流水", icon: "drop",
+             zone: .outdoor, tintKey: "calmSage", gainScale: 0.65,
+             folderName: "06 溪流", preferredFileNames: ["stream", "溪流", "流水"]),
+        Spec(id: "crickets", title: "虫鸣", subtitle: "夏夜草虫", icon: "moon.stars",
+             zone: .outdoor, tintKey: "twilightPlum", gainScale: 0.24,
+             folderName: "07 虫鸣", preferredFileNames: ["crickets", "虫鸣", "夏夜虫鸣"]),
+        Spec(id: "snow_wind", title: "风雪", subtitle: "窗外落雪", icon: "snowflake",
+             zone: .outdoor, tintKey: "mistSlate", gainScale: 0.30,
+             folderName: "08 风雪", preferredFileNames: ["snow_wind", "snow-wind", "风雪"]),
+
+        // 屋内氛围
+        Spec(id: "hearth", title: "炉火", subtitle: "木柴微响", icon: "flame",
+             zone: .indoor, tintKey: "peach", gainScale: 0.72,
+             folderName: "09 炉火", preferredFileNames: ["hearth", "fire", "炉火", "壁炉"]),
+        Spec(id: "writing", title: "写字", subtitle: "笔尖翻页", icon: "pencil.line",
+             zone: .indoor, tintKey: "honeyWarm", gainScale: 0.90,
+             folderName: "10 写字", preferredFileNames: ["writing", "写字", "翻书"]),
+        Spec(id: "tram", title: "铁轨", subtitle: "末班车厢", icon: "tram",
+             zone: .indoor, tintKey: "mistSlate", gainScale: 0.38,
+             folderName: "11 铁轨", preferredFileNames: ["tram", "铁轨", "深夜铁轨"]),
+        Spec(id: "windchime", title: "风铃", subtitle: "檐下清响", icon: "bell",
+             zone: .indoor, tintKey: "apricotLight", gainScale: 0.68,
+             folderName: "12 风铃", preferredFileNames: ["windchime", "风铃"]),
+
+        // 橘子与底噪
+        Spec(id: purrID, title: "呼噜", subtitle: "猫猫呼噜", icon: "pawprint",
+             zone: .companion, tintKey: "twilightPlum", gainScale: 0.85,
+             folderName: "13 呼噜", preferredFileNames: ["purr", "呼噜"]),
+        Spec(id: "pink_noise", title: "粉红噪", subtitle: "柔和遮噪", icon: "waveform",
+             zone: .companion, tintKey: "sage", gainScale: 0.30,
+             folderName: "14 粉红噪", preferredFileNames: ["pink_noise", "pink-noise", "粉红噪声", "粉红噪"]),
+        Spec(id: "brown_noise", title: "布朗噪", subtitle: "深空低鸣", icon: "waveform.circle",
+             zone: .companion, tintKey: "purple", gainScale: 0.36,
+             folderName: "15 布朗噪", preferredFileNames: ["brown_noise", "brown-noise", "布朗噪声", "布朗噪"])
+    ]
+
+    private static let catalog: (all: [AmbientSound], byID: [String: AmbientSound]) = buildCatalog(in: .main)
+
+    static var all: [AmbientSound] { catalog.all }
+    static var customSounds: [AmbientSound] { catalog.all.filter(\.isCustomDiscovered) }
+
+    static func sound(for id: String) -> AmbientSound {
+        catalog.byID[id] ?? catalog.byID["rain"] ?? catalog.all[0]
+    }
+
+    static func contains(_ id: String) -> Bool {
+        catalog.byID[id] != nil
+    }
+
+    static func sounds(in zone: AmbientZone, includeCustom: Bool = false) -> [AmbientSound] {
+        catalog.all.filter { $0.zone == zone && (includeCustom || !$0.isCustomDiscovered) }
+    }
+
+    private static func buildCatalog(in bundle: Bundle) -> (all: [AmbientSound], byID: [String: AmbientSound]) {
+        let rootFolderURL = bundle.resourceURL?
+            .appendingPathComponent("Audio", isDirectory: true)
+            .appendingPathComponent(folder, isDirectory: true)
+        let rootFiles = rootFolderURL.map { audioFiles(in: $0) } ?? []
+        let childDirs = rootFolderURL.map { subdirectories(in: $0) } ?? []
+
+        var claimedRootKeys: Set<String> = []
+        var claimedDirs: Set<String> = [extraFolderName]
+
+        var result: [AmbientSound] = specs.map { spec in
+            claimedDirs.insert(spec.folderName)
+            var matchedURL: URL?
+
+            // 1. 优先读取对应子文件夹内拖入的任意音频文件（无需修改文件名）
+            if let folderURL = rootFolderURL?.appendingPathComponent(spec.folderName, isDirectory: true),
+               let firstInFolder = audioFiles(in: folderURL).first {
+                matchedURL = firstInFolder.url
+            }
+
+            // 2. 匹配根目录遗留/平铺的兼容文件名并标记为已认领（避免 quiet-window-rain.wav 被误当成自定义白噪音）
+            for name in spec.preferredFileNames {
+                let lowered = name.lowercased()
+                if let hit = rootFiles.first(where: { $0.stemLowercased == lowered }) {
+                    claimedRootKeys.insert(hit.stemLowercased)
+                    if matchedURL == nil {
+                        matchedURL = hit.url
+                    }
+                    break
+                }
+            }
+
+            // 3. 兼容已有兜底资源路径
+            if matchedURL == nil {
+                matchedURL = fallbackBundledURL(for: spec.id, in: bundle)
+            }
+
+            return AmbientSound(
+                id: spec.id,
+                title: spec.title,
+                subtitle: spec.subtitle,
+                icon: spec.icon,
+                zone: spec.zone,
+                tintKey: spec.tintKey,
+                gainScale: spec.gainScale,
+                preferredFileNames: spec.preferredFileNames,
+                audioURL: matchedURL,
+                isCustomDiscovered: false
+            )
+        }
+
+        var customEntries: [AmbientSound] = []
+
+        // A. 16 更多白噪音 目录下的全部音频文件
+        if let extraURL = rootFolderURL?.appendingPathComponent(extraFolderName, isDirectory: true) {
+            for file in audioFiles(in: extraURL) {
+                let title = file.stem.replacingOccurrences(of: "_", with: " ")
+                customEntries.append(
+                    AmbientSound(
+                        id: "custom/\(file.stem)",
+                        title: title,
+                        subtitle: "自定义白噪音",
+                        icon: "waveform",
+                        zone: .outdoor,
+                        tintKey: "calmSage",
+                        gainScale: 0.40,
+                        preferredFileNames: [file.stem],
+                        audioURL: file.url,
+                        isCustomDiscovered: true
+                    )
+                )
+            }
+        }
+
+        // B. 根目录平铺且未被 15 个内置项认领的音频文件
+        for file in rootFiles where !claimedRootKeys.contains(file.stemLowercased) {
+            let title = file.stem.replacingOccurrences(of: "_", with: " ")
+            customEntries.append(
+                AmbientSound(
+                    id: "custom/\(file.stem)",
+                    title: title,
+                    subtitle: "自定义白噪音",
+                    icon: "waveform",
+                    zone: .outdoor,
+                    tintKey: "calmSage",
+                    gainScale: 0.40,
+                    preferredFileNames: [file.stem],
+                    audioURL: file.url,
+                    isCustomDiscovered: true
+                )
+            )
+        }
+
+        // C. 用户自行在 RoomAmbience 下新建的子文件夹（如「17 雨打芭蕉」）
+        for dir in childDirs where !claimedDirs.contains(dir.lastPathComponent) {
+            guard let firstFile = audioFiles(in: dir).first else { continue }
+            let rawName = dir.lastPathComponent.replacingOccurrences(of: "_", with: " ")
+            let stripped = rawName.replacingOccurrences(
+                of: #"^\d+[\s._-]*"#,
+                with: "",
+                options: .regularExpression
+            )
+            let title = stripped.isEmpty ? rawName : stripped
+            customEntries.append(
+                AmbientSound(
+                    id: "custom/folder/\(dir.lastPathComponent)",
+                    title: title,
+                    subtitle: "自定义白噪音",
+                    icon: "waveform",
+                    zone: .outdoor,
+                    tintKey: "calmSage",
+                    gainScale: 0.40,
+                    preferredFileNames: [firstFile.stem],
+                    audioURL: firstFile.url,
+                    isCustomDiscovered: true
+                )
+            )
+        }
+
+        var seenCustomIDs: Set<String> = []
+        let uniqueCustom = customEntries
+            .filter { seenCustomIDs.insert($0.id).inserted }
+            .sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+
+        result.append(contentsOf: uniqueCustom)
+        let byID = Dictionary(result.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+        return (result, byID)
+    }
+
+    private struct RoomFile {
+        let url: URL
+        let stem: String
+        var stemLowercased: String { stem.lowercased() }
+    }
+
+    private static func audioFiles(in folderURL: URL) -> [RoomFile] {
+        guard let files = try? FileManager.default.contentsOfDirectory(
+            at: folderURL,
+            includingPropertiesForKeys: [.isRegularFileKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+
+        return files
+            .filter {
+                (try? $0.resourceValues(forKeys: [.isRegularFileKey]).isRegularFile) == true &&
+                    SoundTrack.isAudioCandidate($0)
+            }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+            .map { RoomFile(url: $0, stem: $0.deletingPathExtension().lastPathComponent) }
+    }
+
+    private static func subdirectories(in folderURL: URL) -> [URL] {
+        guard let items = try? FileManager.default.contentsOfDirectory(
+            at: folderURL,
+            includingPropertiesForKeys: [.isDirectoryKey],
+            options: [.skipsHiddenFiles]
+        ) else { return [] }
+
+        return items
+            .filter { (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true }
+            .sorted { $0.lastPathComponent.localizedStandardCompare($1.lastPathComponent) == .orderedAscending }
+    }
+
+    private static func fallbackBundledURL(for soundID: String, in bundle: Bundle) -> URL? {
+        switch soundID {
+        case "waves":
+            return bundle.url(forResource: "soft-tides", withExtension: "wav", subdirectory: "Audio/05 其他")
+        case purrID:
+            return ["m4a", "mp3", "wav"].compactMap {
+                bundle.url(forResource: "purr", withExtension: $0)
+            }.first
+        default:
+            return nil
+        }
     }
 }
 

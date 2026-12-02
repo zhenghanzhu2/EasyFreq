@@ -142,7 +142,7 @@ struct LibraryListView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                         Text("\(record.score)")
                             .font(.display(26))
-                            .foregroundStyle(Palette.peach)
+                            .foregroundStyle(Palette.paperButtonFill)
                     }
                     .padding(15)
                     .paperCard(cornerRadius: 18, shadowRadius: 6)
@@ -160,10 +160,10 @@ private enum SettingsDestination: Hashable {
 
 struct SettingsView: View {
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.colorScheme) private var colorScheme
     @AppStorage("quietflow.appearance") private var appTheme: AppTheme = .dark
 
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @AppStorage(LiquidGlassSettings.enabledKey) private var liquidGlassEnabled = true
     @AppStorage(LiquidGlassSettings.intensityKey) private var liquidGlassIntensity = LiquidGlassSettings.defaultIntensity
 
@@ -180,7 +180,7 @@ struct SettingsView: View {
                             ForEach(AppTheme.allCases) { theme in
                                 let selected = appTheme == theme
                                 Button {
-                                    withAnimation(.easeInOut(duration: 0.2)) {
+                                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.2)) {
                                         appTheme = theme
                                     }
                                 } label: {
@@ -198,6 +198,7 @@ struct SettingsView: View {
                                 }
                                 .buttonStyle(.pressFeedback)
                                 .accessibilityLabel(theme.title)
+                                .accessibilityAddTraits(selected ? .isSelected : [])
                             }
                         }
                         .padding(16)
@@ -271,7 +272,8 @@ struct SettingsView: View {
                         .padding(16)
                     }
 
-                    Text("轻松频率 0.4 · iPhone 本地体验")
+                    let appVersion = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "1.0"
+                    Text("轻松频率 \(appVersion) · iPhone 本地体验")
                         .font(.bodyFont(11.5))
                         .foregroundStyle(Palette.muted.opacity(0.8))
                         .frame(maxWidth: .infinity)
@@ -307,7 +309,6 @@ struct SettingsView: View {
                     onComplete: { _ in showingOnboardingReplay = false },
                     onSkip: { showingOnboardingReplay = false }
                 )
-                .preferredColorScheme(appTheme.colorScheme ?? colorScheme)
             }
         }
     }
@@ -337,17 +338,20 @@ struct SettingsView: View {
             .opacity(liquidGlassEnabled && !reduceTransparency ? 1 : 0.5)
 
             ZStack(alignment: .trailing) {
-                BossSceneArt(scene: .sea, active: false, painterly: true, maxPixelSize: 320)
-                    .accessibilityHidden(true)
+                Color.clear
                 Label("效果预览", systemImage: "sun.horizon")
                     .font(.bodyFont(12, weight: .semibold))
+                    .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
                     .padding(.horizontal, 13)
                     .padding(.vertical, 9)
                     .warmGlassPill(in: Capsule())
                     .padding(11)
             }
-            .frame(height: 66)
-            .clipped()
+            .frame(minHeight: 66)
+            .background {
+                BossSceneArt(scene: .sea, active: false, painterly: true, maxPixelSize: 320)
+                    .accessibilityHidden(true)
+            }
             .clipShape(RoundedRectangle(cornerRadius: 12))
 
             if reduceTransparency {
@@ -527,15 +531,15 @@ struct CheckInContainerView: View {
                                 .lineSpacing(4)
                             Text("开始自查")
                                 .font(.bodyFont(14, weight: .semibold))
-                                .foregroundStyle(Palette.sage)
+                                .foregroundStyle(Palette.paperButtonFill)
                                 .padding(.horizontal, 18)
                                 .padding(.vertical, 10)
-                                .background(Palette.background.opacity(0.92), in: Capsule())
+                                .background(Palette.background.opacity(0.94), in: Capsule())
                         }
-                        .foregroundStyle(Palette.background)
+                        .foregroundStyle(Palette.paperButtonInk)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(20)
-                        .background(Palette.sage, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
+                        .background(Palette.paperButtonFill, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
                     }
                     .buttonStyle(.pressFeedback)
                 }
@@ -548,54 +552,62 @@ struct CheckInContainerView: View {
     }
 
     private func questionView(kind: CheckInKind) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
-            VStack(alignment: .leading, spacing: 10) {
-                Text("\(kind.title) · 第 \(step + 1)/\(kind.questions.count) 题")
-                    .font(.bodyFont(13, weight: .medium))
-                    .foregroundStyle(Palette.sage)
-                ProgressView(value: Double(step), total: Double(kind.questions.count))
-                    .tint(Palette.sage)
-            }
-            Text("最近两周，这句话与你的感受有多相符？")
-                .font(.bodyFont(13))
-                .foregroundStyle(Palette.muted)
-            Text(kind.questions[step])
-                .font(.display(27))
-                .foregroundStyle(Palette.text)
-                .lineSpacing(6)
-                .padding(.bottom, 8)
-            VStack(spacing: 12) {
-                let questionIndex = step
-                ForEach(Array(CheckInOptions.titles.enumerated()), id: \.offset) { index, title in
-                    Button {
-                        answer(index, for: questionIndex)
-                    } label: {
-                        HStack {
-                            Text(title)
-                                .font(.bodyFont(16, weight: .medium))
-                            Spacer()
-                            Image(systemName: "chevron.right")
-                                .font(.system(size: 12))
-                                .foregroundStyle(Palette.muted)
+        ResponsiveScrollView(showsIndicators: false) {
+            VStack(alignment: .leading, spacing: 24) {
+                VStack(alignment: .leading, spacing: 10) {
+                    Text("\(kind.title) · 第 \(step + 1)/\(kind.questions.count) 题")
+                        .font(.bodyFont(13, weight: .medium))
+                        .foregroundStyle(Palette.sage)
+                    ProgressView(value: Double(step), total: Double(kind.questions.count))
+                        .tint(Palette.sage)
+                }
+                Text("最近两周，这句话与你的感受有多相符？")
+                    .font(.bodyFont(13))
+                    .foregroundStyle(Palette.muted)
+                Text(kind.questions[step])
+                    .font(.display(27))
+                    .foregroundStyle(Palette.text)
+                    .lineSpacing(6)
+                    .padding(.bottom, 8)
+                VStack(spacing: 12) {
+                    let questionIndex = step
+                    ForEach(Array(CheckInOptions.titles.enumerated()), id: \.offset) { index, title in
+                        Button {
+                            answer(index, for: questionIndex)
+                        } label: {
+                            HStack {
+                                Text(title)
+                                    .font(.bodyFont(16, weight: .medium))
+                                Spacer()
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 12))
+                                    .foregroundStyle(Palette.muted)
+                            }
+                            .foregroundStyle(Palette.text)
+                            .padding(18)
+                            .paperCard(cornerRadius: 18, shadowRadius: 6)
                         }
-                        .foregroundStyle(Palette.text)
-                        .padding(18)
-                        .paperCard(cornerRadius: 18, shadowRadius: 6)
+                        .buttonStyle(.pressFeedback)
+                    }
+                }
+                if step > 0 {
+                    Button {
+                        guard step > 0, !answers.isEmpty, completedRecord == nil else { return }
+                        answers.removeLast()
+                        step -= 1
+                    } label: {
+                        Text("上一题")
+                            .font(.bodyFont(14, weight: .medium))
+                            .foregroundStyle(Palette.muted)
+                            .frame(minHeight: 44, alignment: .leading)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressFeedback)
                 }
             }
-            Spacer()
-            if step > 0 {
-                Button("上一题") {
-                    answers.removeLast()
-                    step -= 1
-                }
-                .font(.bodyFont(14, weight: .medium))
-                .foregroundStyle(Palette.muted)
-            }
+            .padding(20)
+            .padding(.bottom, 12)
         }
-        .padding(20)
     }
 
     private func answer(_ value: Int, for questionIndex: Int) {
@@ -609,37 +621,44 @@ struct CheckInContainerView: View {
     }
 
     private func resultView(record: CheckInRecord) -> some View {
-        VStack(spacing: 24) {
-            Spacer()
-            Image(systemName: "checkmark.circle.fill")
-                .font(.system(size: 66))
-                .foregroundStyle(Palette.sage)
-            Text("这一次感受，已被认真记录")
-                .font(.display(24))
-                .foregroundStyle(Palette.text)
-                .multilineTextAlignment(.center)
-            Text("\(record.score) / \(record.maximumScore)")
-                .font(.display(48))
-                .foregroundStyle(Palette.peach)
-            Text(record.summary)
-                .font(.bodyFont(16))
-                .foregroundStyle(Palette.text)
-                .multilineTextAlignment(.center)
-                .lineSpacing(5)
-                .padding(.horizontal, 10)
-            Text("分数只用于和自己的身体感受做对照，不用于诊断。如果不适持续或影响生活，请考虑寻求专业支持。")
-                .font(.bodyFont(12))
-                .foregroundStyle(Palette.muted)
-                .multilineTextAlignment(.center)
-                .lineSpacing(3)
-            Spacer()
-            Button("完成") { dismiss() }
-                .font(.bodyFont(16, weight: .semibold))
-                .foregroundStyle(Palette.background)
-                .frame(maxWidth: .infinity)
-                .padding(.vertical, 16)
-                .background(Palette.sage, in: Capsule())
+        ResponsiveScrollView(showsIndicators: false) {
+            VStack(spacing: 24) {
+                Image(systemName: "checkmark.circle.fill")
+                    .font(.system(size: 66))
+                    .foregroundStyle(Palette.sage)
+                    .padding(.top, 24)
+                Text("这一次感受，已被认真记录")
+                    .font(.display(24))
+                    .foregroundStyle(Palette.text)
+                    .multilineTextAlignment(.center)
+                Text("\(record.score) / \(record.maximumScore)")
+                    .font(.display(48))
+                    .foregroundStyle(Palette.paperButtonFill)
+                Text(record.summary)
+                    .font(.bodyFont(16))
+                    .foregroundStyle(Palette.text)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(5)
+                    .padding(.horizontal, 10)
+                Text("分数只用于和自己的身体感受做对照，不用于诊断。如果不适持续或影响生活，请考虑寻求专业支持。")
+                    .font(.bodyFont(12))
+                    .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.center)
+                    .lineSpacing(3)
+                Button {
+                    dismiss()
+                } label: {
+                    Text("完成")
+                        .font(.bodyFont(16, weight: .semibold))
+                        .foregroundStyle(Palette.paperButtonInk)
+                        .frame(maxWidth: .infinity, minHeight: 50)
+                        .background(Palette.paperButtonFill, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(.pressFeedback)
+                .padding(.top, 12)
+            }
+            .padding(24)
         }
-        .padding(24)
     }
 }

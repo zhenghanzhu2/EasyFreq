@@ -38,7 +38,7 @@ struct WeatherSnapshot: Equatable, Codable {
     var effectiveIsDay: Bool {
         let hour = Calendar.current.component(.hour, from: Date())
         let localDay = (6..<19).contains(hour)
-        if let fetchedAt, abs(Date().timeIntervalSince(fetchedAt)) < 7200 {
+        if let fetchedAt, (0..<7200).contains(Date().timeIntervalSince(fetchedAt)) {
             if (8...17).contains(hour) { return true }
             if hour >= 22 || hour <= 4 { return false }
             return isDay
@@ -200,23 +200,54 @@ final class WeatherService: NSObject, ObservableObject {
     }
 
     @Published private(set) var state: State = .idle
+    @Published private(set) var isRefreshing = false
 
     private let manager = CLLocationManager()
     private var didRequest = false
     private var isLocating = false
     private var locateTimeoutTask: Task<Void, Never>?
+    private var lastFailureAt: Date?
+    private let failureCooldown: TimeInterval = 300
     private let cacheKey = "context.weather.cache"
+
+    private var isInFailureCooldown: Bool {
+        lastFailureAt.map { Date().timeIntervalSince($0) < failureCooldown } ?? false
+    }
 
     override init() {
         super.init()
         manager.delegate = self
         manager.desiredAccuracy = kCLLocationAccuracyThreeKilometers
+        let status = manager.authorizationStatus
+        if status == .denied || status == .restricted {
+            clearCachedWeather()
+            state = .denied
+            return
+        }
         if let data = UserDefaults.standard.data(forKey: cacheKey),
-           let snap = try? JSONDecoder().decode(WeatherSnapshot.self, from: data) {
+           let snap = try? JSONDecoder().decode(WeatherSnapshot.self, from: data),
+           isSnapshotValid(snap) {
             let hour = Calendar.current.component(.hour, from: Date())
             let suggestion = ContextAdvisor.suggest(weather: snap, hour: hour)
             state = .loaded(snap, suggestion)
         }
+    }
+
+    private func isSnapshotValid(_ snap: WeatherSnapshot) -> Bool {
+        guard let fetchedAt = snap.fetchedAt else { return false }
+        return (0..<(3 * 3600)).contains(Date().timeIntervalSince(fetchedAt))
+    }
+
+    private func clearCachedWeather() {
+        UserDefaults.standard.removeObject(forKey: cacheKey)
+        UserDefaults.standard.removeObject(forKey: "\(cacheKey).suggestion")
+    }
+
+    var isCacheStale: Bool {
+        guard case .loaded(let snapshot, _) = state, let date = snapshot.fetchedAt else {
+            return true
+        }
+        return Date().timeIntervalSince(date) >= 1800
     }
 
     var ticketSummary: String? {
@@ -228,7 +259,7 @@ final class WeatherService: NSObject, ObservableObject {
     }
 
     func refreshIfNeeded() {
-        if ticketSummary == nil { refresh() }
+        refresh(userInitiated: false)
     }
 
     private func cache(_ snap: WeatherSnapshot, _ suggestion: ContextSuggestion) {
@@ -240,43 +271,75 @@ final class WeatherService: NSObject, ObservableObject {
         }
     }
 
-    func refresh() {
-        guard !isLocating else { return }
+    func refresh(userInitiated: Bool = false) {
+        guard !isLocating && !isRefreshing else { return }
+        if !userInitiated {
+            if case .loaded(let snap, _) = state, isSnapshotValid(snap), !isCacheStale {
+                return
+            }
+            if isInFailureCooldown {
+                return
+            }
+        } else {
+            lastFailureAt = nil
+        }
         let status = manager.authorizationStatus
         switch status {
         case .authorizedWhenInUse, .authorizedAlways:
-            if case .loaded = state {} else { state = .locating }
+            if case .loaded(let snap, _) = state, isSnapshotValid(snap) {} else { state = .locating }
             startLocationRequest()
         case .notDetermined:
+            guard userInitiated else { return }
             didRequest = true
-            state = .locating
+            isRefreshing = true
+            if case .loaded(let snap, _) = state, isSnapshotValid(snap) {} else { state = .locating }
+            locateTimeoutTask?.cancel()
+            locateTimeoutTask = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .seconds(15))
+                guard let self, !Task.isCancelled else { return }
+                if self.manager.authorizationStatus == .notDetermined && !self.isLocating {
+                    self.isRefreshing = false
+                    self.lastFailureAt = Date()
+                    if case .loaded(let snap, _) = self.state, self.isSnapshotValid(snap) {} else {
+                        self.state = .failed
+                    }
+                }
+            }
             manager.requestWhenInUseAuthorization()
         case .denied, .restricted:
             isLocating = false
+            isRefreshing = false
             locateTimeoutTask?.cancel()
             locateTimeoutTask = nil
+            lastFailureAt = nil
+            clearCachedWeather()
             state = .denied
         @unknown default:
             isLocating = false
-            if case .loaded = state {} else { state = .failed }
+            isRefreshing = false
+            if case .loaded(let snap, _) = state, isSnapshotValid(snap) {} else { state = .failed }
         }
     }
 
     private func startLocationRequest() {
+        locationRequestID = UUID()
         isLocating = true
+        isRefreshing = true
         locateTimeoutTask?.cancel()
         locateTimeoutTask = Task { @MainActor [weak self] in
             try? await Task.sleep(for: .seconds(12))
             guard let self, !Task.isCancelled, self.isLocating else { return }
             self.isLocating = false
-            if case .loaded = self.state {} else {
+            self.isRefreshing = false
+            self.lastFailureAt = Date()
+            if case .loaded(let snap, _) = self.state, self.isSnapshotValid(snap) {} else {
                 self.state = .failed
             }
         }
         manager.requestLocation()
     }
 
-    private func fetchWeather(at location: CLLocation, requestID: UUID) {
+    private func fetchWeather(at location: CLLocation, requestID: UUID, fallbackCity: String) {
         var components = URLComponents(string: "https://api.open-meteo.com/v1/forecast")!
         components.queryItems = [
             URLQueryItem(name: "latitude", value: String(location.coordinate.latitude)),
@@ -285,9 +348,12 @@ final class WeatherService: NSObject, ObservableObject {
             URLQueryItem(name: "timezone", value: "auto")
         ]
         guard let url = components.url else {
-            if case .loaded = state {} else { state = .failed }
+            isRefreshing = false
+            lastFailureAt = Date()
+            if case .loaded(let snap, _) = state, isSnapshotValid(snap) {} else { state = .failed }
             return
         }
+        isRefreshing = true
         URLSession.shared.dataTask(with: url) { [weak self] data, _, _ in
             guard let data, let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
                   let current = json["current"] as? [String: Any],
@@ -298,7 +364,9 @@ final class WeatherService: NSObject, ObservableObject {
                   let isDay = current["is_day"] as? Int else {
                 Task { @MainActor in
                     guard let self, self.locationRequestID == requestID else { return }
-                    if case .loaded = self.state {} else { self.state = .failed }
+                    self.isRefreshing = false
+                    self.lastFailureAt = Date()
+                    if case .loaded(let snap, _) = self.state, self.isSnapshotValid(snap) {} else { self.state = .failed }
                 }
                 return
             }
@@ -306,8 +374,13 @@ final class WeatherService: NSObject, ObservableObject {
             Task { @MainActor in
                 guard let self, self.locationRequestID == requestID else { return }
                 self.loadedRequestID = requestID
+                self.isRefreshing = false
+                self.lastFailureAt = nil
+                let city = !self.cityName.isEmpty && self.cityResolvedRequestID == requestID
+                    ? self.cityName
+                    : fallbackCity
                 let snap = WeatherSnapshot(
-                    city: self.cityName,
+                    city: city,
                     temperature: temp,
                     feelsLike: feels,
                     humidity: humidity,
@@ -326,12 +399,17 @@ final class WeatherService: NSObject, ObservableObject {
     private var cityName = ""
     private var locationRequestID = UUID()
     private var loadedRequestID: UUID?
+    private var cityResolvedRequestID: UUID?
 
     private func resolveCityAndFetchWeather(_ location: CLLocation) {
         let requestID = UUID()
         locationRequestID = requestID
-        cityName = ""
-        fetchWeather(at: location, requestID: requestID)
+        let fallbackCity: String = {
+            if !cityName.isEmpty { return cityName }
+            if case .loaded(let snap, _) = state { return snap.city }
+            return ""
+        }()
+        fetchWeather(at: location, requestID: requestID, fallbackCity: fallbackCity)
         guard #available(iOS 26.0, *) else { return }
 
         Task { [weak self] in
@@ -341,7 +419,8 @@ final class WeatherService: NSObject, ObservableObject {
                   let resolved = mapItems.first?.addressRepresentations?.cityName,
                   self.locationRequestID == requestID, !resolved.isEmpty else { return }
             self.cityName = resolved
-            if self.loadedRequestID == requestID, case .loaded(var snap, let suggestion) = self.state, snap.city.isEmpty {
+            self.cityResolvedRequestID = requestID
+            if self.loadedRequestID == requestID, case .loaded(var snap, let suggestion) = self.state, snap.city != resolved {
                 snap.city = resolved
                 self.cache(snap, suggestion)
                 self.state = .loaded(snap, suggestion)
@@ -354,6 +433,7 @@ extension WeatherService: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
         guard let location = locations.last else { return }
         Task { @MainActor in
+            guard self.isLocating else { return }
             self.isLocating = false
             self.locateTimeoutTask?.cancel()
             self.locateTimeoutTask = nil
@@ -364,9 +444,11 @@ extension WeatherService: CLLocationManagerDelegate {
     nonisolated func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         Task { @MainActor in
             self.isLocating = false
+            self.isRefreshing = false
+            self.lastFailureAt = Date()
             self.locateTimeoutTask?.cancel()
             self.locateTimeoutTask = nil
-            if case .loaded = self.state {
+            if case .loaded(let snap, _) = self.state, self.isSnapshotValid(snap) {
                 return
             }
             self.state = .failed
@@ -377,18 +459,20 @@ extension WeatherService: CLLocationManagerDelegate {
         Task { @MainActor in
             switch manager.authorizationStatus {
             case .authorizedWhenInUse, .authorizedAlways:
+                guard !self.isLocating, !self.isRefreshing, !self.isInFailureCooldown else { return }
                 if self.didRequest || self.state == .locating || self.state == .idle {
                     self.didRequest = true
-                    if case .loaded = self.state {} else { self.state = .locating }
-                    if !self.isLocating {
-                        self.startLocationRequest()
-                    }
+                    if case .loaded(let snap, _) = self.state, self.isSnapshotValid(snap) {} else { self.state = .locating }
+                    self.startLocationRequest()
                 }
             case .denied, .restricted:
                 self.isLocating = false
+                self.isRefreshing = false
                 self.locateTimeoutTask?.cancel()
                 self.locateTimeoutTask = nil
+                self.lastFailureAt = nil
                 self.locationRequestID = UUID()
+                self.clearCachedWeather()
                 self.state = .denied
             case .notDetermined:
                 break

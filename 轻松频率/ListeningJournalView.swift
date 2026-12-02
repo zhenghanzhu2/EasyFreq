@@ -25,8 +25,10 @@ struct ListeningJournalView: View {
         }
     }
 
-    private var selectedDayMinutes: Int {
-        Int(selectedDayRecords.reduce(0) { $0 + $1.seconds } / 60)
+    private var selectedDayDisplayMinutes: Int {
+        guard !selectedDayRecords.isEmpty else { return 0 }
+        let totalMinutes = selectedDayRecords.reduce(0) { $0 + $1.seconds } / 60
+        return max(1, Int(totalMinutes.rounded()))
     }
 
     private var selectedDayMemories: [ListeningMemory] {
@@ -69,7 +71,8 @@ struct ListeningJournalView: View {
                 displayedMonth = calendar.date(byAdding: .month, value: -1, to: displayedMonth) ?? displayedMonth
             } label: {
                 Image(systemName: "chevron.left")
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("上个月")
             Spacer()
@@ -81,7 +84,8 @@ struct ListeningJournalView: View {
                 displayedMonth = calendar.date(byAdding: .month, value: 1, to: displayedMonth) ?? displayedMonth
             } label: {
                 Image(systemName: "chevron.right")
-                    .frame(width: 38, height: 38)
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .accessibilityLabel("下个月")
         }
@@ -107,13 +111,16 @@ struct ListeningJournalView: View {
         } label: {
             Text(title)
                 .font(.bodyFont(12, weight: selected ? .semibold : .regular))
-                .foregroundStyle(selected ? Palette.surface : Palette.text.opacity(0.72))
+                .foregroundStyle(selected ? Palette.paperButtonInk : Palette.text.opacity(0.84))
                 .padding(.horizontal, 13)
                 .padding(.vertical, 8)
-                .background(selected ? Palette.sage : Palette.surface.opacity(0.55), in: Capsule())
-                .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
+                .background(selected ? Palette.paperButtonFill : Palette.surface.opacity(0.55), in: Capsule())
+                .overlay(Capsule().stroke(selected ? Palette.paperButtonFill : Palette.border, lineWidth: 1))
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
         }
         .buttonStyle(.pressFeedback)
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var calendarGrid: some View {
@@ -135,13 +142,16 @@ struct ListeningJournalView: View {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 4), count: 7), spacing: 10) {
                 ForEach(days.indices, id: \.self) { index in
                     if let date = days[index] {
-                        dayCell(date, minutes: Int((secondsByDay[date] ?? 0) / 60), hasTicket: savedDays.contains(date))
+                        let seconds = secondsByDay[date] ?? 0
+                        let minutes = seconds > 0 ? max(1, Int((seconds / 60).rounded())) : 0
+                        dayCell(date, minutes: minutes, hasTicket: savedDays.contains(date))
                     } else {
-                        Color.clear.frame(height: 46)
+                        Color.clear.frame(minHeight: 46)
                     }
                 }
             }
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .padding(14)
         .paperCard(cornerRadius: 22, shadowRadius: 8)
     }
@@ -152,10 +162,11 @@ struct ListeningJournalView: View {
         let firstWeekday = calendar.component(.weekday, from: interval.start)
         let leading = (firstWeekday + 5) % 7
         days.append(contentsOf: Array(repeating: nil, count: leading))
-        var date = interval.start
+        var date = calendar.startOfDay(for: interval.start)
         while date < interval.end {
             days.append(date)
-            date = calendar.date(byAdding: .day, value: 1, to: date) ?? interval.end
+            guard let next = calendar.date(byAdding: .day, value: 1, to: date) else { break }
+            date = calendar.startOfDay(for: next)
         }
         return days
     }
@@ -170,24 +181,27 @@ struct ListeningJournalView: View {
                 Text("\(calendar.component(.day, from: date))")
                     .font(.bodyFont(13, weight: selected ? .semibold : .medium))
                 if minutes > 0 {
-                    Text("\(minutes)m")
+                    Text("\(minutes)分")
                         .font(.bodyFont(9, weight: .medium))
-                        .foregroundStyle(selected ? Palette.surface : Palette.sage)
+                        .foregroundStyle(selected ? Palette.paperButtonInk : Palette.sage)
                 } else if hasTicket {
-                    Image(systemName: "ticket").font(.caption2).foregroundStyle(Palette.sage)
+                    Image(systemName: "ticket")
+                        .font(.caption2)
+                        .foregroundStyle(selected ? Palette.paperButtonInk : Palette.sage)
                 } else {
                     Circle()
-                        .fill(Palette.border)
+                        .fill(selected ? Palette.paperButtonInk.opacity(0.65) : Palette.border)
                         .frame(width: 3, height: 3)
                 }
             }
-            .foregroundStyle(selected ? Palette.surface : Palette.text)
-            .frame(maxWidth: .infinity)
-            .frame(height: 46)
-            .background(selected ? Palette.sage : (minutes > 0 ? Palette.peach.opacity(0.13) : Color.clear), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
+            .foregroundStyle(selected ? Palette.paperButtonInk : Palette.text)
+            .padding(.vertical, 6)
+            .frame(maxWidth: .infinity, minHeight: 46)
+            .background(selected ? Palette.paperButtonFill : (minutes > 0 ? Palette.peach.opacity(0.13) : Color.clear), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
         }
         .buttonStyle(.pressFeedback)
         .accessibilityLabel("\(date.formatted(date: .abbreviated, time: .omitted))，\(detail)")
+        .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
     private var monthlyListeningSeconds: [Date: TimeInterval] {
@@ -201,6 +215,9 @@ struct ListeningJournalView: View {
 
     private func sceneMatches(_ record: ListeningRecord) -> Bool {
         guard let sceneFilter else { return true }
+        if let recordedScene = record.sceneName, !recordedScene.isEmpty {
+            return recordedScene == sceneFilter.name
+        }
         return player.track(for: record.trackID).bossScene == sceneFilter
     }
 
@@ -212,7 +229,7 @@ struct ListeningJournalView: View {
                     .font(.display(21, weight: .semibold))
                     .foregroundStyle(Palette.text)
                 Spacer()
-                Text(selectedDayRecords.isEmpty && !selectedDayMemories.isEmpty ? "留存 \(selectedDayMemories.count) 张票根" : "共听 \(selectedDayMinutes) 分钟")
+                Text(selectedDayRecords.isEmpty && !selectedDayMemories.isEmpty ? "留存 \(selectedDayMemories.count) 张票根" : "共听 \(selectedDayDisplayMinutes) 分钟")
                     .font(.bodyFont(12, weight: .medium))
                     .foregroundStyle(Palette.sage)
             }

@@ -41,7 +41,13 @@ final class StreamPlayback: MainTrackPlayback {
     var isAdvancing: Bool { player.timeControlStatus == .playing }
     var currentTime: TimeInterval {
         get { player.currentTime().seconds.isFinite ? player.currentTime().seconds : 0 }
-        set { player.seek(to: CMTime(seconds: newValue, preferredTimescale: 600)) }
+        set {
+            player.seek(
+                to: CMTime(seconds: newValue, preferredTimescale: 600),
+                toleranceBefore: .zero,
+                toleranceAfter: .zero
+            )
+        }
     }
     var volume: Float {
         get { player.volume }

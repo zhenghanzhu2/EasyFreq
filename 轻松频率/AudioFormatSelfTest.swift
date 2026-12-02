@@ -13,6 +13,10 @@ enum AudioFormatSelfTest {
             try? AVAudioSession.sharedInstance().setCategory(.playback)
             try? AVAudioSession.sharedInstance().setActive(true)
             let files = (Bundle.main.urls(forResourcesWithExtension: nil, subdirectory: "FormatChecks") ?? [])
+                .filter { url in
+                    let name = url.lastPathComponent
+                    return !name.hasPrefix(".") && !["md", "txt", "json"].contains(url.pathExtension.lowercased())
+                }
                 .sorted { $0.lastPathComponent < $1.lastPathComponent }
             var failures = checkAudioLibrary() ? 0 : 1
             for url in files {

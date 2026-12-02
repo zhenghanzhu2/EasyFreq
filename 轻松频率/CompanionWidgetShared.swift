@@ -121,6 +121,19 @@ enum CompanionWidgetSnapshotStore {
     }
 }
 
+final class CompanionWidgetActionBridge: @unchecked Sendable {
+    let togglePlayback: @MainActor @Sendable () async -> Void
+    let togglePurr: @MainActor @Sendable (Bool) async -> Void
+
+    init(
+        togglePlayback: @escaping @MainActor @Sendable () async -> Void,
+        togglePurr: @escaping @MainActor @Sendable (Bool) async -> Void
+    ) {
+        self.togglePlayback = togglePlayback
+        self.togglePurr = togglePurr
+    }
+}
+
 @MainActor
 enum CompanionWidgetIntentRouter {
     static var onTogglePlayback: (@MainActor () async -> Void)?
@@ -131,12 +144,13 @@ struct ToggleCompanionPlaybackIntent: AudioPlaybackIntent, LiveActivityIntent {
     static var title: LocalizedStringResource = "播放或暂停声景"
     static var description = IntentDescription("从桌面小组件直接切换橘子的共听播放状态。")
 
+    @Dependency private var actionBridge: CompanionWidgetActionBridge
+
     init() {}
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let action = CompanionWidgetIntentRouter.onTogglePlayback else { throw CocoaError(.featureUnsupported) }
-        await action()
+        await actionBridge.togglePlayback()
         return .result()
     }
 }
@@ -145,13 +159,14 @@ struct ToggleCompanionPurrIntent: AudioPlaybackIntent, LiveActivityIntent {
     static var title: LocalizedStringResource = "切换呼噜共振"
     @Parameter(title: "开启时开始共听", default: false) var wakeIfIdle: Bool
 
+    @Dependency private var actionBridge: CompanionWidgetActionBridge
+
     init() {}
     init(wakeIfIdle: Bool) { self.wakeIfIdle = wakeIfIdle }
 
     @MainActor
     func perform() async throws -> some IntentResult {
-        guard let action = CompanionWidgetIntentRouter.onTogglePurr else { throw CocoaError(.featureUnsupported) }
-        await action(wakeIfIdle)
+        await actionBridge.togglePurr(wakeIfIdle)
         return .result()
     }
 }

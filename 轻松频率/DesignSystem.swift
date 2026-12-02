@@ -24,7 +24,7 @@ enum Palette {
         dark: Color(red: 0.961, green: 0.925, blue: 0.898)   // #F5ECE5 暖象牙白
     )
     static let muted = adaptive(
-        light: Color(red: 0.498, green: 0.427, blue: 0.365), // #806D5D 暖灰褐
+        light: Color(red: 0.455, green: 0.384, blue: 0.325), // #746253 暖灰褐
         dark: Color(red: 0.667, green: 0.588, blue: 0.529)   // #AB9687 柔和雾灰褐
     )
 
@@ -124,51 +124,52 @@ enum Palette {
     }
 }
 
-private let displayFontCache: NSCache<NSString, UIFont> = {
-    let cache = NSCache<NSString, UIFont>()
-    cache.countLimit = 160
-    return cache
-}()
-
-private let notoSerifBaseDescriptor = UIFontDescriptor(fontAttributes: [
-    .family: "Noto Serif SC"
-])
+private let hasNotoSerifSC: Bool = UIFont(name: "NotoSerifSC-Regular", size: 17) != nil
 
 extension Font {
+    private static func textStyle(for size: CGFloat) -> Font.TextStyle {
+        switch size {
+        case ...11.2: return .caption2
+        case ...12.2: return .caption
+        case ...13.8: return .footnote
+        case ...15.4: return .subheadline
+        case ...16.5: return .callout
+        case ...18.5: return .body
+        case ...20.5: return .title3
+        case ...25.0: return .title2
+        case ...31.0: return .title
+        default: return .largeTitle
+        }
+    }
+
+    private static func notoSerifPostScriptName(for weight: Font.Weight) -> String {
+        switch weight {
+        case .black: return "NotoSerifSC-Black"
+        case .heavy: return "NotoSerifSC-ExtraBold"
+        case .bold: return "NotoSerifSC-Bold"
+        case .semibold: return "NotoSerifSC-SemiBold"
+        case .medium: return "NotoSerifSC-Medium"
+        case .light: return "NotoSerifSC-Light"
+        case .thin, .ultraLight: return "NotoSerifSC-ExtraLight"
+        default: return "NotoSerifSC-Regular"
+        }
+    }
+
     /// 标题字体：真实中文衬线（Noto Serif SC 思源宋体），匹配网页端 Baskerville + Songti SC 质感
     static func display(_ size: CGFloat, weight: Font.Weight = .medium) -> Font {
-        let wghtVal: CGFloat
-        switch weight {
-        case .bold, .heavy, .black:
-            wghtVal = 700
-        case .semibold:
-            wghtVal = 600
-        case .medium:
-            wghtVal = 500
-        case .light, .thin, .ultraLight:
-            wghtVal = 300
-        default:
-            wghtVal = 400
+        let style = Self.textStyle(for: size)
+        if hasNotoSerifSC {
+            return .custom(Self.notoSerifPostScriptName(for: weight), size: size, relativeTo: style)
         }
-        let key = "NotoSerifSC-\(Int(wghtVal))@\(size)" as NSString
-        if let cached = displayFontCache.object(forKey: key) { return Font(cached) }
-        let desc = notoSerifBaseDescriptor.addingAttributes([
-            kCTFontVariationAttribute as UIFontDescriptor.AttributeName: [
-                NSNumber(value: 0x77676874): wghtVal
-            ]
-        ])
-        let ctFont = CTFontCreateWithFontDescriptor(desc, size, nil)
-        let ctFamily = CTFontCopyFamilyName(ctFont) as String
-        if ctFamily.contains("Noto Serif") {
-            displayFontCache.setObject(ctFont as UIFont, forKey: key)
-            return Font(ctFont)
+        if size > 34 {
+            return .system(size: size, weight: weight, design: .serif)
         }
-        return .system(size: size, weight: weight, design: .serif)
+        return .system(style, design: .serif, weight: weight)
     }
 
     /// 正文与数字UI字体：圆体 SF Pro Rounded + 清晰字形间距
     static func bodyFont(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        .system(size: size, weight: weight, design: .rounded)
+        .system(Self.textStyle(for: size), design: .rounded, weight: weight)
     }
 }
 
@@ -197,20 +198,59 @@ struct ScrollTouchConfiguration: UIViewRepresentable {
     func updateUIView(_ view: Marker, context: Context) {}
 }
 
+/// Observes the single primary vertical scroll view per tab for collapsing the solid bottom bar.
+struct SolidBarScrollObserver: Sendable {
+    let onPhaseChange: @MainActor @Sendable (ScrollPhase, ScrollPhase, ScrollPhaseChangeContext) -> Void
+    let onOffsetChange: @MainActor @Sendable (CGFloat, CGFloat) -> Void
+}
+
+private struct SolidBarScrollObserverKey: EnvironmentKey {
+    static let defaultValue: SolidBarScrollObserver? = nil
+}
+
+extension EnvironmentValues {
+    var solidBarScrollObserver: SolidBarScrollObserver? {
+        get { self[SolidBarScrollObserverKey.self] }
+        set { self[SolidBarScrollObserverKey.self] = newValue }
+    }
+}
+
 struct ResponsiveScrollView<Content: View>: View {
+    @Environment(\.solidBarScrollObserver) private var solidBarScrollObserver
+
     private let axes: Axis.Set
     private let showsIndicators: Bool
+    private let tracksSolidBarCollapse: Bool
     private let content: Content
 
-    init(_ axes: Axis.Set = .vertical, showsIndicators: Bool = true, @ViewBuilder content: () -> Content) {
+    init(
+        _ axes: Axis.Set = .vertical,
+        showsIndicators: Bool = true,
+        tracksSolidBarCollapse: Bool = false,
+        @ViewBuilder content: () -> Content
+    ) {
         self.axes = axes
         self.showsIndicators = showsIndicators
+        self.tracksSolidBarCollapse = tracksSolidBarCollapse
         self.content = content()
     }
 
     var body: some View {
-        ScrollView(axes, showsIndicators: showsIndicators) {
+        let base = ScrollView(axes, showsIndicators: showsIndicators) {
             content.background { ScrollTouchConfiguration().frame(width: 0, height: 0) }
+        }
+        if tracksSolidBarCollapse, let observer = solidBarScrollObserver {
+            base
+                .onScrollPhaseChange { old, phase, context in
+                    observer.onPhaseChange(old, phase, context)
+                }
+                .onScrollGeometryChange(for: CGFloat.self) {
+                    $0.contentOffset.y + $0.contentInsets.top
+                } action: { oldOffset, newOffset in
+                    observer.onOffsetChange(oldOffset, newOffset)
+                }
+        } else {
+            base
         }
     }
 }
@@ -235,24 +275,30 @@ struct PaperSheetHeader<Trailing: View>: View {
     @ViewBuilder let trailing: () -> Trailing
 
     var body: some View {
-        ZStack {
+        HStack(spacing: 8) {
+            Button(action: close) {
+                Text("关闭")
+                    .font(.bodyFont(13))
+                    .foregroundStyle(Palette.muted)
+                    .frame(minWidth: 48, minHeight: 44, alignment: .leading)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressFeedback)
+
+            Spacer(minLength: 4)
+
             Text(title)
                 .font(.display(18.5, weight: .semibold))
                 .foregroundStyle(Palette.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.72)
                 .accessibilityAddTraits(.isHeader)
-            HStack {
-                Button(action: close) {
-                    Text("关闭")
-                        .font(.bodyFont(13))
-                        .foregroundStyle(Palette.muted)
-                        .frame(minWidth: 48, minHeight: 44, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                Spacer()
-                trailing()
-                    .frame(minWidth: 48, minHeight: 44, alignment: .trailing)
-            }
-            .buttonStyle(.pressFeedback)
+
+            Spacer(minLength: 4)
+
+            trailing()
+                .frame(minWidth: 48, minHeight: 44, alignment: .trailing)
+                .buttonStyle(.pressFeedback)
         }
         .padding(.horizontal, 20)
         .padding(.top, 7)
@@ -379,9 +425,9 @@ struct PrimaryPillButton: View {
             .frame(maxWidth: .infinity)
             .frame(minHeight: 52)
             .padding(.horizontal, 18)
-            .foregroundStyle(Palette.background)
-            .background(Palette.sage, in: Capsule())
-            .overlay(Capsule().stroke(Palette.sage, lineWidth: 1))
+            .foregroundStyle(Palette.paperButtonInk)
+            .background(Palette.paperButtonFill, in: Capsule())
+            .overlay(Capsule().stroke(Palette.paperButtonFill, lineWidth: 1))
         }
         .buttonStyle(.pressFeedback)
     }
@@ -421,6 +467,7 @@ struct TrackArtwork: View {
         DeferredArtwork(name: scene.artworkName, pixels: 320) {
             BossSceneArt(scene: scene, active: false, painterly: true)
         }
+        .frame(width: size, height: size)
         .clipShape(shape)
         .contentShape(shape)
         .overlay(
@@ -429,7 +476,6 @@ struct TrackArtwork: View {
         .overlay(
             shape.stroke(Palette.text.opacity(0.10), lineWidth: 0.8)
         )
-        .frame(width: size, height: size)
         .accessibilityHidden(true)
     }
 }
@@ -454,6 +500,21 @@ enum LiquidGlassSettings {
     }
 }
 
+private struct NonInteractiveGlassBackdrop<S: Shape>: View {
+    let shape: S
+    let tint: Color
+    let strokeColor: Color
+
+    var body: some View {
+        shape
+            .fill(.clear)
+            .glassEffect(Glass.regular.tint(tint), in: shape)
+            .overlay(shape.stroke(strokeColor, lineWidth: 0.8))
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+}
+
 struct AdaptiveGlassModifier<S: Shape>: ViewModifier {
     @AppStorage(LiquidGlassSettings.enabledKey) private var enabled = true
     @AppStorage(LiquidGlassSettings.intensityKey) private var intensity = LiquidGlassSettings.defaultIntensity
@@ -472,10 +533,18 @@ struct AdaptiveGlassModifier<S: Shape>: ViewModifier {
 
         if LiquidGlassSettings.isActive(enabled: enabled, intensity: amount, reduceTransparency: reduceTransparency) {
             let tint = backing.opacity((dim ? 0.88 : 0.82) - amount * 0.61)
-            let glass = Glass.regular.tint(tint)
-            content
-                .glassEffect(interactive ? glass.interactive() : glass, in: shape)
-                .overlay(shape.stroke(.white.opacity(dim ? 0.08 + 0.14 * amount : 0.36 + 0.37 * amount), lineWidth: 0.8))
+            let strokeColor = Color.white.opacity(dim ? 0.08 + 0.14 * amount : 0.36 + 0.37 * amount)
+            if interactive {
+                let glass = Glass.regular.tint(tint)
+                content
+                    .glassEffect(glass.interactive(), in: shape)
+                    .overlay(shape.stroke(strokeColor, lineWidth: 0.8))
+            } else {
+                content
+                    .background {
+                        NonInteractiveGlassBackdrop(shape: shape, tint: tint, strokeColor: strokeColor)
+                    }
+            }
         } else {
             content
                 .background(backing, in: shape)
@@ -496,25 +565,52 @@ extension View {
 }
 
 struct CurrentTrackChip: View {
+    struct SolidBackdrop {
+        let fill: Color
+        let border: Color
+        let ink: Color
+        let accent: Color
+    }
+
+    @Environment(\.colorScheme) private var colorScheme
     let title: String
+    var solidBackdrop: SolidBackdrop? = nil
     let action: () -> Void
 
     var body: some View {
+        let isDark = colorScheme == .dark
+        let resolvedInk = solidBackdrop?.ink ?? (isDark
+            ? Color(red: 0.961, green: 0.925, blue: 0.898)
+            : Color(red: 0.216, green: 0.169, blue: 0.129))
+        let resolvedAccent = solidBackdrop?.accent ?? (isDark
+            ? Color(red: 0.920, green: 0.570, blue: 0.420)
+            : Color(red: 0.800, green: 0.427, blue: 0.275))
+
         Button(action: action) {
-            HStack(spacing: 5) {
+            let pill = HStack(spacing: 5) {
                 Image(systemName: "music.note")
                     .font(.system(size: 12, weight: .bold))
-                    .foregroundStyle(Palette.sage)
+                    .foregroundStyle(resolvedAccent)
                 Text(title)
                     .font(.bodyFont(11.5, weight: .semibold))
                     .lineLimit(1)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .bold))
             }
-            .foregroundStyle(Palette.text)
+            .foregroundStyle(resolvedInk)
             .padding(.horizontal, 9)
             .frame(height: 34)
-            .warmGlassPill(in: Capsule())
+
+            Group {
+                if let backdrop = solidBackdrop {
+                    pill
+                        .background(backdrop.fill, in: Capsule())
+                        .overlay(Capsule().stroke(backdrop.border, lineWidth: 0.9))
+                } else {
+                    pill
+                        .warmGlassPill(in: Capsule())
+                }
+            }
             .frame(minHeight: 44)
             .contentShape(Rectangle())
         }

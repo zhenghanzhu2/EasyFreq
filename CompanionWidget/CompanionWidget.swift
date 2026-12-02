@@ -6,6 +6,12 @@ import WidgetKit
 private struct CompanionEntry: TimelineEntry {
     let date: Date
     let snapshot: CompanionWidgetSnapshot
+
+    var effectiveIsSleeping: Bool {
+        guard !snapshot.isPlaying else { return false }
+        let hour = Calendar.current.component(.hour, from: date)
+        return hour >= 22 || hour < 6
+    }
 }
 
 private struct CompanionTimelineProvider: TimelineProvider {
@@ -14,13 +20,68 @@ private struct CompanionTimelineProvider: TimelineProvider {
     }
 
     func getSnapshot(in context: Context, completion: @escaping (CompanionEntry) -> Void) {
-        completion(CompanionEntry(date: Date(), snapshot: CompanionWidgetSnapshotStore.read()))
+        completion(CompanionEntry(date: Date(), snapshot: normalizedSnapshot(CompanionWidgetSnapshotStore.read(), at: Date())))
     }
 
     func getTimeline(in context: Context, completion: @escaping (Timeline<CompanionEntry>) -> Void) {
-        let entry = CompanionEntry(date: Date(), snapshot: CompanionWidgetSnapshotStore.read())
-        let next = Date().addingTimeInterval(20 * 60)
-        completion(Timeline(entries: [entry], policy: .after(next)))
+        let now = Date()
+        let raw = CompanionWidgetSnapshotStore.read()
+        let baseSnapshot = normalizedSnapshot(raw, at: now)
+
+        var entries: [CompanionEntry] = [CompanionEntry(date: now, snapshot: baseSnapshot)]
+        var boundaries: [Date] = []
+
+        let stoppedSnapshot: CompanionWidgetSnapshot = {
+            var copy = baseSnapshot
+            copy.isPlaying = false
+            copy.purrEnabled = false
+            copy.timerEndDate = nil
+            copy.whisperLine = "休息中，点一下继续共听"
+            return copy
+        }()
+
+        if let end = raw.timerEndDate, end > now {
+            boundaries.append(end)
+        }
+
+        let calendar = Calendar.current
+        let horizon = now.addingTimeInterval(24 * 3600)
+        if let todayStart = calendar.dateInterval(of: .day, for: now)?.start {
+            for dayOffset in 0...1 {
+                guard let day = calendar.date(byAdding: .day, value: dayOffset, to: todayStart) else { continue }
+                for hour in [6, 22] {
+                    if let transition = calendar.date(bySettingHour: hour, minute: 0, second: 0, of: day),
+                       transition > now, transition <= horizon {
+                        boundaries.append(transition)
+                    }
+                }
+            }
+        }
+
+        for date in Set(boundaries).sorted() {
+            let snap: CompanionWidgetSnapshot
+            if let end = raw.timerEndDate, date >= end {
+                snap = stoppedSnapshot
+            } else {
+                snap = baseSnapshot
+            }
+            if snap.timerEndDate == date || !snap.isPlaying {
+                entries.append(CompanionEntry(date: date, snapshot: snap))
+            }
+        }
+
+        completion(Timeline(entries: entries, policy: .atEnd))
+    }
+
+    private func normalizedSnapshot(_ raw: CompanionWidgetSnapshot, at date: Date) -> CompanionWidgetSnapshot {
+        var copy = raw
+        if let end = raw.timerEndDate, end <= date {
+            copy.isPlaying = false
+            copy.purrEnabled = false
+            copy.timerEndDate = nil
+            copy.whisperLine = "休息中，点一下继续共听"
+        }
+        return copy
     }
 }
 
@@ -57,123 +118,151 @@ private struct CompanionWidgetView: View {
         Color(red: 0.620, green: 0.545, blue: 0.482)
     }
 
+    private var pillFill: Color {
+        colorScheme == .dark
+            ? Color(red: 0.72, green: 0.36, blue: 0.22)
+            : Color(red: 0.659, green: 0.329, blue: 0.200)
+    }
+
     var body: some View {
-        let snapshot = entry.snapshot
         if family == .systemMedium {
-            mediumView(snapshot)
+            mediumView(entry)
         } else {
-            smallView(snapshot)
+            smallView(entry)
         }
     }
 
-    private func mediumView(_ snapshot: CompanionWidgetSnapshot) -> some View {
-        HStack(spacing: 14) {
-            widgetSceneTile(
-                snapshot,
-                width: 122,
-                height: 128,
-                cornerRadius: 18,
-                catSize: 92
-            )
+    private func mediumView(_ entry: CompanionEntry) -> some View {
+        let snapshot = entry.snapshot
+        return GeometryReader { geo in
+            let pad = min(14, max(10, geo.size.height * 0.085))
+            let tileSide = min(122, max(92, geo.size.height - pad * 2))
+            let catSize = tileSide * 0.74
+
+            HStack(spacing: 14) {
+                widgetSceneTile(
+                    entry,
+                    width: tileSide,
+                    height: tileSide,
+                    cornerRadius: 18,
+                    catSize: catSize
+                )
+
+                VStack(alignment: .leading, spacing: 0) {
+                    HStack(alignment: .center) {
+                        Text(snapshot.catName)
+                            .font(widgetSerifFont(20))
+                            .foregroundStyle(primaryInk)
+                            .lineLimit(1)
+                        Spacer(minLength: 6)
+                        statusDot(snapshot)
+                    }
+
+                    Text(snapshot.whisperLine)
+                        .font(.system(size: 12))
+                        .foregroundStyle(primaryInk.opacity(0.78))
+                        .lineSpacing(2.5)
+                        .lineLimit(2)
+                        .padding(.top, 5)
+
+                    Spacer(minLength: 4)
+
+                    HStack(alignment: .center, spacing: 8) {
+                        Text(snapshot.sceneName)
+                            .font(.system(size: 11.5))
+                            .foregroundStyle(primaryInk.opacity(0.65))
+                            .lineLimit(1)
+
+                        Spacer(minLength: 4)
+
+                        Button(intent: ToggleCompanionPlaybackIntent()) {
+                            Text(snapshot.isPlaying ? "暂停" : "开始共听")
+                                .font(.system(size: 11.5, weight: .semibold))
+                                .foregroundStyle(Color(red: 1.0, green: 0.992, blue: 0.984))
+                                .padding(.horizontal, 12)
+                                .padding(.vertical, 6)
+                                .background(pillFill, in: Capsule())
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: tileSide, alignment: .leading)
+            }
+            .padding(pad)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .center)
+        }
+    }
+
+    private func smallView(_ entry: CompanionEntry) -> some View {
+        let snapshot = entry.snapshot
+        return GeometryReader { geo in
+            let compact = geo.size.height < 152
+            let pad: CGFloat = compact ? 10 : 13
+            let tileSide: CGFloat = compact ? 48 : 58
+            let catSize: CGFloat = compact ? 38 : 46
+            let titleSize: CGFloat = compact ? 15.5 : 17
+            let bottomPadTop: CGFloat = compact ? 4 : 6
 
             VStack(alignment: .leading, spacing: 0) {
-                HStack(alignment: .center) {
-                    Text(snapshot.catName)
-                        .font(widgetSerifFont(20))
-                        .foregroundStyle(primaryInk)
+                HStack(alignment: .top) {
+                    widgetSceneTile(
+                        entry,
+                        width: tileSide,
+                        height: tileSide,
+                        cornerRadius: compact ? 12 : 14,
+                        catSize: catSize
+                    )
                     Spacer(minLength: 6)
                     statusDot(snapshot)
                 }
 
+                Spacer(minLength: 2)
+
+                Text(snapshot.catName)
+                    .font(widgetSerifFont(titleSize))
+                    .foregroundStyle(primaryInk)
+                    .lineLimit(1)
+
                 Text(snapshot.whisperLine)
-                    .font(.system(size: 12))
-                    .foregroundStyle(primaryInk.opacity(0.78))
-                    .lineSpacing(2.5)
-                    .lineLimit(2)
-                    .padding(.top, 5)
+                    .font(.system(size: 10.5))
+                    .foregroundStyle(primaryInk.opacity(0.76))
+                    .lineLimit(1)
+                    .padding(.top, 2)
 
-                Spacer(minLength: 6)
-
-                HStack(alignment: .center, spacing: 8) {
+                HStack(alignment: .center, spacing: 4) {
                     Text(snapshot.sceneName)
-                        .font(.system(size: 11.5))
-                        .foregroundStyle(primaryInk.opacity(0.65))
+                        .font(.system(size: 10.5))
+                        .foregroundStyle(primaryInk.opacity(0.64))
                         .lineLimit(1)
 
                     Spacer(minLength: 4)
 
                     Button(intent: ToggleCompanionPlaybackIntent()) {
-                        Text(snapshot.isPlaying ? "暂停" : "开始共听")
-                            .font(.system(size: 11.5, weight: .semibold))
+                        Text(snapshot.isPlaying ? "暂停" : "播放")
+                            .font(.system(size: 10.5, weight: .semibold))
                             .foregroundStyle(Color(red: 1.0, green: 0.992, blue: 0.984))
-                            .padding(.horizontal, 12)
+                            .padding(.horizontal, 11)
                             .padding(.vertical, 6)
-                            .background(clay, in: Capsule())
+                            .background(pillFill, in: Capsule())
+                            .contentShape(Capsule())
                     }
                     .buttonStyle(.plain)
                 }
+                .padding(.top, bottomPadTop)
             }
-            .frame(maxWidth: .infinity, maxHeight: 124, alignment: .leading)
+            .padding(pad)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         }
-        .padding(14)
-    }
-
-    private func smallView(_ snapshot: CompanionWidgetSnapshot) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top) {
-                widgetSceneTile(
-                    snapshot,
-                    width: 58,
-                    height: 58,
-                    cornerRadius: 14,
-                    catSize: 46
-                )
-                Spacer(minLength: 6)
-                statusDot(snapshot)
-            }
-
-            Spacer(minLength: 4)
-
-            Text(snapshot.catName)
-                .font(widgetSerifFont(17))
-                .foregroundStyle(primaryInk)
-
-            Text(snapshot.whisperLine)
-                .font(.system(size: 10.5))
-                .foregroundStyle(primaryInk.opacity(0.76))
-                .lineLimit(1)
-                .padding(.top, 2)
-
-            HStack(alignment: .center, spacing: 4) {
-                Text(snapshot.sceneName)
-                    .font(.system(size: 10.5))
-                    .foregroundStyle(primaryInk.opacity(0.64))
-                    .lineLimit(1)
-
-                Spacer(minLength: 4)
-
-                Button(intent: ToggleCompanionPlaybackIntent()) {
-                    Text(snapshot.isPlaying ? "暂停" : "播放")
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(Color(red: 1.0, green: 0.992, blue: 0.984))
-                        .padding(.horizontal, 9)
-                        .padding(.vertical, 4)
-                        .background(clay, in: Capsule())
-                }
-                .buttonStyle(.plain)
-            }
-            .padding(.top, 6)
-        }
-        .padding(13)
     }
 
     private func widgetSceneTile(
-        _ snapshot: CompanionWidgetSnapshot,
+        _ entry: CompanionEntry,
         width: CGFloat,
         height: CGFloat,
         cornerRadius: CGFloat,
         catSize: CGFloat
     ) -> some View {
+        let snapshot = entry.snapshot
         let shape = RoundedRectangle(cornerRadius: cornerRadius, style: .continuous)
 
         return ZStack {
@@ -187,7 +276,7 @@ private struct CompanionWidgetView: View {
 
             VStack(spacing: 0) {
                 Spacer(minLength: 0)
-                catSprite(snapshot: snapshot, size: catSize)
+                catSprite(entry: entry, size: catSize)
                     .padding(.bottom, 2)
             }
             .frame(width: width, height: height)
@@ -198,14 +287,16 @@ private struct CompanionWidgetView: View {
     }
 
     @ViewBuilder
-    private func catSprite(snapshot: CompanionWidgetSnapshot, size: CGFloat) -> some View {
-        let pose = snapshot.isSleeping ? "KittenSleep" : (snapshot.wholeCatTextureName ?? "KittenHero")
+    private func catSprite(entry: CompanionEntry, size: CGFloat) -> some View {
+        let snapshot = entry.snapshot
+        let sleeping = entry.effectiveIsSleeping
+        let pose = sleeping ? "KittenSleep" : (snapshot.wholeCatTextureName ?? "KittenHero")
         ZStack {
             Image(pose)
                 .resizable()
                 .scaledToFit()
             if snapshot.hasCompanionRadio {
-                if snapshot.isSleeping {
+                if sleeping {
                     Image("skin_radioOnly").resizable().scaledToFit()
                         .frame(width: size * 0.27, height: size * 0.20)
                         .position(x: size * 0.78, y: size * 0.74)
@@ -228,6 +319,7 @@ struct CompanionWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "CompanionWidget", provider: CompanionTimelineProvider()) { entry in
             CompanionWidgetView(entry: entry)
+                .widgetURL(playerURL)
                 .containerBackground(for: .widget) {
                     WidgetBackgroundGradient()
                 }
@@ -286,7 +378,8 @@ private struct ListeningTimer: View {
         }
         .monospacedDigit()
         .lineLimit(1)
-        .frame(width: 63, alignment: .trailing)
+        .minimumScaleFactor(0.78)
+        .frame(minWidth: 56, alignment: .trailing)
         .foregroundStyle(apricot)
         .accessibilityElement(children: .combine)
     }
@@ -301,7 +394,7 @@ private struct ActivityActions: View {
                 actionLabel(state.isPlaying == false ? "继续共听" : "暂停共听",
                             fill: parchment.opacity(0.14), ink: parchment)
             }
-            Button(intent: ToggleCompanionPurrIntent()) {
+            Button(intent: ToggleCompanionPurrIntent(wakeIfIdle: state.isPlaying != true)) {
                 actionLabel(state.purrEnabled == true ? "关闭呼噜" : "开启呼噜",
                             fill: clay.opacity(state.purrEnabled == true ? 0.42 : 0.20), ink: apricot)
             }
@@ -381,9 +474,7 @@ private struct CompanionLiveActivity: Widget {
                     Text(context.state.shortName ?? String(context.state.sceneName.prefix(2))).font(.caption2)
                 }
             } compactTrailing: {
-                Image(systemName: context.state.isPlaying == false ? "pause.fill" : "chart.bar.fill")
-                    .symbolEffect(.variableColor.iterative, isActive: context.state.isPlaying == true)
-                    .foregroundStyle(apricot)
+                CompactWaveformIcon(playing: context.state.isPlaying == true)
             } minimal: {
                 ActivityPortrait(state: context.state, size: 21)
             }
@@ -393,26 +484,45 @@ private struct CompanionLiveActivity: Widget {
     }
 }
 
-private struct BedsideLamp: View {
-    @Environment(\.showsWidgetContainerBackground) private var showsBackground
-    let snapshot: CompanionWidgetSnapshot
+private struct CompactWaveformIcon: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let playing: Bool
 
     var body: some View {
-        Button(intent: ToggleCompanionPurrIntent(wakeIfIdle: true)) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(snapshot.sceneName)
-                    .font(widgetSerifFont(15))
-                    .lineLimit(1)
-                Text(.currentDate, format: .dateTime.hour().minute())
-                    .font(.system(size: 47, weight: .regular, design: .serif))
-                    .monospacedDigit().minimumScaleFactor(0.60).lineLimit(1)
-                    .layoutPriority(1)
-                if let end = snapshot.timerEndDate {
-                    Text("\(end, style: .time) \(snapshot.fadesOut == true ? "淡出" : "停止")")
-                        .font(.system(size: 11, design: .rounded))
-                        .foregroundStyle(.secondary)
-                }
-                Spacer(minLength: 1)
+        Image(systemName: "waveform")
+            .font(.system(size: 13.5, weight: .semibold))
+            .symbolEffect(
+                .variableColor.iterative.reversing.dimInactiveLayers,
+                options: .repeat(.continuous),
+                isActive: playing && !reduceMotion
+            )
+            .foregroundStyle(playing ? apricot : apricot.opacity(0.38))
+            .padding(.trailing, 2)
+            .accessibilityLabel(playing ? "正在共听" : "已暂停")
+    }
+}
+
+private struct BedsideLamp: View {
+    @Environment(\.showsWidgetContainerBackground) private var showsBackground
+    let entry: CompanionEntry
+
+    var body: some View {
+        let snapshot = entry.snapshot
+        VStack(alignment: .leading, spacing: 2) {
+            Text(snapshot.sceneName)
+                .font(widgetSerifFont(15))
+                .lineLimit(1)
+            Text(.currentDate, format: .dateTime.hour().minute())
+                .font(.system(size: 47, weight: .regular, design: .serif))
+                .monospacedDigit().minimumScaleFactor(0.60).lineLimit(1)
+                .layoutPriority(1)
+            if let end = snapshot.timerEndDate, end > entry.date {
+                Text("\(end, style: .time) \(snapshot.fadesOut == true ? "淡出" : "停止")")
+                    .font(.system(size: 11, design: .rounded))
+                    .foregroundStyle(.secondary)
+            }
+            Spacer(minLength: 1)
+            Button(intent: ToggleCompanionPurrIntent(wakeIfIdle: true)) {
                 HStack(alignment: .bottom, spacing: 3) {
                     Text(snapshot.purrEnabled == true ? "关闭呼噜" : "轻触呼噜")
                         .font(.system(size: 12, weight: .medium, design: .rounded))
@@ -423,11 +533,13 @@ private struct BedsideLamp: View {
                         .frame(width: 54, height: 43)
                         .accessibilityHidden(true)
                 }
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .contentShape(Rectangle())
+            .buttonStyle(.plain)
+            .accessibilityLabel(snapshot.purrEnabled == true ? "关闭呼噜声" : "轻触开启呼噜声")
         }
-        .buttonStyle(.plain)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .foregroundStyle(showsBackground ? parchment : Color.primary)
         .containerBackground(for: .widget) {
             RadialGradient(colors: [Color(red: 0.36, green: 0.20, blue: 0.14), walnut],
@@ -440,7 +552,7 @@ private struct BedsideLamp: View {
 private struct CompanionStandByWidget: Widget {
     var body: some WidgetConfiguration {
         StaticConfiguration(kind: "CompanionStandBy", provider: CompanionTimelineProvider()) { entry in
-            BedsideLamp(snapshot: entry.snapshot)
+            BedsideLamp(entry: entry)
         }
         .configurationDisplayName("床头伴睡夜灯")
         .description("看时间、听声景，轻触橘子的呼噜声。")

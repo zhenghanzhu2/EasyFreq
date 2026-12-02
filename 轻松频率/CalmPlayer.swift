@@ -2,6 +2,44 @@ import AVFoundation
 import MediaPlayer
 import SwiftUI
 
+/// Runs `AVAudioSession` configuration and activation off the main actor to avoid hang-risk stalls.
+actor AudioSessionActivator {
+    static let shared = AudioSessionActivator()
+
+    private var hasConfigured = false
+    private var isActive = false
+
+    @discardableResult
+    func ensureActive() -> Bool {
+        let session = AVAudioSession.sharedInstance()
+        if !hasConfigured {
+            do {
+                try session.setCategory(.playback, mode: .default)
+                hasConfigured = true
+            } catch {
+                print("Failed to set audio session category: \(error.localizedDescription)")
+            }
+        }
+        guard !isActive else { return true }
+        do {
+            try session.setActive(true)
+            isActive = true
+            return true
+        } catch {
+            return false
+        }
+    }
+
+    func markInactive() {
+        isActive = false
+    }
+
+    func reset() {
+        hasConfigured = false
+        isActive = false
+    }
+}
+
 enum PlaybackMode: Int, CaseIterable, Identifiable {
     case repeatOne
     case repeatAll
@@ -38,23 +76,133 @@ final class PlaybackClock: ObservableObject {
     @Published var elapsed: TimeInterval = 0
 }
 
+struct AmbientSlotState: Codable, Equatable, Identifiable {
+    var id: String { soundID }
+    var soundID: String
+    var volume: Double
+}
+
 struct RoomRecipe: Codable, Identifiable, Equatable {
     var id: String
     var name: String
     var sceneRawValue: String
     var main: Double
-    var rain: Double
-    var hearth: Double
-    var purr: Double
+    var slots: [AmbientSlotState]
+    var backgroundPurr: Double
+    var isBuiltIn: Bool
 
     var scene: BossScene {
         BossScene(rawValue: sceneRawValue) ?? .rain
     }
 
+    init(
+        id: String,
+        name: String,
+        sceneRawValue: String,
+        main: Double,
+        slots: [AmbientSlotState],
+        backgroundPurr: Double = 0,
+        isBuiltIn: Bool = false
+    ) {
+        self.id = id
+        self.name = name
+        self.sceneRawValue = sceneRawValue
+        self.main = main
+        self.slots = slots
+        self.backgroundPurr = backgroundPurr
+        self.isBuiltIn = isBuiltIn
+    }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, name, sceneRawValue, main, slots, backgroundPurr, isBuiltIn
+        case rain, hearth, purr
+    }
+
+    init(from decoder: Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        let id = try container.decode(String.self, forKey: .id)
+        self.id = id
+        self.name = try container.decode(String.self, forKey: .name)
+        self.sceneRawValue = try container.decode(String.self, forKey: .sceneRawValue)
+        self.main = try container.decode(Double.self, forKey: .main)
+        if let decodedSlots = try container.decodeIfPresent([AmbientSlotState].self, forKey: .slots) {
+            self.slots = decodedSlots
+            self.backgroundPurr = try container.decodeIfPresent(Double.self, forKey: .backgroundPurr) ?? 0
+            self.isBuiltIn = try container.decodeIfPresent(Bool.self, forKey: .isBuiltIn) ?? id.hasPrefix("recipe-")
+        } else {
+            let rain = try container.decodeIfPresent(Double.self, forKey: .rain) ?? 0
+            let hearth = try container.decodeIfPresent(Double.self, forKey: .hearth) ?? 0
+            let purr = try container.decodeIfPresent(Double.self, forKey: .purr) ?? 0
+            self.slots = [
+                AmbientSlotState(soundID: "rain", volume: rain),
+                AmbientSlotState(soundID: "hearth", volume: hearth),
+                AmbientSlotState(soundID: AmbientSoundLibrary.purrID, volume: purr)
+            ]
+            self.backgroundPurr = 0
+            self.isBuiltIn = id.hasPrefix("recipe-")
+        }
+    }
+
+    func encode(to encoder: Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
+        try container.encode(id, forKey: .id)
+        try container.encode(name, forKey: .name)
+        try container.encode(sceneRawValue, forKey: .sceneRawValue)
+        try container.encode(main, forKey: .main)
+        try container.encode(slots, forKey: .slots)
+        try container.encode(backgroundPurr, forKey: .backgroundPurr)
+        try container.encode(isBuiltIn, forKey: .isBuiltIn)
+    }
+
     static let defaults: [RoomRecipe] = [
-        RoomRecipe(id: "recipe-rain", name: "雨夜写字", sceneRawValue: BossScene.rain.rawValue, main: 0.76, rain: 0.54, hearth: 0.42, purr: 0.36),
-        RoomRecipe(id: "recipe-sea", name: "清晨放空", sceneRawValue: BossScene.sea.rawValue, main: 0.72, rain: 0.00, hearth: 0.14, purr: 0.25),
-        RoomRecipe(id: "recipe-snow", name: "睡前呼噜", sceneRawValue: BossScene.snow.rawValue, main: 0.58, rain: 0.30, hearth: 0.50, purr: 0.78)
+        RoomRecipe(
+            id: "recipe-rain",
+            name: "雨夜写字",
+            sceneRawValue: BossScene.rain.rawValue,
+            main: 0.76,
+            slots: [
+                AmbientSlotState(soundID: "thunder", volume: 0.24),
+                AmbientSlotState(soundID: "hearth", volume: 0.44),
+                AmbientSlotState(soundID: "writing", volume: 0.34)
+            ],
+            isBuiltIn: true
+        ),
+        RoomRecipe(
+            id: "recipe-sea",
+            name: "清晨听浪",
+            sceneRawValue: BossScene.sea.rawValue,
+            main: 0.72,
+            slots: [
+                AmbientSlotState(soundID: "waves", volume: 0.48),
+                AmbientSlotState(soundID: "wind", volume: 0.22),
+                AmbientSlotState(soundID: "birds", volume: 0.30)
+            ],
+            isBuiltIn: true
+        ),
+        RoomRecipe(
+            id: "recipe-forest",
+            name: "林间专注",
+            sceneRawValue: BossScene.forest.rawValue,
+            main: 0.68,
+            slots: [
+                AmbientSlotState(soundID: "wind", volume: 0.28),
+                AmbientSlotState(soundID: "birds", volume: 0.24),
+                AmbientSlotState(soundID: "writing", volume: 0.38)
+            ],
+            isBuiltIn: true
+        ),
+        RoomRecipe(
+            id: "recipe-snow",
+            name: "睡前呼噜",
+            sceneRawValue: BossScene.snow.rawValue,
+            main: 0.58,
+            slots: [
+                AmbientSlotState(soundID: "hearth", volume: 0.46),
+                AmbientSlotState(soundID: "snow_wind", volume: 0.26),
+                AmbientSlotState(soundID: AmbientSoundLibrary.purrID, volume: 0.76)
+            ],
+            isBuiltIn: true
+        )
     ]
 }
 
@@ -78,23 +226,26 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     let clock = PlaybackClock()
     var elapsed: TimeInterval { clock.elapsed }
 
-    // 氛围叠音台音量（0 表示关闭，0...1）
-    @Published var rainLayerVolume: Double = 0
-    @Published var hearthLayerVolume: Double = 0
-    @Published var purrLayerVolume: Double = 0
+    // 氛围叠音台：3 个可替换白噪音槽 + 独立后台呼噜状态（0...1）
+    @Published private(set) var ambientSlots: [AmbientSlotState] = SoundTrack.deepRelaxation.bossScene.defaultAmbientSoundIDs.map {
+        AmbientSlotState(soundID: $0, volume: 0)
+    }
+    @Published private(set) var backgroundPurrVolume: Double = 0
+    /// 供底栏/灵动岛/小组件读取的呼噜有效音量（槽内优先，否则取后台呼噜）
+    @Published private(set) var purrLayerVolume: Double = 0
 
-    // 房间配方列表与当前生效配方名称
+    // 房间配方列表与当前生效配方
     @Published private(set) var recipes: [RoomRecipe] = RoomRecipe.defaults
+    @Published private(set) var activeRecipeID: String? = nil
     @Published var activeRecipeName: String = "自定义"
 
     /// 全屏共听页单次会话内的助眠调光手动覆盖值（0...1，nil 表示使用昼夜默认初值）
     @Published var sessionBrightnessOverride: Double? = nil
 
     private var audio: (any MainTrackPlayback)?
-    private var rainAudio: AVAudioPlayer?
-    private var hearthAudio: AVAudioPlayer?
-    private var purrAudio: AVAudioPlayer?
-    private var inLobby = true
+    private var ambientPlayers: [String: AVAudioPlayer] = [:]
+    private var ambientLoadTasks: [String: Task<Void, Never>] = [:]
+    private var inLobby = false
     private var ticker: Timer?
     private(set) var hasListeningSession = false
     private(set) var stopAt: Date?
@@ -115,6 +266,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private var loadGeneration = 0
     @Published private var isLoadingTrack = false
     @Published private var pendingAutoPlay = false
+    var isActivelyPlayingOrTransitioning: Bool { isPlaying || (isLoadingTrack && pendingAutoPlay) }
     private var isPreparingPlayback: Bool { isLoadingTrack && pendingAutoPlay }
     var playButtonIcon: String {
         if isPreparingPlayback { return "hourglass" }
@@ -125,9 +277,6 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         return isPlaying ? "暂停" : "播放"
     }
     private var preservedStopAtForLoad: Date?
-    private var isPreparingRain = false
-    private var isPreparingHearth = false
-    private var isPreparingPurr = false
 
     /// 养成系统与系统集成周期回调（每 15 秒及播放状态切换时触发，避免每 0.5 秒全量刷盘与重建）
     var petEarningsHook: (() -> Void)?
@@ -143,7 +292,10 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private let manualPlaybackModeKey = "quietflow.playbackMode.manual"
     private var hasManualPlaybackMode = false
     static let fadeOutDefaultsKey = "quietflow.fadeOut"
-    private var hasConfiguredAudioSession = false
+    private var isAudioSessionWarm = false
+    private var audioSessionActivationTask: Task<Void, Never>?
+    private var audioSessionGeneration = 0
+    private var resumeAfterInterruption = false
 
     static func defaultPlaybackMode(for source: PlaybackSource) -> PlaybackMode {
         if case .album("04 雨声") = source {
@@ -182,7 +334,13 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
 
     var canSkipTrack: Bool { playbackQueue.count > 1 }
     var hasActiveAmbientLayers: Bool {
-        rainLayerVolume > 0.01 || hearthLayerVolume > 0.01 || purrLayerVolume > 0.01
+        ambientSlots.contains { $0.volume > 0.01 } || backgroundPurrVolume > 0.01
+    }
+    var isBackgroundPurrActive: Bool {
+        !ambientSlots.contains { $0.soundID == AmbientSoundLibrary.purrID } && backgroundPurrVolume > 0.01
+    }
+    var isUsingSceneDefaultSlots: Bool {
+        Set(ambientSlots.map(\.soundID)) == Set(activeScene.defaultAmbientSoundIDs)
     }
 
     private var isFadeOutEnabled: Bool {
@@ -213,6 +371,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         } else {
             playbackMode = Self.defaultPlaybackMode(for: activeSource)
         }
+        activeRecipeID = recipes.first(where: { $0.name == activeRecipeName })?.id
         observeAudioInterruptions()
         setupRemoteCommands()
         // Defer audio session activation and initial track decode until after the first UI frame renders.
@@ -224,7 +383,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
     }
 
-    /// 监听系统音频中断（来电、Siri、锁屏挂起）
+    /// 监听系统音频中断与输出路由变化（来电、Siri、锁屏挂起、拔出耳机）
     private func observeAudioInterruptions() {
         NotificationCenter.default.addObserver(
             forName: AVAudioSession.interruptionNotification,
@@ -234,35 +393,94 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             guard let info = notification.userInfo,
                   let raw = info[AVAudioSessionInterruptionTypeKey] as? UInt,
                   let type = AVAudioSession.InterruptionType(rawValue: raw) else { return }
+            let optionsRaw = info[AVAudioSessionInterruptionOptionKey] as? UInt ?? 0
             Task { @MainActor [weak self] in
                 guard let self else { return }
                 switch type {
                 case .began:
-                    if self.isPlaying {
-                        if let stopAt {
-                            remainingStopInterval = max(stopAt.timeIntervalSinceNow, 0)
-                        }
-                        audio?.pause()
-                        pauseAmbientLayers()
-                        ticker?.invalidate()
-                        ticker = nil
-                        stopAt = nil
-                        isPlaying = false
-                        finishListeningSegment()
+                    self.isAudioSessionWarm = false
+                    self.cancelPendingAudioSessionActivation()
+                    Task { await AudioSessionActivator.shared.markInactive() }
+                    let wasActive = self.isPlaying || (self.isLoadingTrack && self.pendingAutoPlay)
+                    self.resumeAfterInterruption = wasActive
+                    if wasActive {
+                        self.pauseFromSystemEvent()
                     }
                 case .ended:
-                    if self.hasConfiguredAudioSession {
-                        try? AVAudioSession.sharedInstance().setActive(true)
+                    let shouldResume = AVAudioSession.InterruptionOptions(rawValue: optionsRaw).contains(.shouldResume)
+                    let canResume = self.resumeAfterInterruption
+                    self.resumeAfterInterruption = false
+                    if canResume && shouldResume && !self.isPlaying && !self.pendingAutoPlay {
+                        self.play()
                     }
                 default:
                     break
                 }
             }
         }
+
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.routeChangeNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] notification in
+            guard let info = notification.userInfo,
+                  let raw = info[AVAudioSessionRouteChangeReasonKey] as? UInt,
+                  let reason = AVAudioSession.RouteChangeReason(rawValue: raw),
+                  reason == .oldDeviceUnavailable else { return }
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.resumeAfterInterruption = false
+                if self.isPlaying || (self.isLoadingTrack && self.pendingAutoPlay) {
+                    self.pauseFromSystemEvent()
+                }
+            }
+        }
+
+        NotificationCenter.default.addObserver(
+            forName: AVAudioSession.mediaServicesWereResetNotification,
+            object: nil,
+            queue: .main
+        ) { [weak self] _ in
+            Task { @MainActor [weak self] in
+                guard let self else { return }
+                self.isAudioSessionWarm = false
+                self.cancelPendingAudioSessionActivation()
+                Task { await AudioSessionActivator.shared.reset() }
+            }
+        }
+    }
+
+    private func cancelPendingAudioSessionActivation() {
+        audioSessionGeneration += 1
+        audioSessionActivationTask?.cancel()
+        audioSessionActivationTask = nil
+    }
+
+    private func pauseFromSystemEvent() {
+        cancelPendingAudioSessionActivation()
+        if isLoadingTrack && pendingAutoPlay {
+            pendingAutoPlay = false
+        }
+        if isPlaying {
+            if let stopAt {
+                remainingStopInterval = max(stopAt.timeIntervalSinceNow, 0)
+            }
+            audio?.pause()
+            ticker?.invalidate()
+            ticker = nil
+            stopAt = nil
+            isPlaying = false
+            finishListeningSegment()
+        }
+        pauseAmbientLayers()
+        updateNowPlaying()
+        periodicSyncHook?()
     }
 
     func selectTrack(_ track: SoundTrack, in queue: [SoundTrack]? = nil, autoPlay: Bool? = nil,
-                     scene: BossScene? = nil, source: PlaybackSource? = nil) {
+                     scene: BossScene? = nil, source: PlaybackSource? = nil,
+                     reconcilesAmbientSlots: Bool = true) {
         rememberSource(of: track)
         let resolvedSource = source ?? (track.streamURL != nil ? .streamed(track.category) : .album(track.category))
         var newQueue: [SoundTrack]
@@ -281,6 +499,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if newQueue.isEmpty { newQueue = [track] }
         if !newQueue.contains(track) { newQueue.append(track) }
 
+        let previousScene = activeScene
         let resolvedScene: BossScene = {
             if let scene { return scene }
             if track.category == activeScene.categoryID { return activeScene }
@@ -296,8 +515,17 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
 
         if currentTrack.id == track.id && currentTrack.streamURL == track.streamURL {
-            if resolvedScene != activeScene {
+            if resolvedScene != previousScene {
+                if isPlaying {
+                    finishListeningSegment()
+                }
                 activeScene = resolvedScene
+                if isPlaying {
+                    beginListeningSegment()
+                }
+                if reconcilesAmbientSlots {
+                    reconcileAmbientSlotsForScene(resolvedScene)
+                }
                 updateNowPlaying()
             }
             if autoPlay == true {
@@ -311,9 +539,10 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
 
         // 切歌只换音轨，完整保留全局定时倒计时与叠音台状态
+        resumeAfterInterruption = false
         let shouldAutoPlay = autoPlay ?? (isPlaying || pendingAutoPlay)
         let preservedStopAt = stopAt
-        let preservedRemaining = stopAt.map { max($0.timeIntervalSinceNow, 0) } ?? remainingStopInterval
+        let preservedRemaining: TimeInterval? = stopAt.map { $0.timeIntervalSinceNow } ?? remainingStopInterval
 
         finishListeningSegment()
         audio?.stop()
@@ -324,8 +553,18 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         clock.elapsed = 0
         stopAt = nil
         remainingStopInterval = preservedRemaining
+        if let preservedStopAt {
+            fadeMultiplier = fadeMultiplier(forRemaining: preservedStopAt.timeIntervalSinceNow)
+        } else if let preservedRemaining, preservedRemaining > 0 {
+            fadeMultiplier = fadeMultiplier(forRemaining: preservedRemaining)
+        } else {
+            fadeMultiplier = 1.0
+        }
         currentTrack = track
         activeScene = resolvedScene
+        if reconcilesAmbientSlots && resolvedScene != previousScene {
+            reconcileAmbientSlotsForScene(resolvedScene)
+        }
         if !shouldAutoPlay {
             pauseAmbientLayers()
         }
@@ -333,12 +572,13 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         loadAudioAsync(for: track, autoPlay: shouldAutoPlay, preservedStopAt: preservedStopAt)
     }
 
-    func selectScene(_ scene: BossScene, autoPlay: Bool? = true) {
+    func selectScene(_ scene: BossScene, autoPlay: Bool? = true, reconcilesAmbientSlots: Bool = true) {
+        activeRecipeID = nil
         activeRecipeName = "自定义"
         let sceneTracks = scene.tracks
         let targetTrack = sceneTracks.first ?? SoundTrack.all.first(where: { $0.category == scene.categoryID }) ?? currentTrack
         selectTrack(targetTrack, in: sceneTracks.isEmpty ? nil : sceneTracks, autoPlay: autoPlay,
-                    scene: scene, source: .album(scene.categoryID))
+                    scene: scene, source: .album(scene.categoryID), reconcilesAmbientSlots: reconcilesAmbientSlots)
         periodicSyncHook?()
     }
 
@@ -384,7 +624,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private static let localTracksByID = Dictionary(SoundTrack.all.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
 
     func track(for id: String) -> SoundTrack {
-        streamedTracks[id] ?? Self.localTracksByID[id] ?? .deepRelaxation
+        Self.localTracksByID[id] ?? streamedTracks[id] ?? .deepRelaxation
     }
 
     func isFavorite(_ track: SoundTrack) -> Bool {
@@ -405,10 +645,21 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if activeSource == .favorites {
             let updated = favoriteTracks
             if updated.isEmpty {
-                activeSource = .album(currentTrack.category)
-                playbackQueue = SoundTrack.all.filter { $0.category == currentTrack.category }
+                if currentTrack.streamURL != nil {
+                    activeSource = .streamed(currentTrack.category)
+                    playbackQueue = [currentTrack]
+                } else {
+                    activeSource = .album(currentTrack.category)
+                    let local = SoundTrack.all.filter { $0.category == currentTrack.category }
+                    if local.isEmpty {
+                        playbackQueue = [currentTrack]
+                    } else {
+                        playbackQueue = local.contains(currentTrack) ? local : ([currentTrack] + local)
+                    }
+                }
                 if !hasManualPlaybackMode {
                     playbackMode = Self.defaultPlaybackMode(for: activeSource)
+                    (audio as? AVAudioPlayer)?.numberOfLoops = playbackMode == .repeatOne ? -1 : 0
                 }
             } else {
                 playbackQueue = updated.contains(currentTrack) ? updated : ([currentTrack] + updated)
@@ -419,6 +670,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func setDuration(_ minutes: Int) {
         selectedMinutes = minutes
         remainingStopInterval = nil
+        preservedStopAtForLoad = nil
         fadeMultiplier = 1.0
         applyVolumes()
         if isPlaying {
@@ -429,10 +681,15 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         periodicSyncHook?()
     }
 
-    /// 主动结束本次聆听：停止主音频与叠音台并重置定时倒计时
-    func endSession() {
+    /// 结束本次聆听：停止主音频与叠音台并重置定时倒计时。
+    /// 定时器自动到期等场景可保留调光与累计时长，供唤醒后撕票使用。
+    func endSession(clearBrightnessAndDuration: Bool = true) {
+        cancelPendingAudioSessionActivation()
+        resumeAfterInterruption = false
         hasListeningSession = false
-        sessionBrightnessOverride = nil
+        if clearBrightnessAndDuration {
+            sessionBrightnessOverride = nil
+        }
         pendingAutoPlay = false
         preservedStopAtForLoad = nil
         audio?.pause()
@@ -447,6 +704,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         isPlaying = false
         clock.elapsed = 0
         finishListeningSegment()
+        if clearBrightnessAndDuration {
+            sessionSeconds = 0
+        }
         updateNowPlaying()
         periodicSyncHook?()
     }
@@ -459,10 +719,27 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         (audio as? AVAudioPlayer)?.numberOfLoops = mode == .repeatOne ? -1 : 0
     }
 
+    func play() {
+        resumeAfterInterruption = false
+        guard !isPlaying else { return }
+        if audio == nil && isLoadingTrack {
+            pendingAutoPlay = true
+            return
+        }
+        guard let audio else {
+            loadAudioAsync(for: currentTrack, autoPlay: true, preservedStopAt: nil)
+            return
+        }
+        startLoadedAudio(preservedStopAt: nil)
+        _ = audio
+    }
+
     func playPause() {
+        resumeAfterInterruption = false
         if audio == nil && isLoadingTrack {
             pendingAutoPlay.toggle()
             if !pendingAutoPlay {
+                cancelPendingAudioSessionActivation()
                 pauseAmbientLayers()
             }
             return
@@ -472,6 +749,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             return
         }
         if isPlaying {
+            cancelPendingAudioSessionActivation()
             if let stopAt {
                 remainingStopInterval = max(stopAt.timeIntervalSinceNow, 0)
             }
@@ -483,30 +761,71 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             isPlaying = false
             finishListeningSegment()
             updateNowPlaying()
+            periodicSyncHook?()
         } else {
             startLoadedAudio(preservedStopAt: nil)
         }
     }
 
+    private func fadeMultiplier(forRemaining remaining: TimeInterval) -> Double {
+        guard isFadeOutEnabled, remaining <= 30.0 else { return 1.0 }
+        let linear = max(0, min(1, remaining / 30.0))
+        return pow(linear, 1.45)
+    }
+
     private func startLoadedAudio(preservedStopAt: Date?) {
         guard let audio else { return }
-        if audio.currentTime >= audio.duration { audio.currentTime = 0 }
-        fadeMultiplier = 1.0
-        activateAudioSessionIfNeeded()
-        applyVolumes()
-        guard audio.play() else {
-            playbackIssue = "系统未能开始播放「\(currentTrack.title)」，请稍后重试。"
+        guard isAudioSessionWarm else {
+            cancelPendingAudioSessionActivation()
+            let gen = audioSessionGeneration
+            audioSessionActivationTask = Task { @MainActor [weak self] in
+                let active = await AudioSessionActivator.shared.ensureActive()
+                guard let self, self.audioSessionGeneration == gen, !Task.isCancelled else { return }
+                self.audioSessionActivationTask = nil
+                guard active else {
+                    self.playbackIssue = "系统未能开启「\(self.currentTrack.title)」的音频会话，请稍后重试。"
+                    return
+                }
+                self.isAudioSessionWarm = true
+                guard !self.isPlaying, self.audio != nil else { return }
+                self.startLoadedAudio(preservedStopAt: preservedStopAt)
+            }
             return
         }
         if selectedMinutes > 0 {
-            if let preservedStopAt, preservedStopAt.timeIntervalSinceNow > 0 {
+            if let preservedStopAt {
+                let remaining = preservedStopAt.timeIntervalSinceNow
+                if remaining <= 0 {
+                    endSession(clearBrightnessAndDuration: false)
+                    return
+                }
                 stopAt = preservedStopAt
+                fadeMultiplier = fadeMultiplier(forRemaining: remaining)
+            } else if let remaining = remainingStopInterval, remaining > 0 {
+                stopAt = Date().addingTimeInterval(remaining)
+                fadeMultiplier = fadeMultiplier(forRemaining: remaining)
             } else {
-                let seconds = remainingStopInterval ?? TimeInterval(selectedMinutes * 60)
-                stopAt = Date().addingTimeInterval(seconds > 0 ? seconds : TimeInterval(selectedMinutes * 60))
+                stopAt = Date().addingTimeInterval(TimeInterval(selectedMinutes * 60))
+                fadeMultiplier = 1.0
             }
         } else {
             stopAt = nil
+            fadeMultiplier = 1.0
+        }
+
+        if audio.duration > 0 && audio.currentTime >= max(0, audio.duration - 0.15) {
+            audio.currentTime = 0
+        }
+        applyVolumes()
+        guard audio.play() else {
+            isPlaying = false
+            stopAt = nil
+            pendingAutoPlay = false
+            pauseAmbientLayers()
+            updateNowPlaying()
+            periodicSyncHook?()
+            playbackIssue = "系统未能开始播放「\(currentTrack.title)」，请稍后重试。"
+            return
         }
         remainingStopInterval = nil
         if !hasListeningSession { sessionSeconds = 0 }
@@ -532,74 +851,322 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         applyVolumes()
     }
 
-    // MARK: - 氛围叠音台（窗外细雨 + 壁炉暖灯 + 橘子呼噜声 + 房间配方）
+    // MARK: - 氛围叠音台（3 个可替换白噪音槽 + 独立后台呼噜 + 房间配方）
+
+    var isPurrAudible: Bool {
+        isPlaying && !inLobby && purrLayerVolume > 0.01
+    }
 
     func setLobbyPlayback(_ active: Bool) {
         guard active != inLobby else { return }
         inLobby = active
         syncAmbientLayers()
+        periodicSyncHook?()
     }
 
-    func setRainLayerVolume(_ value: Double) {
-        rainLayerVolume = min(max(value, 0), 1)
+    func togglePurrFromWidget(wakeIfIdle: Bool) {
+        if isPurrAudible {
+            setBackgroundPurrVolume(0)
+            periodicSyncHook?()
+        } else {
+            if inLobby {
+                inLobby = false
+            }
+            if purrLayerVolume <= 0.01 {
+                setBackgroundPurrVolume(0.48)
+            } else {
+                syncAmbientLayers()
+            }
+            if wakeIfIdle && !isPlaying && !pendingAutoPlay {
+                playPause()
+            }
+            periodicSyncHook?()
+        }
+    }
+
+    func setAmbientSlotVolume(at index: Int, volume value: Double) {
+        guard ambientSlots.indices.contains(index) else { return }
+        ambientSlots[index].volume = min(max(value, 0), 1)
+        refreshPurrLayerVolume()
         syncAmbientLayers()
     }
 
-    func setHearthLayerVolume(_ value: Double) {
-        hearthLayerVolume = min(max(value, 0), 1)
+    func replaceAmbientSlot(at index: Int, with soundID: String) {
+        guard ambientSlots.indices.contains(index), AmbientSoundLibrary.contains(soundID) else { return }
+        if ambientSlots[index].soundID == soundID { return }
+
+        if let existingIndex = ambientSlots.firstIndex(where: { $0.soundID == soundID }) {
+            ambientSlots.swapAt(index, existingIndex)
+        } else {
+            let oldVolume = ambientSlots[index].volume
+            let targetVolume: Double
+            if soundID == AmbientSoundLibrary.purrID && backgroundPurrVolume > 0.01 {
+                targetVolume = backgroundPurrVolume
+                backgroundPurrVolume = 0
+            } else {
+                targetVolume = oldVolume > 0.01 ? oldVolume : 0.35
+            }
+            ambientSlots[index] = AmbientSlotState(soundID: soundID, volume: targetVolume)
+        }
+
+        if activeRecipeName != "自定义" || activeRecipeID != nil {
+            activeRecipeID = nil
+            activeRecipeName = "自定义"
+        }
+        refreshPurrLayerVolume()
         syncAmbientLayers()
     }
 
-    func setPurrLayerVolume(_ value: Double) {
-        purrLayerVolume = min(max(value, 0), 1)
+    func applySelectedAmbientSoundIDs(_ ids: [String]) {
+        let wasUserExplicitSelection = Set(ids)
+        let removedIDs = Set(ambientSlots.map(\.soundID)).subtracting(wasUserExplicitSelection)
+
+        var uniqueIDs: [String] = []
+        for id in ids where AmbientSoundLibrary.contains(id) && !uniqueIDs.contains(id) {
+            uniqueIDs.append(id)
+            if uniqueIDs.count == 3 { break }
+        }
+
+        let orderedCandidates = activeScene.defaultAmbientSoundIDs
+            + activeScene.recommendedAmbientSoundIDs
+            + AmbientSoundLibrary.all.map(\.id)
+        for fallback in orderedCandidates where !uniqueIDs.contains(fallback) && !removedIDs.contains(fallback) && uniqueIDs.count < 3 {
+            uniqueIDs.append(fallback)
+        }
+        for fallback in orderedCandidates where !uniqueIDs.contains(fallback) && uniqueIDs.count < 3 {
+            uniqueIDs.append(fallback)
+        }
+
+        let previousVolumes = Dictionary(ambientSlots.map { ($0.soundID, $0.volume) }, uniquingKeysWith: { first, _ in first })
+        ambientSlots = uniqueIDs.map { id in
+            if wasUserExplicitSelection.contains(id) {
+                if let kept = previousVolumes[id] {
+                    return AmbientSlotState(soundID: id, volume: kept)
+                }
+                if id == AmbientSoundLibrary.purrID && backgroundPurrVolume > 0.01 {
+                    let vol = backgroundPurrVolume
+                    backgroundPurrVolume = 0
+                    return AmbientSlotState(soundID: id, volume: vol)
+                }
+                return AmbientSlotState(soundID: id, volume: 0.35)
+            }
+
+            if id == AmbientSoundLibrary.purrID && previousVolumes[id] == nil && backgroundPurrVolume > 0.01 {
+                let vol = backgroundPurrVolume
+                backgroundPurrVolume = 0
+                return AmbientSlotState(soundID: id, volume: vol)
+            }
+            return AmbientSlotState(soundID: id, volume: 0)
+        }
+
+        if activeRecipeName != "自定义" || activeRecipeID != nil {
+            activeRecipeID = nil
+            activeRecipeName = "自定义"
+        }
+        reconcileBackgroundPurrInvariant()
+        refreshPurrLayerVolume()
         syncAmbientLayers()
     }
 
-    func toggleRainLayer() {
-        setRainLayerVolume(rainLayerVolume > 0.01 ? 0 : 0.38)
+    func resetAmbientSlotsToSceneDefaults() {
+        let previousVolumes = Dictionary(ambientSlots.map { ($0.soundID, $0.volume) }, uniquingKeysWith: { first, _ in first })
+        let defaults = activeScene.defaultAmbientSoundIDs
+        ambientSlots = defaults.map { id in
+            if let kept = previousVolumes[id] {
+                return AmbientSlotState(soundID: id, volume: kept)
+            }
+            if id == AmbientSoundLibrary.purrID && backgroundPurrVolume > 0.01 {
+                let vol = backgroundPurrVolume
+                backgroundPurrVolume = 0
+                return AmbientSlotState(soundID: id, volume: vol)
+            }
+            return AmbientSlotState(soundID: id, volume: 0)
+        }
+        if activeRecipeName != "自定义" || activeRecipeID != nil {
+            activeRecipeID = nil
+            activeRecipeName = "自定义"
+        }
+        reconcileBackgroundPurrInvariant()
+        refreshPurrLayerVolume()
+        syncAmbientLayers()
+    }
+
+    private func reconcileAmbientSlotsForScene(_ newScene: BossScene) {
+        let activeSlots = ambientSlots.filter { $0.volume > 0.01 }
+        let activeIDs = Set(activeSlots.map(\.soundID))
+        var candidates = newScene.defaultAmbientSoundIDs.filter { !activeIDs.contains($0) }
+        for fallback in AmbientSoundLibrary.all.map(\.id) where !activeIDs.contains(fallback) && !candidates.contains(fallback) {
+            candidates.append(fallback)
+        }
+
+        var nextSlots = ambientSlots
+        for idx in nextSlots.indices where nextSlots[idx].volume <= 0.01 {
+            guard !candidates.isEmpty else { break }
+            let replacementID = candidates.removeFirst()
+            let replacementVolume: Double
+            if replacementID == AmbientSoundLibrary.purrID && backgroundPurrVolume > 0.01 {
+                replacementVolume = backgroundPurrVolume
+                backgroundPurrVolume = 0
+            } else {
+                replacementVolume = 0
+            }
+            nextSlots[idx] = AmbientSlotState(soundID: replacementID, volume: replacementVolume)
+        }
+        ambientSlots = normalizeSlots(nextSlots, fallbackScene: newScene)
+        reconcileBackgroundPurrInvariant()
+        refreshPurrLayerVolume()
+        syncAmbientLayers()
+    }
+
+    private func reconcileBackgroundPurrInvariant() {
+        guard let purrIndex = ambientSlots.firstIndex(where: { $0.soundID == AmbientSoundLibrary.purrID }) else {
+            return
+        }
+        if backgroundPurrVolume > 0.01 && ambientSlots[purrIndex].volume <= 0.01 {
+            ambientSlots[purrIndex].volume = backgroundPurrVolume
+        }
+        backgroundPurrVolume = 0
+    }
+
+    func setBackgroundPurrVolume(_ value: Double) {
+        let clamped = min(max(value, 0), 1)
+        if let purrIndex = ambientSlots.firstIndex(where: { $0.soundID == AmbientSoundLibrary.purrID }) {
+            ambientSlots[purrIndex].volume = clamped
+            backgroundPurrVolume = 0
+        } else {
+            backgroundPurrVolume = clamped
+        }
+        if activeRecipeName != "自定义" || activeRecipeID != nil {
+            activeRecipeID = nil
+            activeRecipeName = "自定义"
+        }
+        refreshPurrLayerVolume()
+        syncAmbientLayers()
     }
 
     func togglePurrLayer() {
-        setPurrLayerVolume(purrLayerVolume > 0.01 ? 0 : 0.48)
+        if let purrIndex = ambientSlots.firstIndex(where: { $0.soundID == AmbientSoundLibrary.purrID }) {
+            let next = ambientSlots[purrIndex].volume > 0.01 ? 0 : 0.48
+            setAmbientSlotVolume(at: purrIndex, volume: next)
+        } else {
+            setBackgroundPurrVolume(backgroundPurrVolume > 0.01 ? 0 : 0.48)
+        }
+        if activeRecipeName != "自定义" || activeRecipeID != nil {
+            activeRecipeID = nil
+            activeRecipeName = "自定义"
+        }
+        periodicSyncHook?()
     }
 
     func applyRecipe(_ recipe: RoomRecipe) {
+        activeRecipeID = recipe.id
         activeRecipeName = recipe.name
         setVolume(recipe.main)
-        setRainLayerVolume(recipe.rain)
-        setHearthLayerVolume(recipe.hearth)
-        setPurrLayerVolume(recipe.purr)
+        let normalized = normalizeSlots(recipe.slots, fallbackScene: recipe.scene)
+        ambientSlots = normalized
+        if normalized.contains(where: { $0.soundID == AmbientSoundLibrary.purrID }) {
+            backgroundPurrVolume = 0
+        } else {
+            backgroundPurrVolume = min(max(recipe.backgroundPurr, 0), 1)
+        }
+        refreshPurrLayerVolume()
+        syncAmbientLayers()
+
         if recipe.scene != activeScene {
-            selectScene(recipe.scene, autoPlay: true)
+            selectScene(recipe.scene, autoPlay: true, reconcilesAmbientSlots: false)
+            activeRecipeID = recipe.id
             activeRecipeName = recipe.name
-        } else if !isPlaying {
-            playPause()
+        } else {
+            play()
         }
     }
 
     func saveCurrentRecipe(name: String? = nil) {
-        let index = recipes.count + 1
-        let recipeName = name ?? "我的窗景配方 \(index)"
+        let trimmed = name?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+        let recipeName = trimmed.isEmpty ? "我的配方 \(recipes.count + 1)" : trimmed
         let entry = RoomRecipe(
             id: UUID().uuidString,
             name: recipeName,
             sceneRawValue: activeScene.rawValue,
             main: volume,
-            rain: rainLayerVolume,
-            hearth: hearthLayerVolume,
-            purr: purrLayerVolume
+            slots: ambientSlots,
+            backgroundPurr: isBackgroundPurrActive ? backgroundPurrVolume : 0,
+            isBuiltIn: false
         )
         recipes.append(entry)
+        activeRecipeID = entry.id
         activeRecipeName = recipeName
         saveRecipes()
+    }
+
+    func renameRecipe(id: String, to newName: String) {
+        let trimmed = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty,
+              let index = recipes.firstIndex(where: { $0.id == id && !$0.isBuiltIn }) else { return }
+        recipes[index].name = trimmed
+        if activeRecipeID == id {
+            activeRecipeName = trimmed
+        }
+        saveRecipes()
+    }
+
+    func deleteRecipe(id: String) {
+        guard let index = recipes.firstIndex(where: { $0.id == id && !$0.isBuiltIn }) else { return }
+        recipes.remove(at: index)
+        if activeRecipeID == id {
+            activeRecipeID = nil
+            activeRecipeName = "自定义"
+        }
+        saveRecipes()
+    }
+
+    private func refreshPurrLayerVolume() {
+        if let purrSlot = ambientSlots.first(where: { $0.soundID == AmbientSoundLibrary.purrID }) {
+            purrLayerVolume = purrSlot.volume
+        } else {
+            purrLayerVolume = backgroundPurrVolume
+        }
+    }
+
+    private func normalizeSlots(_ rawSlots: [AmbientSlotState], fallbackScene: BossScene) -> [AmbientSlotState] {
+        var seen: Set<String> = []
+        var result: [AmbientSlotState] = []
+        for slot in rawSlots where AmbientSoundLibrary.contains(slot.soundID) && !seen.contains(slot.soundID) {
+            seen.insert(slot.soundID)
+            result.append(AmbientSlotState(soundID: slot.soundID, volume: min(max(slot.volume, 0), 1)))
+            if result.count == 3 { break }
+        }
+        for id in fallbackScene.defaultAmbientSoundIDs where !seen.contains(id) && result.count < 3 {
+            seen.insert(id)
+            result.append(AmbientSlotState(soundID: id, volume: 0))
+        }
+        for id in AmbientSoundLibrary.all.map(\.id) where !seen.contains(id) && result.count < 3 {
+            seen.insert(id)
+            result.append(AmbientSlotState(soundID: id, volume: 0))
+        }
+        return result
+    }
+
+    private func effectiveAmbientVolumes() -> [String: Double] {
+        var map: [String: Double] = [:]
+        for slot in ambientSlots {
+            map[slot.soundID] = slot.volume
+        }
+        if map[AmbientSoundLibrary.purrID] == nil && backgroundPurrVolume > 0.01 {
+            map[AmbientSoundLibrary.purrID] = backgroundPurrVolume
+        }
+        return map
     }
 
     private func applyVolumes() {
         let fade = Float(fadeMultiplier)
         audio?.volume = Float(volume) * fade
-        rainAudio?.volume = Float(rainLayerVolume * 0.24) * fade
-        hearthAudio?.volume = Float(hearthLayerVolume * 0.55) * fade
-        purrAudio?.volume = Float(purrLayerVolume * 0.85) * fade
+        let levels = effectiveAmbientVolumes()
+        for (soundID, player) in ambientPlayers {
+            let level = levels[soundID] ?? 0
+            let gain = AmbientSoundLibrary.sound(for: soundID).gainScale
+            player.volume = Float(level * gain) * fade
+        }
     }
 
     private func syncAmbientLayers() {
@@ -607,141 +1174,107 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             pauseAmbientLayers()
             return
         }
-        // 1. 窗外细雨轨
-        if rainLayerVolume > 0.01 {
-            prepareRainAudioIfNeeded()
-            applyVolumes()
-            if isPlaying, let rain = rainAudio, !rain.isPlaying {
-                activateAudioSessionIfNeeded()
-                rain.play()
+        let levels = effectiveAmbientVolumes()
+        var needsWarmSession = false
+        for (soundID, level) in levels where level > 0.01 {
+            prepareAmbientAudioIfNeeded(for: soundID)
+            if isPlaying, let ambientPlayer = ambientPlayers[soundID], !ambientPlayer.isPlaying {
+                if isAudioSessionWarm {
+                    ambientPlayer.play()
+                } else {
+                    needsWarmSession = true
+                }
             }
-        } else {
-            rainAudio?.pause()
         }
-
-        // 2. 壁炉暖灯底噪轨
-        if hearthLayerVolume > 0.01 {
-            prepareHearthAudioIfNeeded()
-            applyVolumes()
-            if isPlaying, let hearth = hearthAudio, !hearth.isPlaying {
-                activateAudioSessionIfNeeded()
-                hearth.play()
+        for (soundID, ambientPlayer) in ambientPlayers {
+            if (levels[soundID] ?? 0) <= 0.01 && ambientPlayer.isPlaying {
+                ambientPlayer.pause()
             }
-        } else {
-            hearthAudio?.pause()
         }
-
-        // 3. 橘子呼噜轨
-        if purrLayerVolume > 0.01 {
-            preparePurrAudioIfNeeded()
-            applyVolumes()
-            if isPlaying, let purr = purrAudio, !purr.isPlaying {
-                activateAudioSessionIfNeeded()
-                purr.play()
-            }
-        } else {
-            purrAudio?.pause()
-        }
-    }
-
-    private func pauseAmbientLayers() {
-        rainAudio?.pause()
-        hearthAudio?.pause()
-        purrAudio?.pause()
-    }
-
-    private func prepareHearthAudioIfNeeded() {
-        guard hearthAudio == nil, !isPreparingHearth else { return }
-        isPreparingHearth = true
-        Task.detached(priority: .utility) { [weak self] in
-            var built: AVAudioPlayer?
-            if let data = AmbientSoundSynthesizer.makeWarmHearthWAV(),
-               let player = try? AVAudioPlayer(data: data) {
-                player.numberOfLoops = -1
-                player.prepareToPlay()
-                built = player
-            }
-            let readyPlayer = built
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.isPreparingHearth = false
-                guard let readyPlayer else { return }
-                self.hearthAudio = readyPlayer
-                self.applyVolumes()
-                if !self.inLobby && self.isPlaying && self.hearthLayerVolume > 0.01 && !readyPlayer.isPlaying {
-                    self.activateAudioSessionIfNeeded()
-                    readyPlayer.play()
+        applyVolumes()
+        pruneIdleAmbientPlayers(keeping: Set(levels.keys))
+        if needsWarmSession, audioSessionActivationTask == nil {
+            let gen = audioSessionGeneration
+            audioSessionActivationTask = Task { @MainActor [weak self] in
+                let active = await AudioSessionActivator.shared.ensureActive()
+                guard let self, self.audioSessionGeneration == gen, !Task.isCancelled else { return }
+                self.audioSessionActivationTask = nil
+                guard active else { return }
+                self.isAudioSessionWarm = true
+                if self.isPlaying && !self.inLobby {
+                    self.syncAmbientLayers()
                 }
             }
         }
     }
 
-    private func prepareRainAudioIfNeeded() {
-        guard rainAudio == nil, !isPreparingRain else { return }
-        isPreparingRain = true
-        let url = QuietRainAsset.url
+    private func pruneIdleAmbientPlayers(keeping activeIDs: Set<String>) {
+        guard ambientPlayers.count > 4 else { return }
+        for (soundID, ambientPlayer) in ambientPlayers where !activeIDs.contains(soundID) && !ambientPlayer.isPlaying {
+            ambientPlayer.stop()
+            ambientPlayers.removeValue(forKey: soundID)
+        }
+    }
 
-        Task.detached(priority: .utility) { [weak self] in
+    private func pauseAmbientLayers() {
+        for ambientPlayer in ambientPlayers.values where ambientPlayer.isPlaying {
+            ambientPlayer.pause()
+        }
+    }
+
+    private func prepareAmbientAudioIfNeeded(for soundID: String) {
+        guard ambientPlayers[soundID] == nil, ambientLoadTasks[soundID] == nil else { return }
+        let sound = AmbientSoundLibrary.sound(for: soundID)
+        let url = sound.audioURL
+        let shouldWarm = isPlaying && !inLobby && !isAudioSessionWarm
+
+        ambientLoadTasks[soundID] = Task.detached(priority: .utility) { [weak self] in
             var built: AVAudioPlayer?
             if let url, let player = try? AVAudioPlayer(contentsOf: url) {
                 player.numberOfLoops = -1
                 player.prepareToPlay()
                 built = player
-            }
-            let readyPlayer = built
-            await MainActor.run { [weak self] in
-                guard let self else { return }
-                self.isPreparingRain = false
-                guard let readyPlayer else { return }
-                self.rainAudio = readyPlayer
-                self.applyVolumes()
-                if !self.inLobby && self.isPlaying && self.rainLayerVolume > 0.01 && !readyPlayer.isPlaying {
-                    self.activateAudioSessionIfNeeded()
-                    readyPlayer.play()
-                }
-            }
-        }
-    }
-
-    private func preparePurrAudioIfNeeded() {
-        guard purrAudio == nil, !isPreparingPurr else { return }
-        isPreparingPurr = true
-        let purrURL = ["m4a", "mp3", "wav"].compactMap {
-            Bundle.main.url(forResource: "purr", withExtension: $0)
-        }.first
-
-        Task.detached(priority: .utility) { [weak self] in
-            var built: AVAudioPlayer?
-            if let purrURL, let player = try? AVAudioPlayer(contentsOf: purrURL) {
-                player.numberOfLoops = -1
-                player.prepareToPlay()
-                built = player
-            } else if let data = AmbientSoundSynthesizer.makeCatPurrWAV(),
+            } else if let data = AmbientSoundSynthesizer.makeFallbackWAV(for: soundID),
                       let player = try? AVAudioPlayer(data: data) {
                 player.numberOfLoops = -1
                 player.prepareToPlay()
                 built = player
             }
             let readyPlayer = built
+            let warmed = (readyPlayer != nil && shouldWarm) ? await AudioSessionActivator.shared.ensureActive() : false
             await MainActor.run { [weak self] in
                 guard let self else { return }
-                self.isPreparingPurr = false
+                self.ambientLoadTasks.removeValue(forKey: soundID)
+                if warmed { self.isAudioSessionWarm = true }
                 guard let readyPlayer else { return }
-                self.purrAudio = readyPlayer
+                let currentLevel = self.effectiveAmbientVolumes()[soundID] ?? 0
+                let isInCurrentSlots = self.ambientSlots.contains { $0.soundID == soundID }
+                guard currentLevel > 0.01 || isInCurrentSlots else {
+                    readyPlayer.stop()
+                    return
+                }
+                self.ambientPlayers[soundID] = readyPlayer
                 self.applyVolumes()
-                if !self.inLobby && self.isPlaying && self.purrLayerVolume > 0.01 && !readyPlayer.isPlaying {
-                    self.activateAudioSessionIfNeeded()
-                    readyPlayer.play()
+                if !self.inLobby && self.isPlaying && currentLevel > 0.01 && !readyPlayer.isPlaying {
+                    if self.isAudioSessionWarm {
+                        readyPlayer.play()
+                    } else {
+                        self.syncAmbientLayers()
+                    }
                 }
             }
         }
     }
 
     func seek(to seconds: Double) {
-        clock.elapsed = seconds
+        let clamped: Double
         if let audio, audio.duration > 0 {
-            audio.currentTime = min(max(seconds, 0), audio.duration)
+            clamped = min(max(seconds, 0), audio.duration)
+            audio.currentTime = clamped
+        } else {
+            clamped = max(seconds, 0)
         }
+        clock.elapsed = clamped
         updateNowPlaying()
     }
 
@@ -753,7 +1286,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     }
 
     var favoriteTracks: [SoundTrack] {
-        let bundled = SoundTrack.all.filter { favoriteIDs.contains($0.id) }.map { streamedTracks[$0.id] ?? $0 }
+        let bundled = SoundTrack.all.filter { favoriteIDs.contains($0.id) }
         let bundledIDs = Set(bundled.map(\.id))
         let remoteOnly = streamedTracks.values.filter { favoriteIDs.contains($0.id) && !bundledIDs.contains($0.id) }
         return bundled + remoteOnly.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
@@ -762,10 +1295,20 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     func clearFavorites() {
         favoriteIDs.removeAll()
         UserDefaults.standard.removeObject(forKey: favoritesKey)
+        if activeSource == .favorites {
+            activeSource = .album(currentTrack.category)
+            let categoryTracks = SoundTrack.all.filter { $0.category == currentTrack.category }
+            playbackQueue = categoryTracks.isEmpty ? [currentTrack] : categoryTracks
+            if !hasManualPlaybackMode {
+                playbackMode = Self.defaultPlaybackMode(for: activeSource)
+                (audio as? AVAudioPlayer)?.numberOfLoops = playbackMode == .repeatOne ? -1 : 0
+            }
+        }
     }
 
     func clearListeningData() {
         finishListeningSegment()
+        sessionSeconds = 0
         listeningHistory.removeAll()
         checkInRecords.removeAll()
         saveHistory()
@@ -797,16 +1340,18 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let days = Set(listeningHistory.map { calendar.startOfDay(for: $0.date) })
         var cursor = calendar.startOfDay(for: Date())
         if !days.contains(cursor) {
-            guard let yesterday = calendar.date(byAdding: .day, value: -1, to: cursor), days.contains(yesterday) else {
+            guard let rawYesterday = calendar.date(byAdding: .day, value: -1, to: cursor) else {
                 return 0
             }
+            let yesterday = calendar.startOfDay(for: rawYesterday)
+            guard days.contains(yesterday) else { return 0 }
             cursor = yesterday
         }
         var count = 0
         while days.contains(cursor) {
             count += 1
-            guard let previous = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
-            cursor = previous
+            guard let rawPrevious = calendar.date(byAdding: .day, value: -1, to: cursor) else { break }
+            cursor = calendar.startOfDay(for: rawPrevious)
         }
         return count
     }
@@ -833,15 +1378,21 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         let center = MPRemoteCommandCenter.shared()
         center.playCommand.addTarget { [weak self] _ in
             Task { @MainActor in
-                guard let self, !self.isPlaying else { return }
-                self.playPause()
+                self?.play()
             }
             return .success
         }
         center.pauseCommand.addTarget { [weak self] _ in
             Task { @MainActor in
-                guard let self, self.isPlaying else { return }
-                self.playPause()
+                guard let self else { return }
+                if self.audio == nil && self.isLoadingTrack && self.pendingAutoPlay {
+                    self.pendingAutoPlay = false
+                    self.pauseAmbientLayers()
+                    self.updateNowPlaying()
+                    self.periodicSyncHook?()
+                } else if self.isPlaying {
+                    self.playPause()
+                }
             }
             return .success
         }
@@ -893,7 +1444,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             MPMediaItemPropertyArtist: "轻松频率 · \(activeScene.name)",
             MPMediaItemPropertyAlbumTitle: "轻松频率",
             MPNowPlayingInfoPropertyMediaType: NSNumber(value: MPNowPlayingInfoMediaType.audio.rawValue),
-            MPNowPlayingInfoPropertyPlaybackRate: isPlaying ? 1.0 : 0.0,
+            MPNowPlayingInfoPropertyPlaybackRate: (isPlaying && ((audio as? StreamPlayback)?.isAdvancing ?? true)) ? 1.0 : 0.0,
             MPMediaItemPropertyPlaybackDuration: trackDuration,
             MPNowPlayingInfoPropertyElapsedPlaybackTime: elapsed,
         ]
@@ -903,25 +1454,27 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         MPNowPlayingInfoCenter.default().nowPlayingInfo = info
     }
 
-    private func activateAudioSessionIfNeeded() {
-        let session = AVAudioSession.sharedInstance()
-        if !hasConfiguredAudioSession {
-            hasConfiguredAudioSession = true
-            try? session.setCategory(.playback, mode: .default, options: [.allowAirPlay, .allowBluetoothA2DP])
-        }
-        try? session.setActive(true)
-    }
-
     func dismissPlaybackIssue() {
         playbackIssue = nil
     }
 
     func waitForTrackLoad() async {
         await loadTask?.value
+        await audioSessionActivationTask?.value
+    }
+
+    func waitForPendingPlaybackLoads() async {
+        await loadTask?.value
+        let tasks = Array(ambientLoadTasks.values)
+        for task in tasks {
+            await task.value
+        }
+        await audioSessionActivationTask?.value
     }
 
     private func loadAudioAsync(for track: SoundTrack, autoPlay: Bool, preservedStopAt: Date?) {
         loadTask?.cancel()
+        cancelPendingAudioSessionActivation()
         loadGeneration += 1
         let gen = loadGeneration
         isLoadingTrack = true
@@ -938,7 +1491,10 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     guard playable, duration.seconds.isFinite, duration.seconds > 0 else {
                         throw URLError(.cannotDecodeContentData)
                     }
+                    let shouldWarm = self?.pendingAutoPlay == true || autoPlay
+                    let warmed = shouldWarm ? await AudioSessionActivator.shared.ensureActive() : false
                     guard let self, gen == loadGeneration else { return }
+                    if warmed { self.isAudioSessionWarm = true }
                     let stream = StreamPlayback(asset: asset, duration: duration.seconds) {
                         Task { @MainActor [weak self] in
                             guard let self, gen == loadGeneration, isPlaying else { return }
@@ -956,6 +1512,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                                 updateActiveListeningRecord(forcePublish: true)
                                 lastPlayStartedAt = nil
                             }
+                            updateNowPlaying()
                         }
                     }
                     finishLoading(stream)
@@ -970,6 +1527,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
             isLoadingTrack = false
             pendingAutoPlay = false
             preservedStopAtForLoad = nil
+            pauseAmbientLayers()
+            updateNowPlaying()
+            periodicSyncHook?()
             playbackIssue = "找不到「\(track.title)」的音频文件。请确认文件在 Audio／\(track.category) 文件夹中，并重新构建应用。"
             return
         }
@@ -987,8 +1547,10 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                         NSLocalizedDescriptionKey: "音频解码失败"
                     ])
                 }
+                let warmed = autoPlay ? await AudioSessionActivator.shared.ensureActive() : false
                 await MainActor.run { [weak self] in
                     guard let self, gen == self.loadGeneration else { return }
+                    if warmed { self.isAudioSessionWarm = true }
                     candidate.delegate = self
                     candidate.numberOfLoops = self.playbackMode == .repeatOne ? -1 : 0
                     self.finishLoading(candidate)
@@ -999,6 +1561,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
                     self.isLoadingTrack = false
                     self.pendingAutoPlay = false
                     self.preservedStopAtForLoad = nil
+                    self.pauseAmbientLayers()
+                    self.updateNowPlaying()
+                    self.periodicSyncHook?()
                     self.playbackIssue = "「\(track.title)」的编码无法由系统直接播放（\(url.pathExtension.uppercased())）。请转换为 M4A、MP3、WAV 或 FLAC；原始文件不会被改动。"
                 }
             }
@@ -1021,7 +1586,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func streamFailed(generation: Int) {
         guard generation == loadGeneration else { return }
         loadGeneration += 1
-        if isPlaying { endSession() }
+        if isPlaying { endSession(clearBrightnessAndDuration: false) }
         pauseAmbientLayers()
         audio = nil
         isLoadingTrack = false
@@ -1034,22 +1599,23 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if let stopAt {
             let remaining = stopAt.timeIntervalSinceNow
             if remaining <= 0 {
-                endSession()
+                endSession(clearBrightnessAndDuration: false)
                 return
             }
             // 倒计时最后 30 秒平滑淡出（主曲目 + 雨声 + 呼噜声同步渐弱）
-            if isFadeOutEnabled && remaining <= 30.0 {
-                let linear = max(0, min(1, remaining / 30.0))
-                fadeMultiplier = pow(linear, 1.45)
-                applyVolumes()
-            } else if fadeMultiplier < 1.0 {
-                fadeMultiplier = 1.0
+            let targetFade = fadeMultiplier(forRemaining: remaining)
+            if targetFade < 1.0 || fadeMultiplier < 1.0 {
+                fadeMultiplier = targetFade
                 applyVolumes()
             }
         }
 
         if let audio {
+            let previousElapsed = clock.elapsed
             clock.elapsed = audio.currentTime
+            if audio.currentTime + 1.0 < previousElapsed {
+                updateNowPlaying()
+            }
             updateActiveListeningRecord(forcePublish: false)
         }
     }
@@ -1057,7 +1623,7 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
     private func beginListeningSegment() {
         let now = Date()
         if activeRecordID == nil {
-            let record = ListeningRecord(trackID: currentTrack.id, date: now)
+            let record = ListeningRecord(trackID: currentTrack.id, date: now, sceneName: activeScene.name)
             activeRecordID = record.id
             listeningHistory.insert(record, at: 0)
         }
@@ -1115,8 +1681,8 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         if let data = UserDefaults.standard.data(forKey: recipesKey),
            let saved = try? decoder.decode([RoomRecipe].self, from: data),
            !saved.isEmpty {
-            recipes = saved
-            activeRecipeName = saved[0].name
+            let userRecipes = saved.filter { !$0.isBuiltIn }
+            recipes = RoomRecipe.defaults + userRecipes
         }
     }
 
@@ -1163,7 +1729,9 @@ final class CalmPlayer: NSObject, ObservableObject, AVAudioPlayerDelegate {
         }
         if playbackMode == .repeatOne || (playbackMode == .repeatAll && playbackQueue.count == 1) {
             audio.currentTime = 0
+            clock.elapsed = 0
             audio.play()
+            updateNowPlaying()
             return
         }
         if playbackMode == .shuffle && canSkipTrack {
@@ -1287,14 +1855,8 @@ private enum AmbientSoundSynthesizer {
             samples[i] = (harmonic * 0.62 + throatTexture * 0.38) * breathEnv
         }
 
-        // 末尾 40ms 交叉淡化消除噪声滤波微小接缝
-        let fadeFrames = min(sampleRate / 25, frameCount / 10)
-        for i in 0..<fadeFrames {
-            let mix = Double(i) / Double(fadeFrames)
-            let tailIndex = frameCount - fadeFrames + i
-            samples[i] = samples[i] * mix + samples[tailIndex] * (1.0 - mix)
-        }
-
+        // 末尾 40ms 交叉淡化并裁剪尾部消除接缝
+        crossfadeLoop(&samples, fadeFrames: min(sampleRate / 25, frameCount / 10))
         return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.46)
     }
 
@@ -1326,14 +1888,222 @@ private enum AmbientSoundSynthesizer {
             samples[i] = lp2 * 1.45 + crackle * 0.22
         }
 
-        let fadeFrames = sampleRate / 4
-        for i in 0..<fadeFrames {
-            let mix = Double(i) / Double(fadeFrames)
-            let tailIndex = frameCount - fadeFrames + i
-            samples[i] = samples[i] * mix + samples[tailIndex] * (1.0 - mix)
+        crossfadeLoop(&samples, fadeFrames: sampleRate / 4)
+        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.32)
+    }
+
+    /// 针对未放入实录文件的注册白噪音提供柔和无缝循环兜底音；放入 Audio/RoomAmbience 实录文件后会自动优先使用实录
+    static func makeFallbackWAV(for soundID: String) -> Data? {
+        switch soundID {
+        case AmbientSoundLibrary.purrID:
+            return makeCatPurrWAV()
+        case "hearth":
+            return makeWarmHearthWAV()
+        case "pink_noise":
+            return makeFilteredNoiseWAV(seed: 0x1010_2020_3030_4040, alpha1: 0.22, alpha2: 0.14, swayHz: 0.0, peak: 0.22)
+        case "brown_noise":
+            return makeFilteredNoiseWAV(seed: 0x2020_3030_4040_5050, alpha1: 0.055, alpha2: 0.032, swayHz: 0.0, peak: 0.28)
+        case "wind", "snow_wind":
+            return makeFilteredNoiseWAV(seed: 0x3141_5926_5358_9793, alpha1: 0.09, alpha2: 0.055, swayHz: 0.20, peak: 0.26)
+        case "thunder":
+            return makeFilteredNoiseWAV(seed: 0x4242_7777_8888_9999, alpha1: 0.032, alpha2: 0.020, swayHz: 0.18, peak: 0.34)
+        case "waves":
+            return makeFilteredNoiseWAV(seed: 0x5555_AAAA_1111_2222, alpha1: 0.11, alpha2: 0.065, swayHz: 0.16, peak: 0.28)
+        case "stream":
+            return makeFilteredNoiseWAV(seed: 0x6666_BBBB_3333_4444, alpha1: 0.26, alpha2: 0.18, swayHz: 0.42, peak: 0.24)
+        case "rain":
+            return makeFilteredNoiseWAV(seed: 0x7777_CCCC_5555_6666, alpha1: 0.24, alpha2: 0.16, swayHz: 0.08, peak: 0.24)
+        case "tram":
+            return makeTramFallbackWAV()
+        case "windchime":
+            return makeWindchimeFallbackWAV()
+        case "birds":
+            return makeBirdsFallbackWAV()
+        case "crickets":
+            return makeCricketsFallbackWAV()
+        case "writing":
+            return makeWritingFallbackWAV()
+        default:
+            return makeFilteredNoiseWAV(seed: 0x8888_DDDD_7777_8888, alpha1: 0.16, alpha2: 0.10, swayHz: 0.12, peak: 0.22)
+        }
+    }
+
+    private static func makeFilteredNoiseWAV(seed: UInt64, alpha1: Double, alpha2: Double, swayHz: Double, peak: Double) -> Data? {
+        let sampleRate = 22050
+        let duration = 5.0
+        let frameCount = Int(Double(sampleRate) * duration)
+        let fade = min(sampleRate / 4, frameCount / 4)
+        let loopDuration = Double(max(1, frameCount - fade)) / Double(sampleRate)
+        let effectiveSwayHz = swayHz > 0 ? max(1.0, (swayHz * loopDuration).rounded()) / loopDuration : 0
+        var samples = [Double](repeating: 0, count: frameCount)
+        var rng = seed
+        var lp1 = 0.0
+        var lp2 = 0.0
+
+        for i in 0..<frameCount {
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            let w = (Double(rng >> 33) / Double(UInt32.max)) * 2.0 - 1.0
+            lp1 += alpha1 * (w - lp1)
+            lp2 += alpha2 * (lp1 - lp2)
+            let env: Double
+            if effectiveSwayHz > 0 {
+                let t = Double(i) / Double(sampleRate)
+                env = 0.62 + 0.38 * sin(2.0 * .pi * effectiveSwayHz * t)
+            } else {
+                env = 1.0
+            }
+            samples[i] = lp2 * env
         }
 
-        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.32)
+        crossfadeLoop(&samples, fadeFrames: fade)
+        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: peak)
+    }
+
+    private static func makeTramFallbackWAV() -> Data? {
+        let sampleRate = 22050
+        let duration = 4.8
+        let frameCount = Int(Double(sampleRate) * duration)
+        var samples = [Double](repeating: 0, count: frameCount)
+        var rng: UInt64 = 0x7A30_1122_3344_5566
+        var lp1 = 0.0
+        var lp2 = 0.0
+
+        for i in 0..<frameCount {
+            let t = Double(i) / Double(sampleRate)
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            let w = (Double(rng >> 33) / Double(UInt32.max)) * 2.0 - 1.0
+            lp1 += 0.05 * (w - lp1)
+            lp2 += 0.03 * (lp1 - lp2)
+
+            let cycle = t.truncatingRemainder(dividingBy: 1.6)
+            let clack1 = exp(-pow((cycle - 0.18) * 32.0, 2))
+            let clack2 = exp(-pow((cycle - 0.34) * 32.0, 2)) * 0.72
+            let pulse = (clack1 + clack2) * lp1 * 0.45
+            samples[i] = lp2 * 1.15 + pulse
+        }
+
+        crossfadeLoop(&samples, fadeFrames: sampleRate / 4)
+        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.28)
+    }
+
+    private static func makeWindchimeFallbackWAV() -> Data? {
+        let sampleRate = 22050
+        let duration = 6.0
+        let frameCount = Int(Double(sampleRate) * duration)
+        var samples = [Double](repeating: 0, count: frameCount)
+        var rng: UInt64 = 0x9182_7364_5544_3322
+        var lp = 0.0
+        let notes: [(start: Double, freq: Double)] = [(0.6, 523.25), (1.9, 659.25), (3.4, 783.99), (4.8, 587.33)]
+
+        for i in 0..<frameCount {
+            let t = Double(i) / Double(sampleRate)
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            let w = (Double(rng >> 33) / Double(UInt32.max)) * 2.0 - 1.0
+            lp += 0.07 * (w - lp)
+
+            var tone = 0.0
+            for note in notes where t >= note.start {
+                let dt = t - note.start
+                tone += sin(2.0 * .pi * note.freq * dt) * exp(-dt * 2.4) * 0.18
+            }
+            samples[i] = lp * 0.55 + tone
+        }
+
+        crossfadeLoop(&samples, fadeFrames: sampleRate / 4)
+        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.26)
+    }
+
+    private static func makeBirdsFallbackWAV() -> Data? {
+        let sampleRate = 22050
+        let duration = 6.0
+        let frameCount = Int(Double(sampleRate) * duration)
+        var samples = [Double](repeating: 0, count: frameCount)
+        var rng: UInt64 = 0xB17D_5000_1234_ABCD
+        var lp = 0.0
+        let chirps: [(start: Double, f0: Double, f1: Double)] = [
+            (0.7, 2150, 2680), (0.92, 2400, 2850), (2.6, 1980, 2420), (4.3, 2250, 2740), (4.54, 2460, 2100)
+        ]
+
+        for i in 0..<frameCount {
+            let t = Double(i) / Double(sampleRate)
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            let w = (Double(rng >> 33) / Double(UInt32.max)) * 2.0 - 1.0
+            lp += 0.09 * (w - lp)
+
+            var chirp = 0.0
+            for item in chirps {
+                let dt = t - item.start
+                if dt >= 0 && dt < 0.14 {
+                    let u = dt / 0.14
+                    let env = sin(.pi * u)
+                    let freq = item.f0 + (item.f1 - item.f0) * u
+                    chirp += sin(2.0 * .pi * freq * dt) * env * 0.14
+                }
+            }
+            samples[i] = lp * 0.5 + chirp
+        }
+
+        crossfadeLoop(&samples, fadeFrames: sampleRate / 4)
+        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.24)
+    }
+
+    private static func makeCricketsFallbackWAV() -> Data? {
+        let sampleRate = 22050
+        let duration = 5.0
+        let frameCount = Int(Double(sampleRate) * duration)
+        var samples = [Double](repeating: 0, count: frameCount)
+        var rng: UInt64 = 0xC71C_8899_0011_2233
+        var lp = 0.0
+
+        for i in 0..<frameCount {
+            let t = Double(i) / Double(sampleRate)
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            let w = (Double(rng >> 33) / Double(UInt32.max)) * 2.0 - 1.0
+            lp += 0.045 * (w - lp)
+
+            let cycle = t.truncatingRemainder(dividingBy: 1.25)
+            let burst = cycle < 0.24 ? pow(0.5 + 0.5 * sin(2.0 * .pi * 16.0 * cycle), 2.0) : 0.0
+            let pulse = sin(2.0 * .pi * 3400.0 * t) * burst * 0.07
+            samples[i] = lp * 0.85 + pulse
+        }
+
+        crossfadeLoop(&samples, fadeFrames: sampleRate / 4)
+        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.22)
+    }
+
+    private static func makeWritingFallbackWAV() -> Data? {
+        let sampleRate = 22050
+        let duration = 5.0
+        let frameCount = Int(Double(sampleRate) * duration)
+        var samples = [Double](repeating: 0, count: frameCount)
+        var rng: UInt64 = 0x7772_6974_696E_6701
+        var lp = 0.0
+
+        for i in 0..<frameCount {
+            let t = Double(i) / Double(sampleRate)
+            rng = rng &* 6364136223846793005 &+ 1442695040888963407
+            let w = (Double(rng >> 33) / Double(UInt32.max)) * 2.0 - 1.0
+            lp += 0.14 * (w - lp)
+
+            let strokeCycle = t.truncatingRemainder(dividingBy: 0.9)
+            let stroke = strokeCycle < 0.28 ? sin(.pi * (strokeCycle / 0.28)) : 0.15
+            samples[i] = lp * (0.35 + 0.65 * stroke)
+        }
+
+        crossfadeLoop(&samples, fadeFrames: sampleRate / 4)
+        return encodePCM16WAV(samples: samples, sampleRate: sampleRate, targetPeak: 0.22)
+    }
+
+    private static func crossfadeLoop(_ samples: inout [Double], fadeFrames: Int) {
+        let count = samples.count
+        let clamped = min(fadeFrames, count / 4)
+        guard clamped > 0 else { return }
+        for i in 0..<clamped {
+            let mix = Double(i) / Double(clamped)
+            let tailIndex = count - clamped + i
+            samples[i] = samples[i] * mix + samples[tailIndex] * (1.0 - mix)
+        }
+        samples.removeLast(clamped)
     }
 
     private static func encodePCM16WAV(samples: [Double], sampleRate: Int, targetPeak: Double) -> Data {

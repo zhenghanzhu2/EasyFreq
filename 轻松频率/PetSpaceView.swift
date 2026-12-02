@@ -5,15 +5,25 @@ import SwiftUI
 struct PetSpaceView: View {
     @EnvironmentObject private var store: PetStore
     @EnvironmentObject private var player: CalmPlayer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     /// 作为首页名牌与“我的”摘要卡的独立详情页使用。
     var onClose: (() -> Void)? = nil
-    @State private var showingWardrobe = false
-    @State private var showingRoomExport = false
+    @State private var activeSheet: PetSpaceSheet?
+
+    private enum PetSpaceSheet: String, Identifiable {
+        case wardrobe
+        case roomExport
+
+        var id: String { rawValue }
+    }
 
     var body: some View {
         ResponsiveScrollView(showsIndicators: false) {
             LazyVStack(spacing: 14) {
                 petCard
+                if store.pendingGiftCount > 0 {
+                    giftDropCard
+                }
                 wardrobeEntryCard
                 growthRoadmapCard
                 careCard
@@ -34,7 +44,7 @@ struct PetSpaceView: View {
         .toolbar {
             ToolbarItemGroup(placement: .topBarTrailing) {
                 Button {
-                    showingRoomExport = true
+                    activeSheet = .roomExport
                 } label: {
                     Image(systemName: "square.and.arrow.up")
                 }
@@ -44,68 +54,143 @@ struct PetSpaceView: View {
                 }
             }
         }
-        .sheet(isPresented: $showingWardrobe) {
-            CatWardrobeSheet()
-                .environmentObject(store)
-                .presentationDetents([.medium, .large])
-        }
-        .sheet(isPresented: $showingRoomExport) {
-            RoomExportView()
-                .environmentObject(store)
-                .environmentObject(player)
-                .presentationDetents([.large])
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .wardrobe:
+                CatWardrobeSheet()
+                    .environmentObject(store)
+                    .presentationDetents([.medium, .large])
+            case .roomExport:
+                RoomExportView()
+                    .environmentObject(store)
+                    .environmentObject(player)
+                    .presentationDetents([.large])
+            }
         }
     }
 
     // MARK: 宠物名片（统一使用 2D Mikan 橘白猫 + 已穿戴皮肤）
 
     private var petCard: some View {
-        HStack(spacing: 14) {
-            MikanWholeCatSprite(
-                poseName: "KittenHero",
-                equipped: store.equippedSkins,
-                spriteSize: 74,
-                isPlaying: false,
-                compactThumbnail: true
-            )
-            .background(Palette.surface.opacity(0.5), in: Circle())
+        let fishBadge = HStack(spacing: 4) {
+            Image(systemName: "fish.fill")
+                .font(.system(size: 13))
+                .foregroundStyle(Palette.sage)
+            Text("\(store.fish)")
+                .font(.bodyFont(14, weight: .semibold))
+                .foregroundStyle(Palette.text)
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, 8)
+        .background(Palette.surface.opacity(0.5), in: Capsule())
+        .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
+        .accessibilityElement(children: .combine)
+        .accessibilityLabel("\(store.fish) 个小鱼干")
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(store.profile.name)
-                    .font(.bodyFont(18, weight: .semibold))
-                    .foregroundStyle(Palette.text)
-                HStack(spacing: 6) {
-                    Text("Lv.\(store.stage.rawValue + 1) \(store.stage.title)")
-                        .font(.bodyFont(12, weight: .medium))
-                        .foregroundStyle(Palette.sage)
-                    Text("· \(store.primaryWornSkinTitle)")
-                        .font(.bodyFont(12))
-                        .foregroundStyle(Palette.text.opacity(0.65))
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 12) {
+                    HStack(spacing: 14) {
+                        MikanWholeCatSprite(
+                            poseName: "KittenHero",
+                            equipped: store.equippedSkins,
+                            spriteSize: 74,
+                            isPlaying: false,
+                            compactThumbnail: true
+                        )
+                        .background(Palette.surface.opacity(0.5), in: Circle())
+                        .accessibilityHidden(true)
+
+                        VStack(alignment: .leading, spacing: 4) {
+                            Text(store.profile.name)
+                                .font(.bodyFont(18, weight: .semibold))
+                                .foregroundStyle(Palette.text)
+                            Text("Lv.\(store.stage.rawValue + 1) \(store.stage.title) · \(store.primaryWornSkinTitle)")
+                                .font(.bodyFont(12, weight: .medium))
+                                .foregroundStyle(Palette.sage)
+                        }
+                        Spacer(minLength: 0)
+                    }
+                    fishBadge
+                }
+            } else {
+                HStack(spacing: 14) {
+                    MikanWholeCatSprite(
+                        poseName: "KittenHero",
+                        equipped: store.equippedSkins,
+                        spriteSize: 74,
+                        isPlaying: false,
+                        compactThumbnail: true
+                    )
+                    .background(Palette.surface.opacity(0.5), in: Circle())
+                    .accessibilityHidden(true)
+
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(store.profile.name)
+                            .font(.bodyFont(18, weight: .semibold))
+                            .foregroundStyle(Palette.text)
+                        VStack(alignment: .leading, spacing: 2) {
+                            Text("Lv.\(store.stage.rawValue + 1) \(store.stage.title)")
+                                .font(.bodyFont(12, weight: .medium))
+                                .foregroundStyle(Palette.sage)
+                            Text(store.primaryWornSkinTitle)
+                                .font(.bodyFont(12))
+                                .foregroundStyle(Palette.text.opacity(0.65))
+                        }
+                    }
+                    Spacer()
+                    fishBadge
                 }
             }
-            Spacer()
-            HStack(spacing: 4) {
-                Image(systemName: "fish.fill")
-                    .font(.system(size: 13))
-                    .foregroundStyle(Palette.sage)
-                Text("\(store.fish)")
-                    .font(.bodyFont(14, weight: .semibold))
-                    .foregroundStyle(Palette.text)
-            }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Palette.surface.opacity(0.5), in: Capsule())
-            .overlay(Capsule().stroke(Palette.border, lineWidth: 1))
         }
         .padding(16)
         .background(cardBG, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+    }
+
+    // MARK: 共听礼盒掉落卡
+
+    private var giftDropCard: some View {
+        Button {
+            HapticFeedback.light()
+            _ = store.claimSkinDrop()
+        } label: {
+            HStack(spacing: 12) {
+                Image(systemName: "gift.fill")
+                    .font(.system(size: 18))
+                    .foregroundStyle(Palette.paperButtonInk)
+                    .frame(width: 40, height: 40)
+                    .background(Palette.paperButtonFill, in: Circle())
+
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("有 \(store.pendingGiftCount) 个共听礼盒待拆开")
+                        .font(.bodyFont(14, weight: .semibold))
+                        .foregroundStyle(Palette.text)
+                    Text("陪橘子听歌掉落的惊喜 · 轻点拆开")
+                        .font(.bodyFont(11.5))
+                        .foregroundStyle(Palette.sage)
+                }
+                .multilineTextAlignment(.leading)
+
+                Spacer()
+                Image(systemName: "sparkles")
+                    .font(.system(size: 15, weight: .semibold))
+                    .foregroundStyle(Palette.sage)
+            }
+            .padding(16)
+            .background(cardBG, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
+            .overlay(
+                RoundedRectangle(cornerRadius: 20, style: .continuous)
+                    .stroke(Palette.sage.opacity(0.45), lineWidth: 1.2)
+            )
+        }
+        .buttonStyle(.pressFeedback)
     }
 
     // MARK: 听歌送皮肤衣橱卡
 
     private var wardrobeEntryCard: some View {
         Button {
-            showingWardrobe = true
+            activeSheet = .wardrobe
         } label: {
             HStack(spacing: 12) {
                 Image(systemName: "tshirt.fill")
@@ -115,13 +200,14 @@ struct PetSpaceView: View {
                     .background(Palette.sage, in: Circle())
 
                 VStack(alignment: .leading, spacing: 3) {
-                    Text("小猫衣橱（听歌掉落新皮肤）")
+                    Text("小猫衣橱（听歌掉落 & 鱼干兑换）")
                         .font(.bodyFont(14, weight: .semibold))
                         .foregroundStyle(Palette.text)
-                    Text("已收集 \(store.unlockedSkins.count)/\(CatSkin.allCases.count) 款 · 猫本体不变，自由混搭")
+                    Text("已解锁 \(store.unlockedSkins.count)/\(CatSkin.allCases.count) 款穿搭 · 自由混搭")
                         .font(.bodyFont(11.5))
                         .foregroundStyle(Palette.text.opacity(0.62))
                 }
+                .multilineTextAlignment(.leading)
                 Spacer()
                 Image(systemName: "chevron.right")
                     .font(.system(size: 12, weight: .semibold))
@@ -136,20 +222,32 @@ struct PetSpaceView: View {
     // MARK: 成长阶段与首页解锁路线卡
 
     private var growthRoadmapCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("成长与房间解锁")
-                    .font(.bodyFont(13.5, weight: .semibold))
-                    .foregroundStyle(Palette.text)
-                Spacer()
-                if let mins = store.minutesToNextStage() {
-                    Text("再共听 \(mins) 分钟升至\(store.stage.next?.title ?? "")")
-                        .font(.bodyFont(11))
-                        .foregroundStyle(Palette.sage)
-                } else {
-                    Text("全屋场景已全部解锁")
-                        .font(.bodyFont(11))
-                        .foregroundStyle(Palette.sage)
+        let title = Text("成长与房间解锁")
+            .font(.bodyFont(13.5, weight: .semibold))
+            .foregroundStyle(Palette.text)
+        let progress = Group {
+            if let mins = store.minutesToNextStage() {
+                Text("再共听 \(mins) 分钟升至\(store.stage.next?.title ?? "")")
+                    .font(.bodyFont(11))
+                    .foregroundStyle(Palette.sage)
+            } else {
+                Text("全屋场景已全部解锁")
+                    .font(.bodyFont(11))
+                    .foregroundStyle(Palette.sage)
+            }
+        }
+
+        return VStack(alignment: .leading, spacing: 12) {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 6) {
+                    title
+                    progress
+                }
+            } else {
+                HStack {
+                    title
+                    Spacer()
+                    progress
                 }
             }
 
@@ -158,16 +256,17 @@ struct PetSpaceView: View {
                 HStack(alignment: .top, spacing: 10) {
                     Image(systemName: unlocked ? "checkmark.circle.fill" : "lock.circle")
                         .font(.system(size: 16))
-                        .foregroundStyle(unlocked ? Palette.sage : Palette.text.opacity(0.35))
+                        .foregroundStyle(unlocked ? Palette.sage : Palette.muted)
                         .padding(.top, 1)
+                        .accessibilityHidden(true)
 
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Lv.\(st.rawValue + 1) \(st.title) · \(st.unlockHeadline)")
                             .font(.bodyFont(12.5, weight: st == store.stage ? .semibold : .medium))
-                            .foregroundStyle(unlocked ? Palette.text : Palette.text.opacity(0.48))
+                            .foregroundStyle(unlocked ? Palette.text : Palette.muted)
                         Text(st.unlockDetail)
                             .font(.bodyFont(11))
-                            .foregroundStyle(Palette.text.opacity(unlocked ? 0.62 : 0.36))
+                            .foregroundStyle(Palette.muted)
                     }
                     Spacer(minLength: 0)
                 }
@@ -181,11 +280,14 @@ struct PetSpaceView: View {
     // MARK: 温暖日常互动
 
     private var careCard: some View {
-        VStack(alignment: .leading, spacing: 12) {
+        let columns = dynamicTypeSize.isAccessibilitySize
+            ? [GridItem(.flexible())]
+            : [GridItem(.flexible()), GridItem(.flexible())]
+        return VStack(alignment: .leading, spacing: 12) {
             Text("日常亲密互动")
                 .font(.bodyFont(13.5, weight: .semibold))
                 .foregroundStyle(Palette.text)
-            LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 10) {
+            LazyVGrid(columns: columns, spacing: 10) {
                 careButton(item: .catFood, actionName: "喂猫粮")
                 careButton(item: .snack, actionName: "投喂小零食")
                 careButton(item: .toy, actionName: "逗猫棒陪玩")
@@ -198,33 +300,57 @@ struct PetSpaceView: View {
 
     private func careButton(item: PetItem, actionName: String) -> some View {
         let count = store.inventory[item, default: 0]
+        let available = count > 0
+        let canBuyWithFish = !available && store.fish >= PetStore.careItemFishCost
+        let interactive = available || canBuyWithFish
         return Button {
-            store.useItem(item)
+            HapticFeedback.light()
+            if available {
+                store.useItem(item)
+            } else {
+                store.buyAndUseItemWithFish(item)
+            }
         } label: {
             HStack(spacing: 10) {
                 Image(systemName: item.icon)
                     .font(.system(size: 16))
-                    .foregroundStyle(count > 0 ? Palette.sage : Palette.text.opacity(0.3))
+                    .foregroundStyle(interactive ? Palette.sage : Palette.muted)
                     .frame(width: 30, height: 30)
-                    .background(Palette.surface.opacity(0.5), in: Circle())
+                    .background(Palette.surface.opacity(interactive ? 0.5 : 0.35), in: Circle())
                 VStack(alignment: .leading, spacing: 2) {
                     Text(actionName)
                         .font(.bodyFont(12.5, weight: .medium))
-                        .foregroundStyle(count > 0 ? Palette.text : Palette.text.opacity(0.4))
-                    Text(item.rawValue + " ×\(count)")
-                        .font(.bodyFont(10))
-                        .foregroundStyle(Palette.text.opacity(count > 0 ? 0.55 : 0.3))
+                        .foregroundStyle(interactive ? Palette.text : Palette.muted)
+                    if available {
+                        Text(item.rawValue + " ×\(count)")
+                            .font(.bodyFont(10))
+                            .foregroundStyle(Palette.text.opacity(0.55))
+                            .lineLimit(1)
+                    } else if canBuyWithFish {
+                        Text("\(PetStore.careItemFishCost) 鱼干补充")
+                            .font(.bodyFont(10, weight: .medium))
+                            .foregroundStyle(Palette.sage)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    } else {
+                        Text("听歌或 \(PetStore.careItemFishCost) 鱼干")
+                            .font(.bodyFont(10))
+                            .foregroundStyle(Palette.muted.opacity(0.82))
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.85)
+                    }
                 }
+                .multilineTextAlignment(.leading)
                 Spacer()
             }
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
+            .frame(maxHeight: .infinity)
             .background(Palette.background.opacity(0.35), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(Palette.border, lineWidth: 1))
+            .overlay(RoundedRectangle(cornerRadius: 14, style: .continuous).stroke(canBuyWithFish ? Palette.sage.opacity(0.45) : Palette.border, lineWidth: 1))
         }
         .buttonStyle(.pressFeedback)
-        .disabled(count == 0)
-        .opacity(count == 0 ? 0.6 : 1)
+        .disabled(!interactive)
     }
 
     // MARK: 共听记忆小票卡
@@ -239,6 +365,7 @@ struct PetSpaceView: View {
                     Image(systemName: "ticket.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(Palette.peach)
+                        .accessibilityHidden(true)
                     Text(mem.summaryLine)
                         .font(.bodyFont(11.5))
                         .foregroundStyle(Palette.text.opacity(0.78))

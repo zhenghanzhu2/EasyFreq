@@ -22,6 +22,12 @@ struct SessionView: View {
     var isTransitioning: Bool = false
 
     private enum ControlsPanel { case mixer, queue, library }
+    private enum SessionSheet: String, Identifiable {
+        case controls
+        case ticket
+
+        var id: String { rawValue }
+    }
 
     private struct DimmerTier {
         let index: Int
@@ -43,15 +49,14 @@ struct SessionView: View {
     }
 
     @State private var controlsPanel: ControlsPanel = .mixer
-    @State private var showingControls = false
-    @State private var showingTicket = false
+    @State private var activeSheet: SessionSheet? = nil
     @State private var ticketMinutes = 1
     @State private var ticketFromLightsOut = false
     @State private var lightsOut = false
     @State private var windowLampOnWhileLightsOut = false
     @State private var lightsOutWork: DispatchWorkItem?
     @State private var zenMode = false
-    @State private var isDraggingDimmer = false
+    @GestureState private var isDraggingDimmer = false
     @State private var lastDimmerTierIndex: Int? = nil
     @State private var hasWipedFog = false
     @State private var touchingCat = false
@@ -60,14 +65,14 @@ struct SessionView: View {
     @State private var customWhisper: CompanionReaction?
     @State private var idleThought: String?
     @State private var pressDelayWork: DispatchWorkItem?
-    @State private var suppressNextCatTap = false
+    @State private var lastPurrEndTime: Date = .distantPast
+    @GestureState private var isPressingCat = false
     @State private var sillTop: CGFloat?
     @State private var timeIsNight = RoomAmbientLighting.isNightTime(at: .now)
     @State private var sessionIdlePose = "KittenHero"
 
     private var animatesScene: Bool {
-        !isTransitioning && scenePhase == .active && !reduceMotion
-            && !showingControls && !showingTicket
+        !isTransitioning && scenePhase == .active && !reduceMotion && activeSheet == nil
     }
 
     private var activeScene: BossScene { player.activeScene }
@@ -114,8 +119,7 @@ struct SessionView: View {
 
     private var catAmbientLevel: Double {
         let base = lightsOut ? 0.46 : (0.48 + 0.52 * effectiveBrightness)
-        let darkFill = isWindowLampLit ? 0.83 : 0.76
-        let skyScale = 1.0 - (1.0 - darkFill) * skyDarkMix
+        let skyScale = 1.0 - 0.22 * skyDarkMix
         return min(1.0, max(0.36, base * skyScale))
     }
 
@@ -128,12 +132,9 @@ struct SessionView: View {
     }
 
     private var topPrimaryInk: Color {
-        let dark = skyDarkMix
-        return Color(
-            red: 0.169 + (0.980 - 0.169) * dark,
-            green: 0.125 + (0.949 - 0.125) * dark,
-            blue: 0.094 + (0.910 - 0.094) * dark
-        )
+        isDarkSky
+            ? Color(red: 0.980, green: 0.949, blue: 0.910)
+            : Color(red: 0.169, green: 0.125, blue: 0.094)
     }
 
     private var isWindowLampLit: Bool {
@@ -147,6 +148,15 @@ struct SessionView: View {
         return sessionIdlePose
     }
 
+    private var timerAccessibilityValue: String {
+        if player.selectedMinutes > 0, let remaining = player.stopCountdown {
+            let mins = max(1, Int(ceil(remaining / 60)))
+            return "已设 \(player.selectedMinutes) 分钟定时，剩余约 \(mins) 分钟"
+        }
+        let mins = max(0, Int(player.sessionListeningSeconds / 60))
+        return "持续播放，当前已聆听 \(mins) 分钟"
+    }
+
     private var whisperLine: String {
         if lightsOut { return "灯暗下来了，橘子在窗台蜷成一团" }
         if let customWhisper { return customWhisper.text }
@@ -156,8 +166,26 @@ struct SessionView: View {
     }
 
     private var canShareThought: Bool {
-        scenePhase == .active && !isTransitioning && !zenMode && !showingControls && !showingTicket
-            && !lightsOut && !isSleepDimmed && !isDraggingDimmer && !touchingCat && !isPurringHold && customWhisper == nil
+        scenePhase == .active && !isTransitioning && !zenMode && activeSheet == nil
+            && !lightsOut && !isSleepDimmed && !isDraggingDimmer && !touchingCat && !isPurringHold
+            && customWhisper == nil && petStore.voiceStyle != .quiet
+    }
+
+    private var sessionIdleLines: [String] {
+        var lines: [String] = []
+        if activeScene != .space {
+            lines.append("玻璃上起雾了，用指尖划开一点看看？")
+        }
+        lines.append(contentsOf: [
+            "在我身上长按，能摸到心跳。",
+            "左边的窗台小灯也能点一下开关。",
+            "觉得光线亮的话，把右边的拉杆往下拨一点。",
+            "想换首歌吗？点一下右上角的歌名。",
+            "点时间就能设好多久停，我陪你听到那会儿。",
+            "点点玻璃空白处，就能只看窗外。",
+            "点「一起关灯」，我给你留一张票根。"
+        ])
+        return lines
     }
 
     var body: some View {
@@ -179,10 +207,12 @@ struct SessionView: View {
                     portrait: true,
                     fps: 24,
                     intensity: 0.78,
+                    showsStaticRainGlass: true,
                     defersArtwork: false
                 )
                 .frame(width: w, height: h)
                 .clipped()
+                .accessibilityHidden(true)
 
                 // 2. 单根半透明玻璃接缝反光
                 Rectangle()
@@ -202,22 +232,23 @@ struct SessionView: View {
                     .position(x: w * 0.38, y: glassHeight * 0.56)
                     .allowsHitTesting(false)
 
-                // 3. 顶部文字高对比柔光渐变遮罩（双层固定结构按 skyDarkMix 连续插值，拉动调光不硬跳）
+                // 3. 顶部文字高对比柔光渐变遮罩（跟随 isDarkSky 干净切换，避免中间灰地带发糊）
                 ZStack {
                     LinearGradient(
-                        colors: [Color(red: 0.99, green: 0.97, blue: 0.94).opacity(0.72), Color(red: 0.99, green: 0.97, blue: 0.94).opacity(0.26), .clear],
+                        colors: [Color(red: 0.99, green: 0.97, blue: 0.94).opacity(0.76), Color(red: 0.99, green: 0.97, blue: 0.94).opacity(0.28), .clear],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .opacity(1 - skyDarkMix)
+                    .opacity(darkSky ? 0 : 1)
 
                     LinearGradient(
-                        colors: [Color(red: 0.06, green: 0.04, blue: 0.06).opacity(0.56), Color(red: 0.06, green: 0.04, blue: 0.06).opacity(0.20), .clear],
+                        colors: [Color(red: 0.06, green: 0.04, blue: 0.06).opacity(0.64), Color(red: 0.06, green: 0.04, blue: 0.06).opacity(0.26), .clear],
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .opacity(skyDarkMix)
+                    .opacity(darkSky ? 1 : 0)
                 }
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: darkSky)
                 .frame(height: contentInsets.top + 175)
                 .allowsHitTesting(false)
 
@@ -228,7 +259,7 @@ struct SessionView: View {
                     topInset: contentInsets.top + 118,
                     hasWiped: $hasWipedFog
                 ) {
-                    withAnimation(.easeInOut(duration: 0.25)) { zenMode.toggle() }
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.25)) { zenMode.toggle() }
                 }
                 .frame(width: w, height: glassHeight)
 
@@ -241,29 +272,43 @@ struct SessionView: View {
                     )
                     .allowsHitTesting(false)
 
-                RadialGradient(
-                    colors: [
-                        isWindowLampLit
-                            ? Color(red: 1.0, green: 0.72, blue: 0.40).opacity(0.16)
-                            : Color(red: 0.06, green: 0.04, blue: 0.04).opacity(0.84),
-                        Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.86),
-                        Color(red: 0.04, green: 0.02, blue: 0.02).opacity(0.96)
-                    ],
-                    center: UnitPoint(x: 0.11, y: 0.81),
-                    startRadius: 16,
-                    endRadius: max(w, h) * 0.88
-                )
+                ZStack {
+                    RadialGradient(
+                        colors: [
+                            Color(red: 0.06, green: 0.04, blue: 0.04).opacity(0.84),
+                            Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.86),
+                            Color(red: 0.04, green: 0.02, blue: 0.02).opacity(0.96)
+                        ],
+                        center: UnitPoint(x: 0.11, y: 0.81),
+                        startRadius: 16,
+                        endRadius: max(w, h) * 0.88
+                    )
+                    .opacity(1.0 - 0.55 * windowLampIntensity)
+
+                    RadialGradient(
+                        colors: [
+                            Color(red: 1.0, green: 0.72, blue: 0.40).opacity(0.16),
+                            Color(red: 0.06, green: 0.04, blue: 0.03).opacity(0.62),
+                            Color(red: 0.04, green: 0.02, blue: 0.02).opacity(0.76)
+                        ],
+                        center: UnitPoint(x: 0.11, y: 0.81),
+                        startRadius: 16,
+                        endRadius: max(w, h) * 0.88
+                    )
+                    .opacity(windowLampIntensity)
+                }
                 .opacity(roomShadeOpacity)
                 .animation(
                     reduceMotion || isDraggingDimmer ? nil : .easeInOut(duration: lightsOut ? 1.9 : 0.45),
                     value: roomShadeOpacity
                 )
-                .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: isWindowLampLit)
+                .animation(reduceMotion || isDraggingDimmer ? nil : .easeInOut(duration: 0.28), value: windowLampIntensity)
                 .allowsHitTesting(false)
 
                 // 7. 前景交互层：顶栏 + 天空排版 + 右侧助眠调光拉杆 + 实体橡木窗台与底座控件
                 VStack(spacing: 0) {
                     topHeaderBar(darkSky: darkSky)
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: darkSky)
                         .opacity(zenMode ? 0.14 : 1.0)
 
                     HStack(alignment: .top) {
@@ -298,17 +343,21 @@ struct SessionView: View {
                                 if hasWipedFog {
                                     Divider()
                                     Button {
-                                        withAnimation(.easeOut(duration: 0.3)) { hasWipedFog = false }
+                                        withAnimation(reduceMotion ? nil : .easeOut(duration: 0.3)) { hasWipedFog = false }
                                     } label: {
                                         Label("重新起一层窗雾", systemImage: "cloud.fog")
                                     }
                                 }
                             } label: {
                                 SessionTimerInlineLabel(clock: player.clock, color: topPrimaryInk.opacity(0.88))
+                                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                                    .contentShape(Rectangle())
                             }
                             .allowsHitTesting(!zenMode)
                             .accessibilityLabel("调整共听定时与窗雾")
+                            .accessibilityValue(timerAccessibilityValue)
                         }
+                        .animation(reduceMotion ? nil : .easeInOut(duration: 0.22), value: darkSky)
                         Spacer(minLength: 8)
                     }
                     .padding(.horizontal, 24)
@@ -359,30 +408,45 @@ struct SessionView: View {
                                 )
                                 .frame(height: 42)
                                 .overlay {
-                                    // 左端台灯在木窗台台面上铺开的连续低角度暖光池（经过热奶杯自然衰减至橘子爪边，消除中段黑区断档）
+                                    // 左端台灯在木窗台台面上铺开的连续低角度暖光池（渐变色标恒定，仅由外层 .opacity 平滑插值）
                                     LinearGradient(
                                         stops: [
-                                            .init(color: Color(red: 1.0, green: 0.78, blue: 0.46).opacity(0.40 * windowLampIntensity), location: 0.00),
-                                            .init(color: Color(red: 1.0, green: 0.75, blue: 0.42).opacity(0.24 * windowLampIntensity), location: 0.24),
-                                            .init(color: Color(red: 1.0, green: 0.72, blue: 0.40).opacity(0.10 * windowLampIntensity), location: 0.62),
+                                            .init(color: Color(red: 1.0, green: 0.78, blue: 0.46).opacity(0.40), location: 0.00),
+                                            .init(color: Color(red: 1.0, green: 0.75, blue: 0.42).opacity(0.24), location: 0.24),
+                                            .init(color: Color(red: 1.0, green: 0.72, blue: 0.40).opacity(0.10), location: 0.62),
                                             .init(color: .clear, location: 0.90)
                                         ],
                                         startPoint: .leading,
                                         endPoint: .trailing
                                     )
+                                    .opacity(windowLampIntensity)
                                     .blendMode(.screen)
                                     .allowsHitTesting(false)
                                 }
                                 .overlay(alignment: .top) {
-                                    LinearGradient(
-                                        stops: [
-                                            .init(color: Color(red: 1.0, green: 0.91, blue: 0.74).opacity(0.44 * windowLampIntensity + 0.16 * sillAmbientLevel), location: 0.00),
-                                            .init(color: Color(red: 1.0, green: 0.94, blue: 0.86).opacity(0.18 * windowLampIntensity + (0.34 - 0.16 * skyDarkMix) * sillAmbientLevel), location: 0.36),
-                                            .init(color: Color(red: 1.0, green: 0.95, blue: 0.88).opacity((0.30 - 0.14 * skyDarkMix) * sillAmbientLevel), location: 1.00)
-                                        ],
-                                        startPoint: .leading,
-                                        endPoint: .trailing
-                                    )
+                                    ZStack {
+                                        LinearGradient(
+                                            stops: [
+                                                .init(color: Color(red: 1.0, green: 0.94, blue: 0.86).opacity(0.16), location: 0.00),
+                                                .init(color: Color(red: 1.0, green: 0.94, blue: 0.86).opacity(0.34 - 0.16 * skyDarkMix), location: 0.36),
+                                                .init(color: Color(red: 1.0, green: 0.95, blue: 0.88).opacity(0.30 - 0.14 * skyDarkMix), location: 1.00)
+                                            ],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                        .opacity(sillAmbientLevel)
+
+                                        LinearGradient(
+                                            stops: [
+                                                .init(color: Color(red: 1.0, green: 0.90, blue: 0.70).opacity(0.44), location: 0.00),
+                                                .init(color: Color(red: 1.0, green: 0.92, blue: 0.78).opacity(0.18), location: 0.36),
+                                                .init(color: .clear, location: 0.72)
+                                            ],
+                                            startPoint: .leading,
+                                            endPoint: .trailing
+                                        )
+                                        .opacity(windowLampIntensity)
+                                    }
                                     .frame(height: 1.8)
                                 }
                                 .shadow(color: Color(red: 0.07, green: 0.04, blue: 0.02).opacity(0.28), radius: 10, y: -4)
@@ -425,7 +489,7 @@ struct SessionView: View {
                                 .font(.footnote.weight(.medium))
                                 .foregroundStyle(Color(red: 0.980, green: 0.949, blue: 0.910).opacity(0.94))
                                 .shadow(color: Color.black.opacity(0.55), radius: 5, y: 1)
-                                .lineLimit(dynamicTypeSize.isAccessibilitySize ? 2 : 1, reservesSpace: true)
+                                .lineLimit(dynamicTypeSize >= .xLarge ? 2 : 1, reservesSpace: true)
                                 .opacity(zenMode ? 0.14 : 1.0)
 
                             Rectangle()
@@ -454,13 +518,14 @@ struct SessionView: View {
         .ignoresSafeArea()
         .onDisappear {
             lightsOutWork?.cancel()
+            lightsOutWork = nil
             stopPurrHold()
         }
         #if DEBUG
         .onAppear {
-            if ProcessInfo.processInfo.arguments.contains("-debugOpenPlayerSheet"), !showingControls {
+            if ProcessInfo.processInfo.arguments.contains("-debugOpenPlayerSheet"), activeSheet == nil {
                 controlsPanel = .library
-                showingControls = true
+                activeSheet = .controls
             }
         }
         #endif
@@ -468,10 +533,18 @@ struct SessionView: View {
             if dimmed { idleThought = nil }
         }
         .onChange(of: scenePhase) { _, phase in
-            if phase != .active { stopPurrHold() }
+            if phase != .active {
+                lightsOutWork?.cancel()
+                lightsOutWork = nil
+                stopPurrHold()
+            }
         }
         .onChange(of: isTransitioning) { _, transitioning in
-            if transitioning { stopPurrHold() }
+            if transitioning {
+                lightsOutWork?.cancel()
+                lightsOutWork = nil
+                stopPurrHold()
+            }
         }
         .task(id: scenePhase) {
             guard scenePhase == .active else { return }
@@ -507,16 +580,7 @@ struct SessionView: View {
             }
         }
         .modifier(OccasionalCompanionThought(
-            lines: [
-                "玻璃上起雾了，用指尖划开一点看看？",
-                "在我身上长按，能摸到心跳。",
-                "左边的窗台小灯也能点一下开关。",
-                "觉得光线亮的话，把右边的拉杆往下拨一点。",
-                "想换首歌吗？点一下右上角的歌名。",
-                "点时间就能设好多久停，我陪你听到那会儿。",
-                "点点玻璃空白处，就能只看窗外。",
-                "点「一起关灯」，我给你留一张票根。"
-            ],
+            lines: sessionIdleLines,
             isActive: canShareThought,
             text: $idleThought
         ))
@@ -527,37 +591,42 @@ struct SessionView: View {
                 customWhisper = nil
             } catch { return }
         }
-        .sheet(isPresented: $showingControls) {
-            Group {
-                switch controlsPanel {
-                case .mixer:
-                    RoomMixerSheet(catName: petStore.profile.name, onOpenQueue: { controlsPanel = .queue })
-                case .queue, .library:
-                    PlaybackQueueView(includesLibrary: controlsPanel == .library)
+        .sheet(item: $activeSheet) { sheet in
+            switch sheet {
+            case .controls:
+                Group {
+                    switch controlsPanel {
+                    case .mixer:
+                        RoomMixerSheet(
+                            catName: petStore.profile.name,
+                            onOpenQueue: { controlsPanel = .queue }
+                        )
+                    case .queue, .library:
+                        PlaybackQueueView(includesLibrary: controlsPanel == .library)
+                            .presentationDetents([.medium, .large])
+                            .presentationDragIndicator(.visible)
+                    }
                 }
+                .environmentObject(player)
+
+            case .ticket:
+                SessionTicketSheet(
+                    scene: activeScene,
+                    elapsedMinutes: ticketMinutes,
+                    fromLightsOut: ticketFromLightsOut,
+                    onShowJournal: {
+                        lightsOut = false
+                        activeSheet = nil
+                        homeNotice = "今夜票根已夹进「手账 · 共听票根墙」。"
+                        onOpenJournal()
+                    }
+                )
+                .environmentObject(player)
+                .environmentObject(petStore)
+                .preferredColorScheme(lightsOut ? .dark : nil)
+                .presentationDetents([.height(590), .large])
+                .presentationDragIndicator(.visible)
             }
-            .environmentObject(player)
-            .preferredColorScheme(colorScheme)
-            .presentationDetents(controlsPanel == .mixer ? [.large, .fraction(0.78)] : [.medium, .large])
-            .presentationDragIndicator(.visible)
-        }
-        .sheet(isPresented: $showingTicket) {
-            SessionTicketSheet(
-                scene: activeScene,
-                elapsedMinutes: ticketMinutes,
-                fromLightsOut: ticketFromLightsOut,
-                onShowJournal: {
-                    lightsOut = false
-                    showingTicket = false
-                    homeNotice = "今夜票根已夹进「手账 · 共听票根墙」。"
-                    onOpenJournal()
-                }
-            )
-            .environmentObject(player)
-            .environmentObject(petStore)
-            .preferredColorScheme(lightsOut ? .dark : colorScheme)
-            .presentationDetents([.height(590), .large])
-            .presentationDragIndicator(.visible)
         }
         .alert(
             "这首声音暂时无法播放",
@@ -585,6 +654,8 @@ struct SessionView: View {
         return HStack {
             Button {
                 HapticFeedback.light()
+                lightsOutWork?.cancel()
+                lightsOutWork = nil
                 onClose()
             } label: {
                 Image(systemName: "chevron.down")
@@ -593,17 +664,29 @@ struct SessionView: View {
                     .frame(width: 38, height: 38)
                     .background(btnBg, in: Circle())
                     .overlay(Circle().stroke(btnBorder, lineWidth: 0.9))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
             .accessibilityLabel("收起播放器")
 
             Spacer()
 
-            HStack(spacing: 7) {
-                CurrentTrackChip(title: player.currentTrack.title) {
+            HStack(spacing: 4) {
+                CurrentTrackChip(
+                    title: player.currentTrack.title,
+                    solidBackdrop: .init(
+                        fill: btnBg,
+                        border: btnBorder,
+                        ink: topPrimaryInk,
+                        accent: darkSky ? Color(red: 0.920, green: 0.570, blue: 0.420) : Color(red: 0.66, green: 0.33, blue: 0.20)
+                    )
+                ) {
                     HapticFeedback.light()
+                    lightsOutWork?.cancel()
+                    lightsOutWork = nil
                     controlsPanel = .library
-                    showingControls = true
+                    activeSheet = .controls
                 }
                 .frame(maxWidth: 230, alignment: .trailing)
                 .environment(\.colorScheme, darkSky ? .dark : .light)
@@ -612,18 +695,23 @@ struct SessionView: View {
                     HapticFeedback.light()
                     player.toggleFavorite()
                 } label: {
-                    Image(systemName: player.isFavorite(player.currentTrack) ? "heart.fill" : "heart")
+                    let isFav = player.isFavorite(player.currentTrack)
+                    Image(systemName: isFav ? "heart.fill" : "heart")
                         .font(.system(size: 14, weight: .medium))
-                        .foregroundStyle(player.isFavorite(player.currentTrack) ? Palette.peach : topPrimaryInk)
+                        .foregroundStyle(isFav ? Palette.peach : topPrimaryInk)
                         .frame(width: 38, height: 38)
                         .background(btnBg, in: Circle())
                         .overlay(Circle().stroke(btnBorder, lineWidth: 0.9))
+                        .frame(width: 44, height: 44)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.pressFeedback)
-                .accessibilityLabel("收藏当前声景")
+                .accessibilityLabel(player.isFavorite(player.currentTrack) ? "取消收藏当前声音" : "收藏当前声音")
+                .accessibilityValue(player.isFavorite(player.currentTrack) ? "已收藏" : "未收藏")
             }
         }
-        .padding(.horizontal, 18)
+        .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+        .padding(.horizontal, 15)
         .padding(.top, max(12, contentInsets.top + 8))
     }
 
@@ -688,10 +776,10 @@ struct SessionView: View {
         .contentShape(Rectangle())
         .gesture(
             DragGesture(minimumDistance: 0)
+                .updating($isDraggingDimmer) { _, dragging, _ in
+                    dragging = true
+                }
                 .onChanged { value in
-                    if !isDraggingDimmer {
-                        isDraggingDimmer = true
-                    }
                     let frac = 1.0 - min(max((value.location.y - trackTopOffset) / trackH, 0), 1)
                     player.sessionBrightnessOverride = frac
                     let newTierIndex = DimmerTier.from(brightness: frac).index
@@ -701,10 +789,14 @@ struct SessionView: View {
                     lastDimmerTierIndex = newTierIndex
                 }
                 .onEnded { _ in
-                    isDraggingDimmer = false
                     lastDimmerTierIndex = nil
                 }
         )
+        .onChange(of: isDraggingDimmer) { _, dragging in
+            if !dragging {
+                lastDimmerTierIndex = nil
+            }
+        }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("助眠调光")
         .accessibilityValue("\(Int((brightness * 100).rounded()))%，\(tier.title)")
@@ -730,10 +822,12 @@ struct SessionView: View {
             HStack(alignment: .bottom, spacing: 6) {
                 Button {
                     HapticFeedback.light()
-                    if lightsOut {
-                        windowLampOnWhileLightsOut.toggle()
-                    } else {
-                        windowLampOn.toggle()
+                    withAnimation(reduceMotion ? nil : .easeInOut(duration: 0.28)) {
+                        if lightsOut {
+                            windowLampOnWhileLightsOut.toggle()
+                        } else {
+                            windowLampOn.toggle()
+                        }
                     }
                     let litNow = lightsOut ? windowLampOnWhileLightsOut : windowLampOn
                     customWhisper = CompanionReaction(
@@ -790,40 +884,61 @@ struct SessionView: View {
             .scaleEffect(touchingCat ? 0.985 : (catBounce ? 1.025 : 1.0), anchor: .bottom)
             .contentShape(Rectangle())
             .onTapGesture {
-                if suppressNextCatTap {
-                    suppressNextCatTap = false
-                    return
-                }
+                pressDelayWork?.cancel()
+                pressDelayWork = nil
+                touchingCat = false
+                guard Date().timeIntervalSince(lastPurrEndTime) > 0.35 else { return }
                 if hapticsEnabled { HapticFeedback.soft() }
                 petStore.pat()
                 customWhisper = CompanionReaction(text: petStore.voiceStyle.purrLines.randomElement() ?? "呼噜… 在窗台陪着你")
-                withAnimation(.spring(response: 0.24, dampingFraction: 0.56)) { catBounce = true }
-                DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
-                    withAnimation(.spring(response: 0.30, dampingFraction: 0.72)) { catBounce = false }
+                if !reduceMotion {
+                    withAnimation(.spring(response: 0.24, dampingFraction: 0.56)) { catBounce = true }
+                    DispatchQueue.main.asyncAfter(deadline: .now() + 0.24) {
+                        withAnimation(.spring(response: 0.30, dampingFraction: 0.72)) { catBounce = false }
+                    }
                 }
             }
-            .onLongPressGesture(minimumDuration: 0.25, maximumDistance: 44, pressing: { pressing in
-                touchingCat = pressing
-                if pressing {
-                    suppressNextCatTap = false
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 0)
+                    .updating($isPressingCat) { value, state, _ in
+                        let moved = hypot(value.translation.width, value.translation.height)
+                        state = !lightsOut && moved <= 44
+                    }
+            )
+            .onChange(of: isPressingCat) { _, pressing in
+                if pressing && !lightsOut {
+                    touchingCat = true
                     pressDelayWork?.cancel()
                     let work = DispatchWorkItem { startPurrHold() }
                     pressDelayWork = work
                     DispatchQueue.main.asyncAfter(deadline: .now() + 0.25, execute: work)
                 } else {
+                    touchingCat = false
                     pressDelayWork?.cancel()
+                    pressDelayWork = nil
                     if isPurringHold {
-                        suppressNextCatTap = true
+                        lastPurrEndTime = Date()
                         stopPurrHold()
                     }
                 }
-            }, perform: {})
+            }
             .allowsHitTesting(!lightsOut)
+            .accessibilityElement(children: .ignore)
+            .accessibilityAddTraits(.isButton)
             .accessibilityLabel(
                 lightsOut
                     ? "橘子在窗台躺着休息"
                     : (isSleepDimmed ? "窗台上蜷睡的橘子，轻点安抚，长按感受掌心心跳" : "窗台上的橘子，轻点安抚，长按感受掌心心跳")
             )
+            .accessibilityAction(named: "感受掌心心跳") {
+                guard !lightsOut else { return }
+                startPurrHold()
+                DispatchQueue.main.asyncAfter(deadline: .now() + 2.4) {
+                    if !isPressingCat {
+                        stopPurrHold()
+                    }
+                }
+            }
         }
         .padding(.horizontal, 20)
     }
@@ -834,9 +949,9 @@ struct SessionView: View {
         let dockInk = Color(red: 0.980, green: 0.949, blue: 0.910)
         let endButtonFill = lightsOut
             ? Color(red: 0.60, green: 0.34, blue: 0.25)
-            : (usesNightLighting ? Color(red: 0.68, green: 0.39, blue: 0.28) : Palette.sage)
+            : (usesNightLighting ? Color(red: 0.68, green: 0.39, blue: 0.28) : Palette.paperButtonFill)
 
-        return HStack(spacing: 6) {
+        return HStack(spacing: 4) {
             Button {
                 HapticFeedback.medium()
                 player.playPause()
@@ -844,9 +959,11 @@ struct SessionView: View {
                 Image(systemName: player.playButtonIcon)
                     .font(.system(size: 12.5, weight: .semibold))
                     .foregroundStyle(dockInk)
-                    .frame(width: 34, height: 32)
+                    .frame(width: 34, height: 34)
                     .background(dockBg, in: Circle())
                     .overlay(Circle().stroke(dockBorder, lineWidth: 0.9))
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
             .accessibilityLabel(player.playButtonLabel)
@@ -862,27 +979,42 @@ struct SessionView: View {
                         .frame(width: 6, height: 6)
                     Text("呼噜")
                         .font(.bodyFont(11.5, weight: .medium))
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.75)
                 }
                 .foregroundStyle(dockInk)
-                .padding(.horizontal, 11)
-                .frame(height: 32)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .frame(minHeight: 32)
                 .background(dockBg, in: Capsule())
                 .overlay(Capsule().stroke(dockBorder, lineWidth: 0.9))
+                .frame(minWidth: 44, minHeight: 44)
+                .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
+            .accessibilityLabel("呼噜声")
+            .accessibilityValue(player.purrLayerVolume > 0.01 ? "已开启" : "已关闭")
+            .accessibilityHint("轻点开关橘子的呼噜声")
 
             Button {
                 HapticFeedback.light()
+                lightsOutWork?.cancel()
+                lightsOutWork = nil
                 controlsPanel = .mixer
-                showingControls = true
+                activeSheet = .controls
             } label: {
                 Text("调音台")
                     .font(.bodyFont(11.5, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(dockInk)
-                    .padding(.horizontal, 11)
-                    .frame(height: 32)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 32)
                     .background(dockBg, in: Capsule())
                     .overlay(Capsule().stroke(dockBorder, lineWidth: 0.9))
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
 
@@ -896,17 +1028,20 @@ struct SessionView: View {
             } label: {
                 Text(lightsOut ? "一起开灯" : "一起关灯")
                     .font(.bodyFont(11.5, weight: .medium))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(dockInk)
-                    .padding(.horizontal, 11)
-                    .frame(height: 32)
+                    .padding(.horizontal, 10)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 32)
                     .background(dockBg, in: Capsule())
                     .overlay(Capsule().stroke(dockBorder, lineWidth: 0.9))
-                    .frame(minHeight: 44)
+                    .frame(minWidth: 44, minHeight: 44)
                     .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
 
-            Spacer(minLength: 4)
+            Spacer(minLength: 2)
 
             Button {
                 HapticFeedback.medium()
@@ -914,22 +1049,32 @@ struct SessionView: View {
             } label: {
                 Text("结束共听")
                     .font(.bodyFont(11.5, weight: .semibold))
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.75)
                     .foregroundStyle(Color(red: 1.0, green: 0.992, blue: 0.984))
-                    .padding(.horizontal, 12)
-                    .frame(height: 32)
+                    .padding(.horizontal, 11)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 32)
                     .background(endButtonFill, in: Capsule())
                     .shadow(color: Color.black.opacity(0.28), radius: 6, y: 2)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
         }
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func presentTicket(fromLightsOut: Bool) {
+        if fromLightsOut && activeSheet == .controls {
+            lightsOutWork = nil
+            return
+        }
         lightsOutWork?.cancel()
         lightsOutWork = nil
         ticketMinutes = max(1, Int(ceil(player.sessionListeningSeconds / 60)))
         ticketFromLightsOut = fromLightsOut
-        showingTicket = true
+        activeSheet = .ticket
     }
 
     private func startLightsOutCeremony() {
@@ -1084,19 +1229,22 @@ private struct WindowFogOverlay: View {
     var body: some View {
         Canvas { context, size in
             guard size.width > 10, size.height > 10 else { return }
+            if completed.isEmpty && current.isEmpty {
+                var fog = context
+                drawMist(in: &fog, size: size)
+                return
+            }
             context.drawLayer { fog in
                 drawMist(in: &fog, size: size)
                 fog.blendMode = .destinationOut
-                if !completed.isEmpty || !current.isEmpty {
-                    fog.drawLayer { featheredMask in
-                        featheredMask.addFilter(.blur(radius: 5))
-                        featheredMask.drawLayer { brush in
-                            for stroke in completed {
-                                let opacity = stroke.opacity(at: now)
-                                if opacity > 0 { erase(stroke.points, opacity: opacity, in: &brush) }
-                            }
-                            erase(current, opacity: 1, in: &brush)
+                fog.drawLayer { featheredMask in
+                    featheredMask.addFilter(.blur(radius: 5))
+                    featheredMask.drawLayer { brush in
+                        for stroke in completed {
+                            let opacity = stroke.opacity(at: now)
+                            if opacity > 0 { erase(stroke.points, opacity: opacity, in: &brush) }
                         }
+                        erase(current, opacity: 1, in: &brush)
                     }
                 }
             }
@@ -1172,13 +1320,15 @@ struct WindowsillTableLampView: View {
 
     var body: some View {
         let woodScale = max(0.50, ambientLevel)
+        let litMix = isLit ? 1.0 : 0.0
         ZStack(alignment: .bottom) {
-            // 台灯正下方落在木窗台上的近场暖光斑与底座接触影
+            // 台灯正下方落在木窗台上的近场暖光斑与底座接触影（无条件常驻，仅平滑缩放 opacity）
             Ellipse()
-                .fill(Color(red: 1.0, green: 0.78, blue: 0.44).opacity(0.42 * lampIntensity))
+                .fill(Color(red: 1.0, green: 0.78, blue: 0.44).opacity(0.42))
                 .frame(width: 48, height: 11)
                 .blur(radius: 4.5)
                 .offset(x: 3, y: 3)
+                .opacity(lampIntensity)
 
             Ellipse()
                 .fill(Color(red: 0.05, green: 0.03, blue: 0.02).opacity(0.48))
@@ -1188,51 +1338,56 @@ struct WindowsillTableLampView: View {
 
             VStack(spacing: 0) {
                 ZStack(alignment: .bottom) {
+                    // 关灯纸罩基底
                     PaperLampShadeShape()
                         .fill(
-                            isLit
-                                ? LinearGradient(
-                                    colors: [
-                                        Color(red: 0.965, green: 0.835, blue: 0.635),
-                                        Color(red: 0.996, green: 0.925, blue: 0.776),
-                                        Color(red: 1.000, green: 0.969, blue: 0.882)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
-                                : LinearGradient(
-                                    colors: [
-                                        Color(red: 0.620 * woodScale, green: 0.553 * woodScale, blue: 0.494 * woodScale),
-                                        Color(red: 0.525 * woodScale, green: 0.463 * woodScale, blue: 0.412 * woodScale)
-                                    ],
-                                    startPoint: .top,
-                                    endPoint: .bottom
-                                )
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.620 * woodScale, green: 0.553 * woodScale, blue: 0.494 * woodScale),
+                                    Color(red: 0.525 * woodScale, green: 0.463 * woodScale, blue: 0.412 * woodScale)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
                         )
                         .frame(width: 34, height: 17)
                         .overlay {
                             PaperLampShadeShape()
-                                .stroke(
-                                    isLit
-                                        ? Color(red: 0.780, green: 0.580, blue: 0.365).opacity(0.72)
-                                        : Color(red: 0.435, green: 0.345, blue: 0.275).opacity(0.70),
-                                    lineWidth: 1.0
-                                )
+                                .stroke(Color(red: 0.435, green: 0.345, blue: 0.275).opacity(0.70), lineWidth: 1.0)
+                        }
+
+                    // 开灯暖透光纸罩叠层（双层常驻 .opacity 过渡，避免渐变色标数不一致导致闪变）
+                    PaperLampShadeShape()
+                        .fill(
+                            LinearGradient(
+                                colors: [
+                                    Color(red: 0.965, green: 0.835, blue: 0.635),
+                                    Color(red: 0.996, green: 0.925, blue: 0.776),
+                                    Color(red: 1.000, green: 0.969, blue: 0.882)
+                                ],
+                                startPoint: .top,
+                                endPoint: .bottom
+                            )
+                        )
+                        .frame(width: 34, height: 17)
+                        .overlay {
+                            PaperLampShadeShape()
+                                .stroke(Color(red: 0.780, green: 0.580, blue: 0.365).opacity(0.72), lineWidth: 1.0)
                         }
                         .shadow(
-                            color: Color(red: 1.0, green: 0.78, blue: 0.45).opacity(0.46 * lampIntensity),
+                            color: Color(red: 1.0, green: 0.78, blue: 0.45).opacity(0.46),
                             radius: 9,
                             y: 2
                         )
+                        .opacity(litMix)
 
-                    // 灯罩下沿透出的暖钨丝灯珠微光
-                    if isLit {
-                        Ellipse()
-                            .fill(Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.88))
-                            .frame(width: 11, height: 3.5)
-                            .blur(radius: 1.0)
-                            .offset(y: 1)
-                    }
+                    // 灯罩下沿透出的暖钨丝灯珠微光（常驻 .opacity 过渡，不增删节点）
+                    Ellipse()
+                        .fill(Color(red: 1.0, green: 0.97, blue: 0.88).opacity(0.88))
+                        .frame(width: 11, height: 3.5)
+                        .blur(radius: 1.0)
+                        .offset(y: 1)
+                        .opacity(litMix)
                 }
 
                 ZStack(alignment: .top) {
@@ -1290,13 +1445,13 @@ struct WindowsillLitCatView: View {
         min(1.0, max(0.0, (0.92 - ambientLevel) / 0.22))
     }
 
+    /// 窗外环境底色仅随天色与调光拉杆变化，开关台灯时不跳变基底色乘，所有台灯光效统一由恒定视图结构的 .opacity(lampIntensity) 承载
     private var catAmbientColor: Color {
-        let coolUnlit = nightAtmosphereDepth * (1.0 - min(1.0, lampIntensity))
-        let warmLit = lampIntensity * 0.05
+        let coolDepth = nightAtmosphereDepth
         return Color(
-            red: min(1.0, ambientLevel * (1.0 - 0.04 * coolUnlit + warmLit)),
-            green: min(1.0, ambientLevel * (1.0 - 0.015 * coolUnlit - warmLit * 0.12)),
-            blue: min(1.0, ambientLevel * (1.0 + 0.035 * coolUnlit - warmLit * 0.45))
+            red: min(1.0, ambientLevel * (1.0 - 0.03 * coolDepth)),
+            green: min(1.0, ambientLevel * (1.0 - 0.01 * coolDepth)),
+            blue: min(1.0, ambientLevel * (1.0 + 0.025 * coolDepth))
         )
     }
 
@@ -1347,87 +1502,83 @@ struct WindowsillLitCatView: View {
                 }
             }
             .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: isLampLit)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: ambientLevel)
 
             ZStack {
-                ZStack {
-                    catOnlySprite
-                        .colorMultiply(catAmbientColor)
+                // 基础猫体直接渲染（无外层 compositingGroup / mask 包裹，从根源杜绝遮罩重算或透明度跌落导致闪烁）
+                catOnlySprite
+                    .colorMultiply(catAmbientColor)
 
-                    if lampIntensity > 0.01 {
-                        // 1. 背光侧轻微明暗体积过渡（采用 .sourceAtop 严格继承毛尖 alpha，绝不产生半透明白边）
+                // 1. 背光侧轻微明暗体积过渡（仅裁切光影层自身）
+                LinearGradient(
+                    stops: [
+                        .init(color: .clear, location: 0.0),
+                        .init(color: .clear, location: 0.38),
+                        .init(
+                            color: Color(red: 0.04, green: 0.03, blue: 0.06).opacity(0.14),
+                            location: 1.0
+                        )
+                    ],
+                    startPoint: UnitPoint(x: 0.08, y: 0.82),
+                    endPoint: UnitPoint(x: 0.96, y: 0.24)
+                )
+                .frame(width: spriteSize, height: spriteSize)
+                .mask { catOnlySprite }
+                .opacity(lampIntensity * nightAtmosphereDepth)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: lampIntensity)
+
+                // 2. 低角度暖主光漫射（预裁切后直接以 .softLight 叠在基础猫体上，猫外 alpha 恒为 0，瞳孔保持深色）
+                RadialGradient(
+                    stops: [
+                        .init(color: Color(red: 1.0, green: 0.80, blue: 0.44).opacity(0.68), location: 0.0),
+                        .init(color: Color(red: 1.0, green: 0.76, blue: 0.42).opacity(0.34), location: 0.50),
+                        .init(color: Color(red: 1.0, green: 0.74, blue: 0.40).opacity(0.10), location: 0.82),
+                        .init(color: .clear, location: 1.0)
+                    ],
+                    center: UnitPoint(x: 0.02, y: 0.86),
+                    startRadius: 2,
+                    endRadius: spriteSize * 0.84
+                )
+                .frame(width: spriteSize, height: spriteSize)
+                .mask { catOnlySprite }
+                .opacity(lampIntensity)
+                .blendMode(.softLight)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: lampIntensity)
+
+                // 3. 沿左侧毛尖轮廓提取的低角度逆光金边（顺着尾巴弧度与左颊绒毛勾出暖金高光，不打亮帽顶）
+                ZStack {
+                    LinearGradient(
+                        stops: [
+                            .init(color: .clear, location: 0.00),
+                            .init(color: Color(red: 1.0, green: 0.86, blue: 0.56).opacity(0.18), location: 0.22),
+                            .init(color: Color(red: 1.0, green: 0.84, blue: 0.50).opacity(0.68), location: 0.58),
+                            .init(color: Color(red: 1.0, green: 0.80, blue: 0.44).opacity(0.84), location: 1.00)
+                        ],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                    .mask {
                         LinearGradient(
                             stops: [
-                                .init(color: .clear, location: 0.0),
-                                .init(color: .clear, location: 0.38),
-                                .init(
-                                    color: Color(red: 0.04, green: 0.03, blue: 0.06)
-                                        .opacity(0.16 * lampIntensity * nightAtmosphereDepth),
-                                    location: 1.0
-                                )
+                                .init(color: .white, location: 0.00),
+                                .init(color: .white.opacity(0.82), location: 0.30),
+                                .init(color: .clear, location: 0.56)
                             ],
-                            startPoint: UnitPoint(x: 0.08, y: 0.82),
-                            endPoint: UnitPoint(x: 0.96, y: 0.24)
+                            startPoint: .leading,
+                            endPoint: .trailing
                         )
-                        .frame(width: spriteSize, height: spriteSize)
-                        .blendMode(.sourceAtop)
-
-                        // 2. 低角度暖主光漫射（温暖左下尾尖、左前爪与左侧颊毛，保留深色瞳孔与毛流对比度，绝不糊白雾）
-                        RadialGradient(
-                            stops: [
-                                .init(color: Color(red: 1.0, green: 0.80, blue: 0.44).opacity(0.62 * lampIntensity), location: 0.0),
-                                .init(color: Color(red: 1.0, green: 0.76, blue: 0.42).opacity(0.30 * lampIntensity), location: 0.48),
-                                .init(color: .clear, location: 1.0)
-                            ],
-                            center: UnitPoint(x: 0.02, y: 0.86),
-                            startRadius: 2,
-                            endRadius: spriteSize * 0.78
-                        )
-                        .frame(width: spriteSize, height: spriteSize)
-                        .blendMode(.softLight)
-
-                        // 3. 沿左侧毛尖轮廓提取的低角度逆光金边（顺着尾巴弧度与左颊绒毛勾出暖金高光，不打亮帽顶）
-                        ZStack {
-                            LinearGradient(
-                                stops: [
-                                    .init(color: .clear, location: 0.00),
-                                    .init(color: Color(red: 1.0, green: 0.86, blue: 0.56).opacity(0.18 * lampIntensity), location: 0.22),
-                                    .init(color: Color(red: 1.0, green: 0.84, blue: 0.50).opacity(0.68 * lampIntensity), location: 0.58),
-                                    .init(color: Color(red: 1.0, green: 0.80, blue: 0.44).opacity(0.84 * lampIntensity), location: 1.00)
-                                ],
-                                startPoint: .top,
-                                endPoint: .bottom
-                            )
-                            .mask {
-                                LinearGradient(
-                                    stops: [
-                                        .init(color: .white, location: 0.00),
-                                        .init(color: .white.opacity(0.82), location: 0.30),
-                                        .init(color: .clear, location: 0.56)
-                                    ],
-                                    startPoint: .leading,
-                                    endPoint: .trailing
-                                )
-                            }
-
-                            catOnlySprite
-                                .offset(x: spriteSize * 0.056, y: -spriteSize * 0.010)
-                                .blur(radius: spriteSize * 0.016)
-                                .blendMode(.destinationOut)
-                        }
-                        .frame(width: spriteSize, height: spriteSize)
-                        .compositingGroup()
-                        .blendMode(.screen)
                     }
+
+                    catOnlySprite
+                        .offset(x: spriteSize * 0.056, y: -spriteSize * 0.010)
+                        .blur(radius: spriteSize * 0.016)
+                        .blendMode(.destinationOut)
                 }
+                .frame(width: spriteSize, height: spriteSize)
                 .compositingGroup()
-                .mask {
-                    if lampIntensity > 0.01 {
-                        catOnlySprite
-                    } else {
-                        Rectangle()
-                    }
-                }
+                .mask { catOnlySprite }
+                .opacity(lampIntensity)
+                .blendMode(.screen)
+                .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: lampIntensity)
 
                 // 爪边/枕边摆件独立叠放，避免半透明投影边缘受 Porter-Duff 混合产生泛白光晕
                 if equipped[.companion] != nil {
@@ -1435,8 +1586,6 @@ struct WindowsillLitCatView: View {
                         .colorMultiply(catAmbientColor)
                 }
             }
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.28), value: lampIntensity)
-            .animation(reduceMotion ? nil : .easeInOut(duration: 0.35), value: ambientLevel)
             .offset(y: (1 - catOnlySprite.groundContactFraction) * spriteSize)
             .allowsHitTesting(false)
         }
@@ -1532,94 +1681,318 @@ struct SteamingMilkCupView: View {
     }
 }
 
-// MARK: - 房间调音台 Sheet（空间拓扑图 + 4 轨水平暖麻布滑轨 + 配方管理 + 合集队列）
+// MARK: - 房间调音台 Sheet（棉纸竖向触感推子台 × 同页原位莫兰迪选音盘 × 配方管理）
+
+enum AmbientSoundPickerMode: Equatable {
+    case replaceSlot(Int)
+    case manageSlots
+}
+
+enum AmbientSoundPickerSheet {
+    typealias Mode = AmbientSoundPickerMode
+}
 
 struct RoomMixerSheet: View {
     @EnvironmentObject private var player: CalmPlayer
     @Environment(\.dismiss) private var dismiss
-    @Environment(\.layoutDirection) private var layoutDirection
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     let catName: String
     var onOpenQueue: (() -> Void)? = nil
+    var initialPickerMode: AmbientSoundPickerMode? = nil
 
+    private enum ConsoleFace: Equatable {
+        case faders
+        case picker(AmbientSoundPickerMode)
+    }
+
+    private enum RecipeDialogMode {
+        case save
+        case rename(RoomRecipe)
+
+        var title: String {
+            switch self {
+            case .save: "保存房间配方"
+            case .rename: "重命名配方"
+            }
+        }
+
+        var confirmLabel: String {
+            switch self {
+            case .save: "保存"
+            case .rename: "确定"
+            }
+        }
+    }
+
+    @State private var face: ConsoleFace = .faders
     @State private var showingQueue = false
+    @State private var rememberedLevels: [String: Double] = [:]
+    @State private var draftIDs: [String] = []
+    @State private var limitNotice: String?
+    @State private var recipeDialogMode: RecipeDialogMode?
+    @State private var recipeDraftName = ""
+    @State private var didApplyInitialPicker = false
+    @State private var measuredHeaderHeight: CGFloat = 64
+    @State private var measuredBodyHeight: CGFloat = 478
+    @State private var detentHeight: CGFloat = 550
+    @State private var activeDetent: PresentationDetent = .height(550)
 
-    private struct Channel: Identifiable {
-        var id: String { title }
-        let title: String
-        let icon: String
-        let tint: Color
-        let position: CGPoint
-        let level: Binding<Double>
+    private func syncDetentHeight() {
+        let next = min(max(measuredHeaderHeight + measuredBodyHeight + 8, 460), 730)
+        guard abs(next - detentHeight) >= 2 else { return }
+        let wasLarge = (activeDetent == .large)
+        detentHeight = next
+        if !wasLarge {
+            activeDetent = .height(next)
+        }
     }
 
-    private func level(_ key: KeyPath<CalmPlayer, Double>, set: @escaping (Double) -> Void) -> Binding<Double> {
-        Binding(get: { player[keyPath: key] }, set: { value in
-            set(value)
-            if player.activeRecipeName != "自定义" { player.activeRecipeName = "自定义" }
-        })
+    private var musicBinding: Binding<Double> {
+        Binding(
+            get: { player.volume },
+            set: { value in
+                player.setVolume(value)
+                if player.activeRecipeName != "自定义" { player.activeRecipeName = "自定义" }
+            }
+        )
     }
 
-    private var channels: [Channel] {
-        [
-            Channel(title: "音乐", icon: "music.note", tint: Palette.sage, position: CGPoint(x: 0.18, y: 0.50),
-                    level: level(\.volume, set: player.setVolume)),
-            Channel(title: "雨声", icon: "cloud.rain", tint: Palette.oliveLeaf, position: CGPoint(x: 0.40, y: 0.36),
-                    level: level(\.rainLayerVolume, set: player.setRainLayerVolume)),
-            Channel(title: "炉火", icon: "flame", tint: Palette.peach, position: CGPoint(x: 0.62, y: 0.62),
-                    level: level(\.hearthLayerVolume, set: player.setHearthLayerVolume)),
-            Channel(title: "呼噜", icon: "pawprint", tint: Palette.twilightPlum, position: CGPoint(x: 0.83, y: 0.50),
-                    level: level(\.purrLayerVolume, set: player.setPurrLayerVolume))
-        ]
+    private func slotBinding(at index: Int) -> Binding<Double> {
+        Binding(
+            get: {
+                guard player.ambientSlots.indices.contains(index) else { return 0 }
+                return player.ambientSlots[index].volume
+            },
+            set: { value in
+                player.setAmbientSlotVolume(at: index, volume: value)
+                if player.activeRecipeName != "自定义" { player.activeRecipeName = "自定义" }
+            }
+        )
     }
 
     var body: some View {
-        NavigationStack {
+        ZStack {
+            Palette.background.ignoresSafeArea()
+
+            switch face {
+            case .faders:
+                fadersFace
+                    .transition(.opacity)
+            case .picker(let mode):
+                pickerFace(mode: mode)
+                    .transition(.opacity)
+            }
+        }
+        .presentationBackground(Palette.background)
+        .presentationDetents([.height(detentHeight), .large], selection: $activeDetent)
+        .presentationDragIndicator(.visible)
+        .sheet(isPresented: $showingQueue) {
+            PlaybackQueueView()
+                .environmentObject(player)
+                .presentationDetents([.medium, .large])
+                .presentationDragIndicator(.visible)
+        }
+        .alert(
+            recipeDialogMode?.title ?? "",
+            isPresented: Binding(
+                get: { recipeDialogMode != nil },
+                set: { if !$0 { recipeDialogMode = nil } }
+            ),
+            presenting: recipeDialogMode
+        ) { mode in
+            TextField("配方名称", text: $recipeDraftName)
+            Button(mode.confirmLabel) {
+                switch mode {
+                case .save:
+                    player.saveCurrentRecipe(name: recipeDraftName)
+                case .rename(let recipe):
+                    player.renameRecipe(id: recipe.id, to: recipeDraftName)
+                }
+                recipeDialogMode = nil
+            }
+            Button("取消", role: .cancel) {
+                recipeDialogMode = nil
+            }
+        } message: { mode in
+            switch mode {
+            case .save:
+                Text("会一起记录当前声景、音乐与白噪音配比。")
+            case .rename:
+                Text("为这份房间配方起一个新名字。")
+            }
+        }
+        .onAppear {
+            if !didApplyInitialPicker, let initialPickerMode {
+                didApplyInitialPicker = true
+                openPicker(initialPickerMode, animated: false)
+            }
+        }
+    }
+
+    // MARK: - 主面：4 列竖向触感推子台
+
+    private var fadersFace: some View {
+        VStack(spacing: 0) {
+            fadersHeader
+
             ResponsiveScrollView(showsIndicators: false) {
-                VStack(alignment: .leading, spacing: 14) {
-                    let tracks = channels
-                    spatialRadarDiagram(tracks)
-                        .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 12) {
+                    // 声景语境与选音入口
+                    HStack(spacing: 8) {
+                        Image(systemName: player.activeScene.icon)
+                            .font(.system(size: 13, weight: .medium))
+                            .foregroundStyle(Palette.sage)
+                        Text("\(player.activeScene.name) · 窗台声景")
+                            .font(.bodyFont(13))
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
 
-                    VStack(spacing: 0) {
-                        ForEach(tracks) { channel in
-                            mixerRow(channel)
-                        }
-                    }
-                    .padding(.horizontal, 14)
-                    .padding(.vertical, 3)
-                    .background(Palette.surfaceLight, in: RoundedRectangle(cornerRadius: 18))
-                    .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Palette.border, lineWidth: 0.8))
+                        Spacer(minLength: 8)
 
-                    // 已存房间配方
-                    VStack(alignment: .leading, spacing: 8) {
-                        HStack {
-                            Text("我的配方")
-                                .font(.bodyFont(12))
-                                .foregroundStyle(Palette.muted)
-                            Spacer()
+                        if !player.isUsingSceneDefaultSlots {
                             Button {
                                 HapticFeedback.light()
-                                player.saveCurrentRecipe()
+                                player.resetAmbientSlotsToSceneDefaults()
                             } label: {
-                                Label("保存配方", systemImage: "plus")
-                                    .font(.bodyFont(12, weight: .semibold))
-                                    .foregroundStyle(Palette.sage)
+                                Text("恢复推荐")
+                                    .font(.bodyFont(12.5, weight: .medium))
+                                    .foregroundStyle(Palette.muted)
                                     .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
                             }
                             .buttonStyle(.pressFeedback)
                         }
 
-                        FlowRecipeChips(recipes: player.recipes, activeName: player.activeRecipeName) { recipe in
+                        Button {
                             HapticFeedback.light()
-                            player.applyRecipe(recipe)
+                            openPicker(.manageSlots)
+                        } label: {
+                            HStack(spacing: 4) {
+                                Text("更换白噪音")
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10.5, weight: .semibold))
+                            }
+                            .font(.bodyFont(13, weight: .semibold))
+                            .foregroundStyle(Palette.sage)
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.pressFeedback)
+                        .accessibilityLabel("更换 3 个白噪音槽位")
+                    }
+
+                    // 4 列竖向推子台（唯一视觉主角）
+                    HStack(alignment: .top, spacing: 14) {
+                        VerticalFaderColumn(
+                            title: "音乐",
+                            icon: "music.note",
+                            tint: Palette.paperButtonFill,
+                            level: musicBinding,
+                            isSwappable: false,
+                            onTapTitle: nil,
+                            onToggleMute: {
+                                toggleFaderMute(key: "music", current: player.volume, fallback: 0.72, set: player.setVolume)
+                            }
+                        )
+
+                        ForEach(Array(player.ambientSlots.enumerated()), id: \.offset) { index, slot in
+                            let sound = AmbientSoundLibrary.sound(for: slot.soundID)
+                            VerticalFaderColumn(
+                                title: sound.title,
+                                icon: sound.icon,
+                                tint: sound.tint,
+                                level: slotBinding(at: index),
+                                isSwappable: true,
+                                onTapTitle: {
+                                    HapticFeedback.light()
+                                    openPicker(.replaceSlot(index))
+                                },
+                                onToggleMute: {
+                                    toggleFaderMute(key: slot.soundID, current: slot.volume, fallback: 0.38) { value in
+                                        player.setAmbientSlotVolume(at: index, volume: value)
+                                    }
+                                }
+                            )
                         }
                     }
 
-                    // 保留播放模式与当前合集入口
-                    HStack(spacing: 10) {
+                    if player.isBackgroundPurrActive {
+                        HStack(spacing: 8) {
+                            Image(systemName: "pawprint")
+                                .font(.system(size: 13, weight: .medium))
+                                .foregroundStyle(Palette.twilightPlum)
+                            Text("\(catName)正在后台呼噜")
+                                .font(.bodyFont(12.5))
+                                .foregroundStyle(Palette.muted)
+                            Spacer()
+                            Button {
+                                HapticFeedback.light()
+                                player.setBackgroundPurrVolume(0)
+                            } label: {
+                                Text("关闭")
+                                    .font(.bodyFont(12.5, weight: .semibold))
+                                    .foregroundStyle(Palette.sage)
+                                    .frame(minWidth: 44, minHeight: 44, alignment: .trailing)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.pressFeedback)
+                        }
+                    }
+
+                    Divider().overlay(Palette.border.opacity(0.8))
+
+                    // 我的配方（无边框容器）
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack {
+                            Text("我的配方")
+                                .font(.bodyFont(12.5))
+                                .foregroundStyle(Palette.muted)
+                            Spacer()
+                            Button {
+                                HapticFeedback.light()
+                                recipeDraftName = suggestedRecipeName()
+                                recipeDialogMode = .save
+                            } label: {
+                                Label("保存配方", systemImage: "plus")
+                                    .font(.bodyFont(12.5, weight: .semibold))
+                                    .foregroundStyle(Palette.sage)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.pressFeedback)
+                        }
+
+                        FlowRecipeChips(
+                            recipes: player.recipes,
+                            activeRecipeID: player.activeRecipeID,
+                            activeName: player.activeRecipeName,
+                            onSelect: { recipe in
+                                HapticFeedback.light()
+                                player.applyRecipe(recipe)
+                            },
+                            onRename: { recipe in
+                                recipeDraftName = recipe.name
+                                recipeDialogMode = .rename(recipe)
+                            },
+                            onDelete: { recipe in
+                                HapticFeedback.light()
+                                player.deleteRecipe(id: recipe.id)
+                            }
+                        )
+                    }
+
+                    Divider().overlay(Palette.border.opacity(0.8))
+
+                    // 极简无框底部播控行
+                    HStack(spacing: 0) {
                         PlaybackModeMenu(compact: false)
-                            .paperCard(cornerRadius: 15, shadowRadius: 4)
+                            .frame(maxWidth: .infinity)
+
+                        Rectangle()
+                            .fill(Palette.border)
+                            .frame(width: 0.8, height: 18)
 
                         Button {
                             if let onOpenQueue {
@@ -1628,157 +2001,620 @@ struct RoomMixerSheet: View {
                                 showingQueue = true
                             }
                         } label: {
-                            HStack(spacing: 8) {
+                            HStack(spacing: 6) {
                                 Image(systemName: "list.bullet")
+                                    .font(.system(size: 12.5, weight: .medium))
                                     .foregroundStyle(Palette.sage)
                                 Text("\(player.activeAlbumTitle) · \(player.playbackQueue.count) 首")
-                                    .font(.bodyFont(12, weight: .medium))
+                                    .font(.bodyFont(12.5, weight: .medium))
                                     .foregroundStyle(Palette.text)
+                                    .lineLimit(1)
+                                Image(systemName: "chevron.right")
+                                    .font(.system(size: 10, weight: .semibold))
+                                    .foregroundStyle(Palette.muted)
                             }
-                            .frame(maxWidth: .infinity)
-                            .padding(.vertical, 11)
-                            .paperCard(cornerRadius: 15, shadowRadius: 4)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
                         }
                         .buttonStyle(.pressFeedback)
                         .accessibilityLabel("\(player.activeAlbumTitle)，共 \(player.playbackQueue.count) 首")
                     }
-                    .padding(.top, 4)
                 }
-                .padding(20)
-            }
-            .background(Palette.background.ignoresSafeArea())
-            .navigationTitle("房间调音台")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .topBarTrailing) {
-                    Button("完成") { dismiss() }
-                        .foregroundStyle(Palette.sage)
+                .padding(.horizontal, 22)
+                .padding(.top, 4)
+                .padding(.bottom, 12)
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { h in
+                    if h > 0 {
+                        measuredBodyHeight = h
+                        syncDetentHeight()
+                    }
                 }
             }
-            .sheet(isPresented: $showingQueue) {
-                PlaybackQueueView()
-                    .environmentObject(player)
-                    .presentationDetents([.medium, .large])
-                    .presentationDragIndicator(.visible)
+            .scrollBounceBehavior(.basedOnSize)
+        }
+    }
+
+    private var fadersHeader: some View {
+        HStack(spacing: 8) {
+            Color.clear.frame(width: 56, height: 44)
+            Spacer(minLength: 4)
+            Text("房间调音台")
+                .font(.display(19.5, weight: .semibold))
+                .foregroundStyle(Palette.text)
+                .lineLimit(1)
+                .minimumScaleFactor(0.85)
+                .accessibilityAddTraits(.isHeader)
+            Spacer(minLength: 4)
+            Button {
+                dismiss()
+            } label: {
+                Text("完成")
+                    .font(.bodyFont(14.5, weight: .semibold))
+                    .foregroundStyle(Palette.sage)
+                    .frame(minWidth: 56, minHeight: 44, alignment: .trailing)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressFeedback)
+        }
+        .padding(.horizontal, 22)
+        .padding(.top, 16)
+        .padding(.bottom, 4)
+        .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { h in
+            if h > 0 {
+                measuredHeaderHeight = h
+                syncDetentHeight()
             }
         }
     }
 
-    private func spatialRadarDiagram(_ channels: [Channel]) -> some View {
-        return GeometryReader { geo in
-            let w = geo.size.width
-            let h = geo.size.height
-            ZStack {
-                RoundedRectangle(cornerRadius: 20, style: .continuous)
-                    .fill(Palette.surfaceLight)
-                    .overlay(RoundedRectangle(cornerRadius: 20, style: .continuous).stroke(Palette.border, lineWidth: 1))
+    // MARK: - 副面：方案 A 同页原位切换（4 列无框圆形莫兰迪选音盘）
 
-                Canvas { ctx, size in
-                    var axis = Path()
-                    axis.move(to: CGPoint(x: 18, y: size.height * 0.5))
-                    axis.addLine(to: CGPoint(x: size.width - 18, y: size.height * 0.5))
-                    ctx.stroke(axis, with: .color(Palette.muted.opacity(0.18)), style: StrokeStyle(lineWidth: 1, dash: [3, 4]))
+    private func pickerFace(mode: AmbientSoundPickerMode) -> some View {
+        let currentSlotSoundID: String? = {
+            guard case .replaceSlot(let index) = mode,
+                  player.ambientSlots.indices.contains(index) else { return nil }
+            return player.ambientSlots[index].soundID
+        }()
 
-                    let orbit = Path(ellipseIn: CGRect(x: 24, y: 14, width: max(40, size.width - 48), height: max(30, size.height - 28)))
-                    ctx.stroke(orbit, with: .color(Palette.muted.opacity(0.16)), style: StrokeStyle(lineWidth: 1, dash: [4, 4]))
+        let headerTitle: String = {
+            switch mode {
+            case .manageSlots:
+                return "选择白噪音"
+            case .replaceSlot:
+                if let currentSlotSoundID {
+                    return "替换「\(AmbientSoundLibrary.sound(for: currentSlotSoundID).title)」"
                 }
+                return "替换白噪音"
+            }
+        }()
 
-                VStack {
-                    HStack {
-                        Text("窗外")
-                        Spacer()
-                        Text("\(catName)身边")
-                    }
-                    .font(.bodyFont(9.5))
-                    .foregroundStyle(Palette.muted.opacity(0.8))
-                    .padding(.horizontal, 14)
-                    .padding(.top, 10)
-                    Spacer()
-                }
-
-                ForEach(channels) { node in
-                    let ringSize = CGFloat(20 + node.level.wrappedValue * 34)
-                    VStack(spacing: 3) {
-                        ZStack {
-                            Circle()
-                                .fill(node.tint.opacity(0.14 + node.level.wrappedValue * 0.24))
-                                .frame(width: ringSize, height: ringSize)
-                                .overlay(Circle().stroke(node.tint, lineWidth: 1))
-                            Circle()
-                                .fill(node.tint)
-                                .frame(width: 7, height: 7)
+        return VStack(spacing: 0) {
+            VStack(spacing: 0) {
+                // 自定义宋体页头
+                HStack(spacing: 8) {
+                    Button {
+                        HapticFeedback.light()
+                        returnToFaders()
+                    } label: {
+                        HStack(spacing: 4) {
+                            Image(systemName: "chevron.left")
+                                .font(.system(size: 12.5, weight: .semibold))
+                            Text("返回推子")
                         }
-                        Text(node.title)
-                            .font(.bodyFont(10))
-                            .foregroundStyle(Palette.text.opacity(0.82))
+                        .font(.bodyFont(13.5, weight: .medium))
+                        .foregroundStyle(Palette.muted)
+                        .frame(minWidth: 72, minHeight: 44, alignment: .leading)
+                        .contentShape(Rectangle())
                     }
-                    .position(x: w * node.position.x, y: h * node.position.y)
+                    .buttonStyle(.pressFeedback)
+
+                    Text(headerTitle)
+                        .font(.display(19, weight: .semibold))
+                        .foregroundStyle(Palette.text)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.8)
+                        .frame(maxWidth: .infinity)
+                        .accessibilityAddTraits(.isHeader)
+
+                    if case .manageSlots = mode {
+                        Button {
+                            HapticFeedback.light()
+                            player.applySelectedAmbientSoundIDs(draftIDs)
+                            returnToFaders()
+                        } label: {
+                            Text("完成")
+                                .font(.bodyFont(14.5, weight: .semibold))
+                                .foregroundStyle(Palette.sage)
+                                .frame(minWidth: 52, minHeight: 44, alignment: .trailing)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.pressFeedback)
+                    } else {
+                        Color.clear.frame(width: 52, height: 44)
+                    }
+                }
+                .padding(.horizontal, 22)
+                .padding(.top, 16)
+                .padding(.bottom, 6)
+
+                if case .manageSlots = mode {
+                    Divider().overlay(Palette.border.opacity(0.8))
+                        .padding(.horizontal, 22)
+
+                    VStack(alignment: .leading, spacing: 6) {
+                        HStack(spacing: 8) {
+                            Text("已选")
+                                .font(.bodyFont(12.5))
+                                .foregroundStyle(Palette.muted)
+                                .fixedSize()
+
+                            ScrollView(.horizontal, showsIndicators: false) {
+                                HStack(spacing: 6) {
+                                    ForEach(draftIDs, id: \.self) { id in
+                                        let sound = AmbientSoundLibrary.sound(for: id)
+                                        Button {
+                                            HapticFeedback.light()
+                                            draftIDs.removeAll { $0 == id }
+                                            limitNotice = nil
+                                        } label: {
+                                            HStack(spacing: 4) {
+                                                Text(sound.title)
+                                                Image(systemName: "xmark")
+                                                    .font(.system(size: 9, weight: .bold))
+                                            }
+                                            .font(.bodyFont(12, weight: .semibold))
+                                            .foregroundStyle(sound.tint)
+                                            .lineLimit(1)
+                                            .fixedSize()
+                                            .padding(.horizontal, 9)
+                                            .padding(.vertical, 5)
+                                            .background(sound.tint.opacity(colorScheme == .dark ? 0.22 : 0.14), in: Capsule())
+                                            .frame(minHeight: 44)
+                                            .contentShape(Rectangle())
+                                        }
+                                        .buttonStyle(.pressFeedback)
+                                        .accessibilityLabel("取消选择\(sound.title)")
+                                    }
+
+                                    if draftIDs.isEmpty {
+                                        Text("点击下方图标选择（最多 3 种）")
+                                            .font(.bodyFont(12))
+                                            .foregroundStyle(Palette.muted.opacity(0.8))
+                                            .lineLimit(1)
+                                    }
+                                }
+                            }
+
+                            Button {
+                                HapticFeedback.light()
+                                draftIDs = player.activeScene.defaultAmbientSoundIDs
+                                limitNotice = nil
+                            } label: {
+                                Text("恢复推荐")
+                                    .font(.bodyFont(12.5, weight: .medium))
+                                    .foregroundStyle(Palette.muted)
+                                    .fixedSize()
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
+                            .buttonStyle(.pressFeedback)
+                        }
+
+                        if let limitNotice {
+                            Text(limitNotice)
+                                .font(.bodyFont(11.5))
+                                .foregroundStyle(Palette.sage)
+                        }
+                    }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 6)
+                }
+
+                Divider().overlay(Palette.border.opacity(0.8))
+                    .padding(.horizontal, 22)
+            }
+            .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { h in
+                if h > 0 {
+                    measuredHeaderHeight = h
+                    syncDetentHeight()
                 }
             }
+
+            ResponsiveScrollView(showsIndicators: false) {
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(AmbientZone.allCases) { zone in
+                        let items = AmbientSoundLibrary.sounds(in: zone)
+                        if !items.isEmpty {
+                            pickerGroup(title: zone.title, sounds: items, mode: mode, currentSlotSoundID: currentSlotSoundID)
+                        }
+                    }
+
+                    if !AmbientSoundLibrary.customSounds.isEmpty {
+                        pickerGroup(
+                            title: "更多白噪音",
+                            sounds: AmbientSoundLibrary.customSounds,
+                            mode: mode,
+                            currentSlotSoundID: currentSlotSoundID
+                        )
+                    }
+
+                    HStack(spacing: 6) {
+                        Circle()
+                            .fill(Palette.sage)
+                            .frame(width: 6, height: 6)
+                        Text("\(player.activeScene.name)推荐 · 最多同时叠加 3 层")
+                            .font(.bodyFont(11.5))
+                            .foregroundStyle(Palette.muted)
+                    }
+                    .padding(.top, 2)
+                }
+                .padding(.horizontal, 22)
+                .padding(.vertical, 12)
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { h in
+                    if h > 0 {
+                        measuredBodyHeight = h
+                        syncDetentHeight()
+                    }
+                }
+            }
+            .scrollBounceBehavior(.basedOnSize)
         }
-        .frame(height: 108)
     }
 
-    private func mixerRow(_ channel: Channel) -> some View {
-        HStack(spacing: 10) {
-            Image(systemName: channel.icon)
-                .font(.system(size: 15, weight: .medium))
-                .foregroundStyle(channel.tint)
-                .frame(width: 21)
-                .accessibilityHidden(true)
-            Text(channel.title)
-                .font(.bodyFont(14, weight: .semibold))
-                .foregroundStyle(Palette.text)
-                .fixedSize()
-                .accessibilityHidden(true)
-            GeometryReader { rail in
-                Slider(value: channel.level, in: 0...1) {
-                    Text("\(channel.title)音量")
+    private func pickerGroup(
+        title: String,
+        sounds: [AmbientSound],
+        mode: AmbientSoundPickerMode,
+        currentSlotSoundID: String?
+    ) -> some View {
+        let recommendedSet = Set(player.activeScene.recommendedAmbientSoundIDs)
+        let columns = Array(repeating: GridItem(.flexible(), spacing: 8), count: 4)
+
+        return VStack(alignment: .leading, spacing: 8) {
+            Text(title)
+                .font(.bodyFont(12.5))
+                .foregroundStyle(Palette.muted)
+
+            LazyVGrid(columns: columns, spacing: 10) {
+                ForEach(sounds) { sound in
+                    let isSelected: Bool = {
+                        switch mode {
+                        case .manageSlots:
+                            return draftIDs.contains(sound.id)
+                        case .replaceSlot:
+                            return currentSlotSoundID == sound.id
+                        }
+                    }()
+                    let isInOtherSlot: Bool = {
+                        guard case .replaceSlot = mode, !isSelected else { return false }
+                        return player.ambientSlots.contains { $0.soundID == sound.id }
+                    }()
+                    let isRecommended = recommendedSet.contains(sound.id)
+
+                    Button {
+                        handleSoundPick(sound, mode: mode)
+                    } label: {
+                        VStack(spacing: 5) {
+                            ZStack(alignment: .topTrailing) {
+                                Circle()
+                                    .fill(
+                                        isSelected
+                                            ? sound.tint
+                                            : sound.tint.opacity(colorScheme == .dark ? 0.18 : 0.12)
+                                    )
+                                    .frame(width: 46, height: 46)
+                                    .overlay {
+                                        if isInOtherSlot {
+                                            Circle().strokeBorder(
+                                                sound.tint.opacity(0.65),
+                                                style: StrokeStyle(lineWidth: 1.2, dash: [3, 2.5])
+                                            )
+                                        }
+                                    }
+                                    .overlay {
+                                        Image(systemName: sound.icon)
+                                            .font(.system(size: 18, weight: .medium))
+                                            .foregroundStyle(isSelected ? Palette.paperButtonInk : sound.tint)
+                                    }
+
+                                if isRecommended {
+                                    Circle()
+                                        .fill(isSelected ? Palette.text : sound.tint)
+                                        .frame(width: 8, height: 8)
+                                        .overlay(
+                                            Circle().stroke(Palette.background, lineWidth: 1.5)
+                                        )
+                                        .offset(x: 0, y: 1)
+                                }
+                            }
+
+                            Text(sound.title)
+                                .font(.bodyFont(12.5, weight: isSelected ? .semibold : .regular))
+                                .foregroundStyle(isSelected ? sound.tint : Palette.text)
+                                .lineLimit(1)
+                                .minimumScaleFactor(0.82)
+                        }
+                        .frame(maxWidth: .infinity, minHeight: 68)
+                        .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.pressFeedback)
+                    .accessibilityLabel("\(sound.title)，\(sound.subtitle)")
+                    .accessibilityValue(isSelected ? "已选中" : (isInOtherSlot ? "已在其他槽位" : "未选中"))
                 }
-                .labelsHidden()
-                .tint(channel.tint)
-                .frame(maxHeight: .infinity)
-                .contentShape(Rectangle())
-                .simultaneousGesture(SpatialTapGesture().onEnded { tap in
-                    let thumbInset: CGFloat = 16
-                    let span = max(1, rail.size.width - 2 * thumbInset)
-                    let fraction = min(1, max(0, (tap.location.x - thumbInset) / span))
-                    channel.level.wrappedValue = layoutDirection == .rightToLeft ? 1 - fraction : fraction
-                })
             }
-            .frame(height: 44)
-            Text(channel.level.wrappedValue, format: .percent.precision(.fractionLength(0)))
-                .font(.bodyFont(12, weight: .medium).monospacedDigit())
-                .foregroundStyle(Palette.text)
-                .frame(minWidth: 35, alignment: .trailing)
-                .accessibilityHidden(true)
         }
-        .frame(minHeight: 48)
+    }
+
+    // MARK: - 交互辅助
+
+    private func openPicker(_ mode: AmbientSoundPickerMode, animated: Bool = true) {
+        if case .manageSlots = mode {
+            draftIDs = player.ambientSlots.map(\.soundID)
+            limitNotice = nil
+        }
+        if animated && !reduceMotion {
+            withAnimation(.spring(response: 0.30, dampingFraction: 0.88)) {
+                face = .picker(mode)
+            }
+        } else {
+            face = .picker(mode)
+        }
+    }
+
+    private func returnToFaders() {
+        if !reduceMotion {
+            withAnimation(.spring(response: 0.28, dampingFraction: 0.88)) {
+                face = .faders
+            }
+        } else {
+            face = .faders
+        }
+    }
+
+    private func handleSoundPick(_ sound: AmbientSound, mode: AmbientSoundPickerMode) {
+        HapticFeedback.light()
+        switch mode {
+        case .replaceSlot(let index):
+            player.replaceAmbientSlot(at: index, with: sound.id)
+            returnToFaders()
+        case .manageSlots:
+            if let existing = draftIDs.firstIndex(of: sound.id) {
+                draftIDs.remove(at: existing)
+                limitNotice = nil
+            } else if draftIDs.count < 3 {
+                draftIDs.append(sound.id)
+                limitNotice = nil
+            } else {
+                limitNotice = "已选满 3 种，点上方标签取消 1 种"
+            }
+        }
+    }
+
+    private func toggleFaderMute(key: String, current: Double, fallback: Double, set: (Double) -> Void) {
+        HapticFeedback.light()
+        if current > 0.01 {
+            rememberedLevels[key] = current
+            set(0)
+        } else {
+            set(rememberedLevels[key] ?? fallback)
+        }
+        if player.activeRecipeName != "自定义" {
+            player.activeRecipeName = "自定义"
+        }
+    }
+
+    private func suggestedRecipeName() -> String {
+        let activeTop = player.ambientSlots
+            .filter { $0.volume > 0.01 }
+            .max(by: { $0.volume < $1.volume })
+            .map { AmbientSoundLibrary.sound(for: $0.soundID).title }
+        if let activeTop {
+            return "\(player.activeScene.shortName) · \(activeTop)"
+        }
+        return "\(player.activeScene.shortName)小调"
+    }
+}
+
+private struct VerticalFaderColumn: View {
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    let title: String
+    let icon: String
+    let tint: Color
+    @Binding var level: Double
+    let isSwappable: Bool
+    let onTapTitle: (() -> Void)?
+    let onToggleMute: () -> Void
+
+    @State private var didCrossZero = false
+
+    private var grooveFill: Color {
+        colorScheme == .dark
+            ? Color(red: 0.145, green: 0.118, blue: 0.104)
+            : Palette.kraftSoft
+    }
+
+    private var tickColor: Color {
+        Palette.muted.opacity(colorScheme == .dark ? 0.25 : 0.28)
+    }
+
+    var body: some View {
+        let clamped = min(max(level, 0), 1)
+        let isActive = clamped > 0.01
+
+        VStack(spacing: 8) {
+            Button(action: onToggleMute) {
+                Text(clamped, format: .percent.precision(.fractionLength(0)))
+                    .font(.bodyFont(12.5, weight: .semibold).monospacedDigit())
+                    .foregroundStyle(isActive ? tint : Palette.muted)
+                    .frame(minWidth: 44, minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressFeedback)
+            .accessibilityLabel("\(title)音量")
+            .accessibilityValue("\(Int((clamped * 100).rounded()))%")
+            .accessibilityHint(isActive ? "点按静音" : "点按恢复音量")
+
+            GeometryReader { geo in
+                let w = geo.size.width
+                let h = geo.size.height
+                let innerInset: CGFloat = 2
+                let maxFillHeight = max(0, h - innerInset * 2)
+                let minActiveHeight: CGFloat = 44
+                let fillHeight: CGFloat = isActive
+                    ? minActiveHeight + (maxFillHeight - minActiveHeight) * clamped
+                    : 0
+
+                ZStack(alignment: .bottom) {
+                    RoundedRectangle(cornerRadius: 24, style: .continuous)
+                        .fill(grooveFill)
+                        .overlay(
+                            RoundedRectangle(cornerRadius: 24, style: .continuous)
+                                .strokeBorder(Palette.border, lineWidth: 0.8)
+                        )
+
+                    // 凹槽内 25% / 50% / 75% 极细刻度
+                    ForEach([0.25, 0.50, 0.75], id: \.self) { frac in
+                        Rectangle()
+                            .fill(tickColor)
+                            .frame(width: 14, height: 1)
+                            .offset(y: -h * frac)
+                    }
+
+                    if fillHeight > 0 {
+                        RoundedRectangle(cornerRadius: 22, style: .continuous)
+                            .fill(tint)
+                            .frame(width: w - innerInset * 2, height: fillHeight)
+                            .overlay(alignment: .top) {
+                                Capsule()
+                                    .fill(Palette.paperButtonInk.opacity(0.85))
+                                    .frame(width: 20, height: 3.5)
+                                    .padding(.top, 9)
+                            }
+                            .padding(.bottom, innerInset)
+                    }
+
+                    Image(systemName: icon)
+                        .font(.system(size: 16, weight: .medium))
+                        .foregroundStyle(isActive ? Palette.paperButtonInk : tint.opacity(0.85))
+                        .padding(.bottom, 14)
+                }
+                .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
+                .highPriorityGesture(
+                    DragGesture(minimumDistance: 0, coordinateSpace: .local)
+                        .onChanged { value in
+                            let pad: CGFloat = 12
+                            let span = max(1, h - pad * 2)
+                            let raw = 1 - ((value.location.y - pad) / span)
+                            let snapped = raw < 0.05 ? 0 : min(1, max(0, raw))
+                            if snapped == 0 && !didCrossZero && clamped > 0 {
+                                HapticFeedback.light()
+                                didCrossZero = true
+                            } else if snapped > 0 {
+                                didCrossZero = false
+                            }
+                            level = snapped
+                        }
+                        .onEnded { _ in
+                            didCrossZero = false
+                        }
+                )
+            }
+            .frame(width: 54, height: 180)
+            .animation(reduceMotion ? nil : .interactiveSpring(response: 0.22, dampingFraction: 0.88), value: clamped)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel("\(title)音量推子")
+            .accessibilityValue("\(Int((clamped * 100).rounded()))%")
+            .accessibilityAdjustableAction { direction in
+                switch direction {
+                case .increment:
+                    level = min(1, clamped + 0.1)
+                case .decrement:
+                    level = max(0, clamped - 0.1)
+                @unknown default:
+                    break
+                }
+            }
+
+            if isSwappable, let onTapTitle {
+                Button(action: onTapTitle) {
+                    HStack(spacing: 3) {
+                        Text(title)
+                            .font(.bodyFont(13.5, weight: .medium))
+                            .foregroundStyle(Palette.text)
+                            .lineLimit(1)
+                            .minimumScaleFactor(0.8)
+                        Image(systemName: "chevron.down")
+                            .font(.system(size: 8.5, weight: .semibold))
+                            .foregroundStyle(Palette.muted)
+                    }
+                    .frame(minWidth: 56, minHeight: 44)
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.pressFeedback)
+                .accessibilityLabel("更换白噪音槽：当前\(title)")
+                .accessibilityHint("点按选择其他白噪音")
+            } else {
+                Text(title)
+                    .font(.bodyFont(13.5, weight: .medium))
+                    .foregroundStyle(Palette.text)
+                    .frame(minHeight: 44)
+                    .accessibilityHidden(true)
+            }
+        }
+        .frame(maxWidth: .infinity)
     }
 }
 
 private struct FlowRecipeChips: View {
+    @Environment(\.colorScheme) private var colorScheme
+
     let recipes: [RoomRecipe]
+    let activeRecipeID: String?
     let activeName: String
     let onSelect: (RoomRecipe) -> Void
+    let onRename: (RoomRecipe) -> Void
+    let onDelete: (RoomRecipe) -> Void
+
+    private var idleChipFill: Color {
+        colorScheme == .dark
+            ? Color(red: 0.165, green: 0.133, blue: 0.118)
+            : Palette.kraftSoft
+    }
 
     var body: some View {
         ResponsiveScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 8) {
                 ForEach(recipes) { recipe in
-                    let active = recipe.name == activeName
+                    let active = activeRecipeID != nil ? recipe.id == activeRecipeID : recipe.name == activeName
                     Button {
                         onSelect(recipe)
                     } label: {
                         Text(recipe.name)
-                            .font(.bodyFont(12, weight: active ? .semibold : .regular))
-                            .foregroundStyle(active ? Color.white : Palette.text)
-                            .padding(.horizontal, 13)
-                            .padding(.vertical, 7)
-                            .background(active ? Palette.sage : Palette.surfaceLight, in: Capsule())
-                            .overlay(Capsule().stroke(active ? Palette.sage : Palette.border, lineWidth: 1))
+                            .font(.bodyFont(12.5, weight: active ? .semibold : .regular))
+                            .foregroundStyle(active ? Palette.paperButtonInk : Palette.text)
+                            .padding(.horizontal, 14)
+                            .padding(.vertical, 8)
+                            .background(active ? Palette.paperButtonFill : idleChipFill, in: Capsule())
+                            .frame(minHeight: 44)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.pressFeedback)
+                    .contextMenu {
+                        if !recipe.isBuiltIn {
+                            Button {
+                                onRename(recipe)
+                            } label: {
+                                Label("重命名", systemImage: "pencil")
+                            }
+                            Button(role: .destructive) {
+                                onDelete(recipe)
+                            } label: {
+                                Label("删除配方", systemImage: "trash")
+                            }
+                        }
+                    }
                 }
             }
         }
@@ -1942,12 +2778,13 @@ private struct SessionTicketSheet: View {
                                                 Text(stamp)
                                                     .font(.bodyFont(12, weight: active ? .semibold : .regular))
                                                     .foregroundStyle(active ? tint : Palette.text)
-                                                    .frame(maxWidth: .infinity)
-                                                    .padding(.vertical, 8)
+                                                    .frame(maxWidth: .infinity, minHeight: 44)
                                                     .background(active ? tint.opacity(0.12) : Palette.surface, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
                                                     .overlay(RoundedRectangle(cornerRadius: 10, style: .continuous).stroke(active ? tint : Palette.border, lineWidth: 1))
+                                                    .contentShape(Rectangle())
                                             }
                                             .buttonStyle(.pressFeedback)
+                                            .accessibilityAddTraits(active ? .isSelected : [])
                                         }
                                     }
 
@@ -1958,8 +2795,8 @@ private struct SessionTicketSheet: View {
                                         Text("沿齿孔撕下存进手账")
                                             .font(.bodyFont(13.5, weight: .semibold))
                                             .foregroundStyle(Palette.paperButtonInk)
-                                            .frame(maxWidth: .infinity)
                                             .padding(.vertical, 12)
+                                            .frame(maxWidth: .infinity, minHeight: 44)
                                             .background(Palette.paperButtonFill, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
                                     }
                                     .buttonStyle(.pressFeedback)
@@ -1976,11 +2813,11 @@ private struct SessionTicketSheet: View {
                                         Button {
                                             showingExport = true
                                         } label: {
-                                            Text("导出明信片 PNG")
+                                            Text("导出纪念明信片")
                                                 .font(.bodyFont(12.5, weight: .semibold))
                                                 .foregroundStyle(Palette.text)
-                                                .frame(maxWidth: .infinity)
                                                 .padding(.vertical, 11)
+                                                .frame(maxWidth: .infinity, minHeight: 44)
                                                 .paperCard(cornerRadius: 12, shadowRadius: 4)
                                         }
                                         .buttonStyle(.pressFeedback)
@@ -1992,8 +2829,8 @@ private struct SessionTicketSheet: View {
                                             Text("去手账看看")
                                                 .font(.bodyFont(12.5, weight: .semibold))
                                                 .foregroundStyle(Palette.paperButtonInk)
-                                                .frame(maxWidth: .infinity)
                                                 .padding(.vertical, 11)
+                                                .frame(maxWidth: .infinity, minHeight: 44)
                                                 .background(Palette.paperButtonFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                                         }
                                         .buttonStyle(.pressFeedback)
@@ -2018,6 +2855,7 @@ private struct SessionTicketSheet: View {
                 RoomExportView(initialScene: scene, initialMemory: savedMemory)
                     .environmentObject(player)
                     .environmentObject(petStore)
+                    .preferredColorScheme(fromLightsOut ? .dark : nil)
             }
         }
         .background(Palette.background.ignoresSafeArea())
@@ -2043,27 +2881,21 @@ private struct SessionTicketSheet: View {
 private struct PlaybackModeMenu: View {
     @EnvironmentObject private var player: CalmPlayer
     var compact = true
-    var modeOverride: PlaybackMode? = nil
-
-    private var shownMode: PlaybackMode {
-        modeOverride ?? player.playbackMode
-    }
 
     var body: some View {
         Menu {
-            Picker("播放顺序", selection: Binding(
-                get: { shownMode },
-                set: { player.setPlaybackMode($0) }
-            )) {
-                ForEach(PlaybackMode.allCases) { mode in
-                    Label(mode.title, systemImage: mode.icon).tag(mode)
+            ForEach(PlaybackMode.allCases) { mode in
+                Button {
+                    player.setPlaybackMode(mode)
+                } label: {
+                    Label(mode.title, systemImage: player.playbackMode == mode ? "checkmark" : mode.icon)
                 }
             }
         } label: {
             HStack(spacing: 6) {
-                Image(systemName: shownMode.icon)
+                Image(systemName: player.playbackMode.icon)
                     .foregroundStyle(Palette.sage)
-                Text(shownMode.title)
+                Text(player.playbackMode.title)
                 Image(systemName: "chevron.down")
                     .font(.system(size: 8, weight: .semibold))
             }
@@ -2072,7 +2904,7 @@ private struct PlaybackModeMenu: View {
             .frame(maxWidth: compact ? nil : .infinity, minHeight: 44)
             .contentShape(Rectangle())
         }
-        .accessibilityLabel("播放顺序，当前\(shownMode.title)")
+        .accessibilityLabel("播放顺序，当前\(player.playbackMode.title)")
     }
 }
 
@@ -2081,6 +2913,8 @@ private struct PlaybackModeMenu: View {
 struct PlaybackQueueView: View {
     @EnvironmentObject private var player: CalmPlayer
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var includesLibrary = false
 
@@ -2102,13 +2936,13 @@ struct PlaybackQueueView: View {
     }
 
     private var displayedTracks: [SoundTrack] {
+        if !includesLibrary {
+            return player.playbackQueue
+        }
         switch selectedTab {
         case .favorites:
             return player.favoriteTracks
         case .album(let catID):
-            if !includesLibrary {
-                return player.playbackQueue
-            }
             let tracks = ExploreCategory.albumTracks(for: catID)
             return tracks.isEmpty ? player.playbackQueue : tracks
         }
@@ -2254,7 +3088,7 @@ struct PlaybackQueueView: View {
                 }
             }
             .onChange(of: selectedTab) { _, target in
-                withAnimation(.easeOut(duration: 0.2)) {
+                withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) {
                     proxy.scrollTo(target, anchor: .center)
                 }
             }
@@ -2270,7 +3104,7 @@ struct PlaybackQueueView: View {
         let selected = selectedTab == tab
         return Button {
             HapticFeedback.light()
-            withAnimation(.easeOut(duration: 0.16)) {
+            withAnimation(reduceMotion ? nil : .easeOut(duration: 0.16)) {
                 selectedTab = tab
             }
         } label: {
@@ -2289,7 +3123,8 @@ struct PlaybackQueueView: View {
                     .foregroundStyle(selected ? Palette.sage : Palette.text.opacity(0.82))
             }
             .padding(.horizontal, 14)
-            .frame(height: 34)
+            .padding(.vertical, 6)
+            .frame(minHeight: 34)
             .background(
                 selected ? Palette.sage.opacity(0.12) : Palette.surfaceLight,
                 in: Capsule()
@@ -2304,35 +3139,53 @@ struct PlaybackQueueView: View {
         .accessibilityAddTraits(selected ? .isSelected : [])
     }
 
-    private var displayedMode: PlaybackMode {
-        switch selectedTab {
-        case .favorites:
-            return player.resolvedPlaybackMode(for: .favorites)
-        case .album(let categoryID):
-            return player.resolvedPlaybackMode(for: .album(categoryID))
-        }
-    }
-
     private var albumHeaderCard: some View {
-        HStack(spacing: 12) {
-            albumCoverArtwork
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                VStack(alignment: .leading, spacing: 10) {
+                    HStack(spacing: 12) {
+                        albumCoverArtwork
 
-            VStack(alignment: .leading, spacing: 3.5) {
-                Text(displayedTitle)
-                    .font(.display(17.5, weight: .semibold))
-                    .foregroundStyle(Palette.text)
-                    .lineLimit(1)
-                Text("\(displayedTracks.count) 首 · \(displayedSubtitle)")
-                    .font(.bodyFont(12))
-                    .foregroundStyle(Palette.muted)
-                    .lineLimit(1)
+                        VStack(alignment: .leading, spacing: 3.5) {
+                            Text(displayedTitle)
+                                .font(.display(17.5, weight: .semibold))
+                                .foregroundStyle(Palette.text)
+                                .lineLimit(2)
+                            Text("\(displayedTracks.count) 首 · \(displayedSubtitle)")
+                                .font(.bodyFont(12))
+                                .foregroundStyle(Palette.muted)
+                                .lineLimit(2)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+
+                    PlaybackModeMenu()
+                        .padding(.horizontal, 10)
+                        .background(Palette.surfaceLight, in: Capsule())
+                        .overlay(Capsule().stroke(Palette.border, lineWidth: 0.85))
+                }
+            } else {
+                HStack(spacing: 12) {
+                    albumCoverArtwork
+
+                    VStack(alignment: .leading, spacing: 3.5) {
+                        Text(displayedTitle)
+                            .font(.display(17.5, weight: .semibold))
+                            .foregroundStyle(Palette.text)
+                            .lineLimit(1)
+                        Text("\(displayedTracks.count) 首 · \(displayedSubtitle)")
+                            .font(.bodyFont(12))
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+
+                    PlaybackModeMenu()
+                        .padding(.horizontal, 10)
+                        .background(Palette.surfaceLight, in: Capsule())
+                        .overlay(Capsule().stroke(Palette.border, lineWidth: 0.85))
+                }
             }
-            .frame(maxWidth: .infinity, alignment: .leading)
-
-            PlaybackModeMenu(modeOverride: displayedMode)
-                .padding(.horizontal, 10)
-                .background(Palette.surfaceLight, in: Capsule())
-                .overlay(Capsule().stroke(Palette.border, lineWidth: 0.85))
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
@@ -2421,7 +3274,7 @@ struct PlaybackQueueView: View {
                         track,
                         in: tracks,
                         autoPlay: includesLibrary ? true : nil,
-                        source: .album(categoryID)
+                        source: includesLibrary ? .album(categoryID) : player.activeSource
                     )
                 }
                 dismiss()
@@ -2460,7 +3313,7 @@ struct PlaybackQueueView: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(.pressFeedback)
-            .accessibilityLabel("\(track.title)\(isCurrent ? "，正在播放" : "")")
+            .accessibilityLabel("\(track.title)\(isCurrent ? (player.isPlaying ? "，正在播放" : "，当前曲目已暂停") : "")")
 
             Button {
                 HapticFeedback.light()

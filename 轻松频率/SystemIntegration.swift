@@ -6,7 +6,7 @@ import SwiftUI
 // MARK: - 快捷指令
 
 enum SoundscapeShortcut: String, CaseIterable, AppEnum {
-    case rain, sea, forest, space
+    case rain, sea, forest, space, snow, tram
 
     static var typeDisplayRepresentation: TypeDisplayRepresentation = "声景"
     static var caseDisplayRepresentations: [SoundscapeShortcut: DisplayRepresentation] {
@@ -14,7 +14,9 @@ enum SoundscapeShortcut: String, CaseIterable, AppEnum {
             .rain: "雨夜木屋",
             .sea: "清晨海边",
             .forest: "林间书桌",
-            .space: "深空静舱"
+            .space: "深空静舱",
+            .snow: "炉火雪夜",
+            .tram: "末班电车"
         ]
     }
 
@@ -24,6 +26,8 @@ enum SoundscapeShortcut: String, CaseIterable, AppEnum {
         case .sea: .sea
         case .forest: .forest
         case .space: .space
+        case .snow: .snow
+        case .tram: .tram
         }
     }
 }
@@ -40,31 +44,43 @@ enum IntentPlaybackController {
         self.player = player
     }
 
-    static func play(scene: SoundscapeShortcut, minutes: Int? = nil) throws {
-        let player: CalmPlayer
-        if let existing = self.player {
-            player = existing
-        } else {
-            player = CalmPlayer()
-            self.player = player
-        }
+    static func play(scene: SoundscapeShortcut, minutes: Int? = nil) async throws {
+        let container = AppSessionContainer.shared
+        let player = self.player ?? container.player
+        self.player = player
         let bossScene = scene.scene
-        guard let track = bossScene.tracks.first else {
+        guard !bossScene.tracks.isEmpty else {
             throw IntentUnavailableError()
         }
-        player.selectTrack(track, in: bossScene.tracks, autoPlay: true)
+        player.selectScene(bossScene, autoPlay: true)
         if let minutes {
             player.setDuration(minutes)
         }
+        await player.waitForPendingPlaybackLoads()
+        guard player.isPlaying else {
+            throw IntentUnavailableError()
+        }
+        let manager = LiveActivityManager.shared
+        manager.synchronize(with: player, petStore: container.petStore)
+        await manager.updateTask?.value
+        CompanionWidgetPublisher.publish(player: player, petStore: container.petStore)
     }
 
-    static func pause() {
-        guard let player, player.isPlaying else { return }
-        player.playPause()
+    static func pause() async {
+        let container = AppSessionContainer.shared
+        let player = self.player ?? container.player
+        self.player = player
+        if player.isPlaying {
+            player.playPause()
+        }
+        let manager = LiveActivityManager.shared
+        manager.synchronize(with: player, petStore: container.petStore)
+        await manager.updateTask?.value
+        CompanionWidgetPublisher.publish(player: player, petStore: container.petStore)
     }
 }
 
-struct PlaySoundscapeIntent: AppIntent {
+struct PlaySoundscapeIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource = "播放指定声景"
     static var description: IntentDescription = "让橘子陪你播放一个轻松频率声景。"
 
@@ -72,14 +88,12 @@ struct PlaySoundscapeIntent: AppIntent {
     var scene: SoundscapeShortcut
 
     func perform() async throws -> some IntentResult {
-        try await MainActor.run {
-            try IntentPlaybackController.play(scene: scene)
-        }
+        try await IntentPlaybackController.play(scene: scene)
         return .result()
     }
 }
 
-struct StartCompanionIntent: AppIntent {
+struct StartCompanionIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource = "开始 15 分钟共听"
     static var description: IntentDescription = "选择声景，和橘子一起听 15 分钟。"
 
@@ -87,20 +101,16 @@ struct StartCompanionIntent: AppIntent {
     var scene: SoundscapeShortcut
 
     func perform() async throws -> some IntentResult {
-        try await MainActor.run {
-            try IntentPlaybackController.play(scene: scene, minutes: 15)
-        }
+        try await IntentPlaybackController.play(scene: scene, minutes: 15)
         return .result()
     }
 }
 
-struct PauseCompanionIntent: AppIntent {
+struct PauseCompanionIntent: AudioPlaybackIntent {
     static var title: LocalizedStringResource = "暂停共听"
 
     func perform() async throws -> some IntentResult {
-        await MainActor.run {
-            IntentPlaybackController.pause()
-        }
+        await IntentPlaybackController.pause()
         return .result()
     }
 }
@@ -147,7 +157,7 @@ final class LiveActivityManager {
             shortName: scene.shortName, sceneArtworkName: scene.artworkName,
             wholeCatTextureName: petStore.primaryWholeCatSkin?.wholeCatTextureName,
             whisperLine: player.isPlaying ? scene.whisper : "歇一会儿，窗边的位置给你留着",
-            isPlaying: player.isPlaying, purrEnabled: player.purrLayerVolume > 0.01,
+            isPlaying: player.isPlaying, purrEnabled: player.isPurrAudible,
             timerEndDate: player.stopAt
         ) : nil
 
@@ -181,6 +191,9 @@ final class LiveActivityManager {
         }
         let content = ActivityContent(state: state, staleDate: state.timerEndDate)
         if let activity = activities.first {
+            for extra in activities.dropFirst() {
+                await extra.end(extra.content, dismissalPolicy: .immediate)
+            }
             await activity.update(content)
         } else if state.isPlaying == true && ActivityAuthorizationInfo().areActivitiesEnabled {
             do {
@@ -232,7 +245,7 @@ enum CompanionWidgetPublisher {
             whisperLine: whisperLine,
             isSleeping: isSleeping
         )
-        snapshot.purrEnabled = player.purrLayerVolume > 0.01
+        snapshot.purrEnabled = player.isPurrAudible
         snapshot.timerEndDate = player.stopAt
         snapshot.fadesOut = UserDefaults.standard.object(forKey: CalmPlayer.fadeOutDefaultsKey) as? Bool ?? true
         let previous = lastSnapshot
@@ -246,7 +259,8 @@ enum CompanionWidgetPublisher {
             previous?.sceneName != snapshot.sceneName || previous?.isPlaying != snapshot.isPlaying ||
             previous?.wholeCatTextureName != snapshot.wholeCatTextureName ||
             previous?.hasCompanionRadio != snapshot.hasCompanionRadio ||
-            previous?.whisperLine != snapshot.whisperLine || previous?.isSleeping != snapshot.isSleeping {
+            previous?.whisperLine != snapshot.whisperLine || previous?.isSleeping != snapshot.isSleeping ||
+            previous?.timerEndDate != snapshot.timerEndDate {
             WidgetCenter.shared.reloadTimelines(ofKind: "CompanionWidget")
         }
         if previous?.sceneName != snapshot.sceneName || previous?.purrEnabled != snapshot.purrEnabled ||

@@ -105,7 +105,7 @@ struct LocalExperienceView: View {
                 Text("你的安静空间，只属于这台设备")
                     .font(.display(22, weight: .semibold))
                     .foregroundStyle(Palette.text)
-                Text("轻松频率目前不需要账号，也没有订阅项目。四段声景、收藏、聆听历史和状态签到均可直接使用。")
+                Text("轻松频率目前不需要账号，也没有订阅项目。全部窗景声景、收藏、聆听历史和状态签到均可直接使用。")
                     .font(.bodyFont(14))
                     .foregroundStyle(Palette.muted)
                     .lineSpacing(5)
@@ -171,6 +171,8 @@ struct ReminderSettingsView: View {
     @State private var permission: UNAuthorizationStatus = .notDetermined
     @State private var updating = false
     @State private var showingError = false
+    @State private var desiredReminder: (enabled: Bool, time: Date)? = nil
+    @State private var scheduleRevision = 0
 
     var body: some View {
         SettingsDetailView(title: "聆听提醒") {
@@ -185,7 +187,6 @@ struct ReminderSettingsView: View {
                     }
                 }
                 .tint(Palette.sage)
-                .disabled(updating)
                 if updating { ProgressView().tint(Palette.sage) }
                 if enabled {
                     Divider().overlay(Palette.border)
@@ -194,6 +195,7 @@ struct ReminderSettingsView: View {
                         .tint(Palette.sage)
                         .onChange(of: time) { _, newTime in
                             savedMinutes = Calendar.current.component(.hour, from: newTime) * 60 + Calendar.current.component(.minute, from: newTime)
+                            guard enabled else { return }
                             changeReminder(true)
                         }
                     Text("每天 \(time.formatted(date: .omitted, time: .shortened)) · 本机通知")
@@ -244,14 +246,26 @@ struct ReminderSettingsView: View {
     }
 
     private func changeReminder(_ value: Bool) {
+        enabled = value
+        desiredReminder = (value, time)
+        scheduleRevision += 1
         guard !updating else { return }
         updating = true
         Task {
-            let success = await updateListeningReminder(enabled: value, at: time)
+            var applied: Int
+            var lastResult = (requestedEnabled: value, success: true)
+            repeat {
+                applied = scheduleRevision
+                let target = desiredReminder ?? (enabled, time)
+                let success = await updateListeningReminder(enabled: target.enabled, at: target.time)
+                lastResult = (target.enabled, success)
+            } while applied != scheduleRevision
+
             permission = await UNUserNotificationCenter.current().notificationSettings().authorizationStatus
-            enabled = value && success
-            savedEnabled = enabled
-            showingError = value && !success
+            let finalEnabled = lastResult.requestedEnabled && lastResult.success
+            enabled = finalEnabled
+            savedEnabled = finalEnabled
+            showingError = lastResult.requestedEnabled && !lastResult.success
             updating = false
         }
     }
@@ -351,7 +365,7 @@ struct AccessibilitySettingsView: View {
                         .font(.bodyFont(15, weight: .semibold))
                         .foregroundStyle(Palette.text)
                     Text("声音有节律，阅读有自己的速度。")
-                        .font(.bodyFont(textSize))
+                        .font(.system(size: textSize, design: .rounded))
                         .foregroundStyle(Palette.text)
                         .lineSpacing(textSize * 0.35)
                     Slider(value: $textSize, in: 16...24, step: 1) {
@@ -384,7 +398,7 @@ struct AccessibilitySettingsView: View {
             }
             SettingsNote(text: reduceMotion ? "系统已开启「减少动态效果」，已减弱连续动画。你可以在系统辅助功能设置中调整。" : "界面动效会跟随系统的「减少动态效果」设置；应用也支持 VoiceOver 阅读主要操作。")
             Link(destination: URL(string: UIApplication.openSettingsURLString)!) {
-                SettingsRow(icon: "gear", title: "打开系统辅助功能设置", subtitle: "调整减少动态效果、VoiceOver 等", color: Palette.sage, showsChevron: true)
+                SettingsRow(icon: "gear", title: "打开本应用的系统设置", subtitle: "查看权限与偏好；减少动态效果和旁白可在「设置 → 辅助功能」调整", color: Palette.sage, showsChevron: true)
             }
             .paperCard(cornerRadius: 20, shadowRadius: 8)
         }
@@ -400,7 +414,7 @@ struct SupportView: View {
                 .font(.display(24, weight: .semibold))
                 .foregroundStyle(Palette.text)
             SettingsSection(title: "常见问题") {
-                helpRow("音频需要联网吗？", answer: "不需要。四段声景都已包含在安装包中，可以离线播放。首次安装后无需等待下载。")
+                helpRow("音频需要联网吗？", answer: "不需要。全部 6 个窗景与本地专辑音频都已包含在安装包中，可以离线播放。首次安装后无需等待下载。")
                 Divider().overlay(Palette.border).padding(.leading, 16)
                 helpRow("怎样获得更好的聆听体验？", answer: "选择安静环境，以舒适音量聆听。涉及双耳节拍的内容需要左右声道分离，建议使用立体声耳机。")
                 Divider().overlay(Palette.border).padding(.leading, 16)
@@ -506,17 +520,21 @@ struct MyDataView: View {
             }
             SettingsNote(text: "删除只影响本机数据，不会删除应用内的音频或文章。正在播放时删除记录，会保留当前声音，但重新开始计时。")
         }
-        .confirmationDialog(clearing?.title ?? "", isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }), titleVisibility: .visible) {
-            Button(clearing?.confirmTitle ?? "删除", role: .destructive) {
-                switch clearing {
+        .confirmationDialog(
+            clearing?.title ?? "",
+            isPresented: Binding(get: { clearing != nil }, set: { if !$0 { clearing = nil } }),
+            titleVisibility: .visible,
+            presenting: clearing
+        ) { action in
+            Button(action.confirmTitle, role: .destructive) {
+                switch action {
                 case .favorites: player.clearFavorites()
                 case .history: player.clearListeningData()
-                case nil: break
                 }
                 clearing = nil
             }
             Button("取消", role: .cancel) { clearing = nil }
-        } message: {
+        } message: { _ in
             Text("此操作不能撤销。需要保留时，请先导出我的数据。")
         }
     }

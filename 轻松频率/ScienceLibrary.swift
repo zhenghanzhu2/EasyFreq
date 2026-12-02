@@ -1,4 +1,5 @@
 import SwiftUI
+import UIKit
 
 private func emptyState(icon: String, title: String, message: String) -> some View {
     VStack(spacing: 13) {
@@ -6,16 +7,16 @@ private func emptyState(icon: String, title: String, message: String) -> some Vi
             .font(.system(size: 31))
             .foregroundStyle(Palette.sky)
         Text(title)
-            .font(.system(size: 18, weight: .bold, design: .rounded))
+            .font(.bodyFont(18, weight: .bold))
             .foregroundStyle(Palette.text)
         Text(message)
-            .font(.system(size: 13, design: .rounded))
+            .font(.bodyFont(13))
             .foregroundStyle(Palette.muted)
             .multilineTextAlignment(.center)
     }
     .frame(maxWidth: .infinity)
     .padding(24)
-    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22))
+    .background(Palette.surface, in: RoundedRectangle(cornerRadius: 22, style: .continuous))
 }
 
 struct ScienceBlock: Codable, Hashable {
@@ -96,6 +97,7 @@ struct ScienceImage: View {
 
 struct ScienceLibraryView: View {
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var colorScheme
     @EnvironmentObject private var player: CalmPlayer
     var showsCloseButton = true
     let onPlay: (SoundTrack) -> Void
@@ -107,10 +109,14 @@ struct ScienceLibraryView: View {
     @State private var loaded = false
     private let categories = ["全部", "睡眠", "专注", "声音原理"]
 
+    private var trimmedQuery: String {
+        query.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     private var filteredArticles: [ScienceArticle] {
         articles.filter { article in
             (category == "全部" || article.category == category) &&
-            (query.isEmpty || article.searchText.localizedCaseInsensitiveContains(query))
+            (trimmedQuery.isEmpty || article.searchText.localizedCaseInsensitiveContains(trimmedQuery))
         }
     }
 
@@ -120,42 +126,68 @@ struct ScienceLibraryView: View {
                 LazyVStack(alignment: .leading, spacing: 20) {
                     VStack(alignment: .leading, spacing: 9) {
                         Label("轻松频率 · 声音研究所", systemImage: "waveform")
-                            .font(.system(size: 13, weight: .bold, design: .rounded))
+                            .font(.bodyFont(13, weight: .bold))
                             .foregroundStyle(.white.opacity(0.94))
                         Text("声音，如何带你\n进入状态？")
-                            .font(.system(size: 29, weight: .bold, design: .rounded))
+                            .font(.display(29, weight: .bold))
                             .foregroundStyle(.white)
                             .lineSpacing(3)
                         Text("从节律、频率、睡眠和注意力，了解每一段声景背后的设计。")
-                            .font(.system(size: 13, design: .rounded))
+                            .font(.bodyFont(13))
                             .foregroundStyle(.white.opacity(0.88))
                             .lineSpacing(3)
                         Text(loaded ? "\(articles.count) 篇文章 · 正文与配图可离线阅读" : "正文与配图可离线阅读")
-                            .font(.system(size: 11, weight: .medium, design: .rounded))
+                            .font(.bodyFont(11, weight: .medium))
                             .foregroundStyle(.white.opacity(0.86))
                             .padding(.top, 3)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(22)
                     .background(
-                        LinearGradient(colors: [Palette.blue, Palette.purple, Palette.sky], startPoint: .topLeading, endPoint: .bottomTrailing),
-                        in: RoundedRectangle(cornerRadius: 26)
+                        LinearGradient(
+                            colors: colorScheme == .dark
+                                ? [
+                                    Color(red: 0.36, green: 0.19, blue: 0.14),
+                                    Color(red: 0.26, green: 0.16, blue: 0.13),
+                                    Color(red: 0.44, green: 0.23, blue: 0.16)
+                                ]
+                                : [
+                                    Color(red: 0.56, green: 0.27, blue: 0.17),
+                                    Color(red: 0.43, green: 0.24, blue: 0.18),
+                                    Color(red: 0.62, green: 0.31, blue: 0.19)
+                                ],
+                            startPoint: .topLeading,
+                            endPoint: .bottomTrailing
+                        ),
+                        in: RoundedRectangle(cornerRadius: 26, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 26, style: .continuous)
+                            .stroke(Palette.border, lineWidth: 0.8)
                     )
 
                     HStack(spacing: 10) {
                         Image(systemName: "magnifyingglass").foregroundStyle(Palette.muted)
                         TextField("搜索声音、睡眠或专注", text: $query)
-                            .font(.system(size: 15, design: .rounded))
+                            .font(.bodyFont(15))
                             .foregroundStyle(Palette.text)
                             .submitLabel(.search)
                         if !query.isEmpty {
-                            Button("清空搜索") { query = "" }
-                                .font(.system(size: 12, design: .rounded))
-                                .foregroundStyle(Palette.sky)
+                            Button {
+                                query = ""
+                            } label: {
+                                Text("清空搜索")
+                                    .font(.bodyFont(12, weight: .medium))
+                                    .foregroundStyle(Palette.sky)
+                                    .frame(minHeight: 44)
+                                    .contentShape(Rectangle())
+                            }
                         }
                     }
-                    .padding(15)
-                    .background(Palette.surfaceLight, in: RoundedRectangle(cornerRadius: 17))
+                    .padding(.horizontal, 15)
+                    .padding(.vertical, 6)
+                    .frame(minHeight: 50)
+                    .background(Palette.surfaceLight, in: RoundedRectangle(cornerRadius: 17, style: .continuous))
 
                     Picker("文章分类", selection: $category) {
                         ForEach(categories, id: \.self) { Text($0) }
@@ -165,7 +197,7 @@ struct ScienceLibraryView: View {
                     if !loaded {
                         ProgressView("正在读取文章")
                     } else if articles.isEmpty {
-                        emptyState(icon: "book.closed", title: "文章暂不可用", message: "请通过 Xcode 重新安装包含文章资源的应用。")
+                        emptyState(icon: "book.closed", title: "文章暂不可用", message: "当前未能读取离线文章，请重启应用后再试。")
                     } else if filteredArticles.isEmpty {
                         emptyState(icon: "magnifyingglass", title: "没有找到相关文章", message: "试试其他关键词，或切换到「全部」。")
                     } else {
@@ -176,7 +208,7 @@ struct ScienceLibraryView: View {
                                 articleCard(article)
                             }
                             .buttonStyle(.pressFeedback)
-                            .contentShape(RoundedRectangle(cornerRadius: 24))
+                            .contentShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                         }
                     }
                 }
@@ -214,7 +246,7 @@ struct ScienceLibraryView: View {
                 .frame(maxWidth: .infinity)
                 .frame(height: 156)
                 .clipped()
-                .clipShape(RoundedRectangle(cornerRadius: 18))
+                .clipShape(RoundedRectangle(cornerRadius: 13, style: .continuous))
             VStack(alignment: .leading, spacing: 8) {
                 HStack(spacing: 8) {
                     Text(article.category)
@@ -223,21 +255,23 @@ struct ScienceLibraryView: View {
                     Label("\(article.minutes) 分钟", systemImage: "book")
                         .foregroundStyle(Palette.muted)
                 }
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .font(.bodyFont(11, weight: .semibold))
                 Text(article.title)
-                    .font(.system(size: 20, weight: .bold, design: .rounded))
+                    .font(.display(20, weight: .bold))
                     .foregroundStyle(Palette.text)
+                    .multilineTextAlignment(.leading)
                     .lineSpacing(3)
                 Text(article.summary)
-                    .font(.system(size: 13, design: .rounded))
+                    .font(.bodyFont(13))
                     .foregroundStyle(Palette.muted)
+                    .multilineTextAlignment(.leading)
                     .lineSpacing(3)
                     .lineLimit(2)
             }
             .padding(.horizontal, 3)
         }
         .padding(13)
-        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24))
+        .background(Palette.surface, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
         .accessibilityElement(children: .combine)
         .accessibilityHint("打开文章")
     }
@@ -245,10 +279,18 @@ struct ScienceLibraryView: View {
 
 private struct ScienceArticleView: View {
     @EnvironmentObject private var player: CalmPlayer
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @AppStorage("quietflow.articleTextSize") private var textSize = 18.0
     let article: ScienceArticle
     let onPlay: (SoundTrack) -> Void
     let onClose: () -> Void
+
+    private var scaledTextSize: CGFloat {
+        UIFontMetrics(forTextStyle: .body).scaledValue(
+            for: CGFloat(textSize),
+            compatibleWith: UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(dynamicTypeSize))
+        )
+    }
 
     private var isRelatedTrackPlaying: Bool {
         player.isPlaying && player.currentTrack.id == article.relatedTrack.id
@@ -264,21 +306,21 @@ private struct ScienceArticleView: View {
                         .clipped()
                 }
                 .frame(height: 210)
-                .clipShape(RoundedRectangle(cornerRadius: 24))
+                .clipShape(RoundedRectangle(cornerRadius: 24, style: .continuous))
                 HStack(spacing: 12) {
                     Label(article.category, systemImage: "waveform")
                     Label("\(article.minutes) 分钟阅读", systemImage: "book")
                     Spacer()
                     Label("可离线", systemImage: "checkmark.circle.fill")
                 }
-                .font(.system(size: 11, weight: .semibold, design: .rounded))
+                .font(.bodyFont(11, weight: .semibold))
                 .foregroundStyle(Palette.sky)
                 Text(article.title)
-                    .font(.system(size: 29, weight: .bold, design: .rounded))
+                    .font(.display(29, weight: .bold))
                     .foregroundStyle(Palette.text)
                     .lineSpacing(4)
                 Text(article.subtitle)
-                    .font(.system(size: 15, weight: .medium, design: .rounded))
+                    .font(.bodyFont(15, weight: .medium))
                     .foregroundStyle(Palette.muted)
                     .lineSpacing(4)
                 Button {
@@ -289,11 +331,11 @@ private struct ScienceArticleView: View {
                     }
                 } label: {
                     Label(isRelatedTrackPlaying ? "暂停陪伴声景" : "边听边读 · \(article.relatedTrack.scene)", systemImage: isRelatedTrackPlaying ? "pause.fill" : "play.fill")
-                        .font(.system(size: 14, weight: .bold, design: .rounded))
-                        .foregroundStyle(.white)
+                        .font(.bodyFont(14, weight: .bold))
+                        .foregroundStyle(Palette.paperButtonInk)
                         .frame(maxWidth: .infinity)
                         .padding(.vertical, 15)
-                        .background(Palette.blue, in: Capsule())
+                        .background(Palette.paperButtonFill, in: Capsule())
                 }
                 .buttonStyle(.pressFeedback)
                 ForEach(Array(article.blocks.enumerated()), id: \.offset) { _, block in
@@ -302,39 +344,39 @@ private struct ScienceArticleView: View {
                         EmptyView()
                     case .heading:
                         Text(block.text)
-                            .font(.system(size: textSize + 5, weight: .bold, design: .rounded))
+                            .font(.system(size: scaledTextSize + 5, weight: .bold, design: .rounded))
                             .foregroundStyle(Palette.text)
                             .lineSpacing(4)
                             .padding(.top, 12)
                     case .subheading:
                         Text(block.text)
-                            .font(.system(size: textSize + 1, weight: .bold, design: .rounded))
+                            .font(.system(size: scaledTextSize + 1, weight: .bold, design: .rounded))
                             .foregroundStyle(Palette.sky)
                             .lineSpacing(4)
                             .padding(.top, 6)
                     case .paragraph:
                         Text(block.text)
-                            .font(.system(size: textSize, design: .rounded))
+                            .font(.system(size: scaledTextSize, design: .rounded))
                             .foregroundStyle(Palette.text)
-                            .lineSpacing(textSize * 0.48)
+                            .lineSpacing(scaledTextSize * 0.48)
                     }
                 }
                 VStack(alignment: .leading, spacing: 12) {
                     Label("内容来自轻松频率官网", systemImage: "link")
-                        .font(.system(size: 13, weight: .semibold, design: .rounded))
+                        .font(.bodyFont(13, weight: .semibold))
                         .foregroundStyle(Palette.text)
                     Text("正文与配图已随应用收录，可离线阅读。科普内容用于了解声音设计，不替代专业医疗建议。")
-                        .font(.system(size: 12, design: .rounded))
+                        .font(.bodyFont(12))
                         .foregroundStyle(Palette.muted)
                         .lineSpacing(3)
                     if let url = URL(string: article.sourceURL) {
                         Link("在官网查看原文", destination: url)
-                            .font(.system(size: 14, weight: .semibold, design: .rounded))
+                            .font(.bodyFont(14, weight: .semibold))
                     }
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(18)
-                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20))
+                .background(Palette.surface, in: RoundedRectangle(cornerRadius: 20, style: .continuous))
             }
                 .frame(width: max(geometry.size.width - 40, 0), alignment: .leading)
                 .padding(20)
@@ -350,16 +392,37 @@ private struct ScienceArticleView: View {
             }
             ToolbarItem(placement: .topBarTrailing) {
                 Menu {
-                    Picker("正文字号", selection: $textSize) {
-                        Text("较小").tag(16.0)
-                        Text("标准").tag(18.0)
-                        Text("较大").tag(21.0)
-                        Text("特大").tag(24.0)
+                    Button {
+                        textSize = max(16, textSize - 1)
+                    } label: {
+                        Label("减小字号", systemImage: "textformat.size.smaller")
+                    }
+                    .disabled(textSize <= 16)
+
+                    Button {
+                        textSize = min(24, textSize + 1)
+                    } label: {
+                        Label("增大字号", systemImage: "textformat.size.larger")
+                    }
+                    .disabled(textSize >= 24)
+
+                    Divider()
+
+                    ForEach([(16.0, "较小"), (18.0, "标准"), (21.0, "较大"), (24.0, "特大")], id: \.0) { preset, label in
+                        Button {
+                            textSize = preset
+                        } label: {
+                            if Int(textSize.rounded()) == Int(preset) {
+                                Label("\(label)（\(Int(preset)) 点）", systemImage: "checkmark")
+                            } else {
+                                Text("\(label)（\(Int(preset)) 点）")
+                            }
+                        }
                     }
                 } label: {
                     Image(systemName: "textformat.size")
                 }
-                .accessibilityLabel("调整正文字号")
+                .accessibilityLabel("调整正文字号，当前 \(Int(textSize.rounded())) 点")
             }
         }
     }

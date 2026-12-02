@@ -49,9 +49,9 @@ private struct OnboardingPaperTheme {
                 kraftFill: Color(red: 0.804, green: 0.737, blue: 0.643),    // #CDBCA4
                 primaryInk: Color(red: 0.173, green: 0.129, blue: 0.098),   // #2C2119 深烘焙可可墨
                 secondaryInk: Color(red: 0.361, green: 0.294, blue: 0.243), // #5C4B3E
-                mutedInk: Color(red: 0.435, green: 0.365, blue: 0.306),     // #6F5D4E
+                mutedInk: Color(red: 0.349, green: 0.286, blue: 0.235),     // #59493C
                 hairline: Color(red: 0.173, green: 0.129, blue: 0.098).opacity(0.15),
-                stampInk: Color(red: 0.651, green: 0.302, blue: 0.169),     // #A64D2B 暖陶印泥
+                stampInk: Color(red: 0.549, green: 0.231, blue: 0.110),     // #8C3B1C 暖陶印泥
                 deskCTAFill: Palette.sage,                                  // #EB926B 柔光橘
                 deskCTAInk: Palette.paperButtonInk,                         // #1F1713
                 windowFrameLight: Color(red: 0.46, green: 0.34, blue: 0.24),
@@ -73,7 +73,7 @@ private struct OnboardingPaperTheme {
                 kraftFill: Color(red: 0.961, green: 0.914, blue: 0.851),    // #F5E9D9
                 primaryInk: Color(red: 0.216, green: 0.169, blue: 0.129),   // #372B21
                 secondaryInk: Color(red: 0.459, green: 0.384, blue: 0.322), // #756252
-                mutedInk: Color(red: 0.557, green: 0.478, blue: 0.412),     // #8E7A69
+                mutedInk: Color(red: 0.427, green: 0.357, blue: 0.298),     // #6D5B4C
                 hairline: Color(red: 0.216, green: 0.169, blue: 0.129).opacity(0.12),
                 stampInk: Palette.paperButtonFill,                          // #A85433 暖陶印泥
                 deskCTAFill: Palette.paperButtonFill,
@@ -124,6 +124,8 @@ private final class OnboardingAudioPreviewer: ObservableObject {
     @Published private(set) var activeScene: BossScene?
 
     private var player: AVAudioPlayer?
+    private var playTask: Task<Void, Never>?
+    private var playGeneration = 0
 
     func toggle(scene: BossScene) {
         if isPlaying, activeScene == scene {
@@ -142,27 +144,37 @@ private final class OnboardingAudioPreviewer: ObservableObject {
             return
         }
         stop(keepSession: true)
-        do {
-            let session = AVAudioSession.sharedInstance()
-            try session.setCategory(.playback, mode: .default)
-            try session.setActive(true)
-            let audio = try AVAudioPlayer(contentsOf: url)
-            audio.numberOfLoops = -1
-            audio.volume = 0
-            audio.prepareToPlay()
-            audio.play()
-            audio.setVolume(0.55, fadeDuration: 0.6)
-            self.player = audio
-            self.activeScene = scene
-            self.isPlaying = true
-        } catch {
-            self.player = nil
-            self.activeScene = nil
-            self.isPlaying = false
+        playGeneration += 1
+        let gen = playGeneration
+        playTask = Task.detached(priority: .userInitiated) { [weak self] in
+            let active = await AudioSessionActivator.shared.ensureActive()
+            guard !Task.isCancelled else { return }
+            let audio = try? AVAudioPlayer(contentsOf: url)
+            audio?.numberOfLoops = -1
+            audio?.volume = 0
+            let prepared = audio?.prepareToPlay() ?? false
+            await MainActor.run { [weak self] in
+                guard let self, self.playGeneration == gen, !Task.isCancelled else { return }
+                self.playTask = nil
+                guard active, prepared, let audio else {
+                    self.player = nil
+                    self.activeScene = nil
+                    self.isPlaying = false
+                    return
+                }
+                audio.play()
+                audio.setVolume(0.55, fadeDuration: 0.6)
+                self.player = audio
+                self.activeScene = scene
+                self.isPlaying = true
+            }
         }
     }
 
     func stop(keepSession: Bool = false) {
+        playGeneration += 1
+        playTask?.cancel()
+        playTask = nil
         if let audio = player {
             audio.stop()
             player = nil
@@ -180,6 +192,7 @@ struct OnboardingView: View {
     let onComplete: (BossScene) -> Void
     let onSkip: () -> Void
 
+    @EnvironmentObject private var player: CalmPlayer
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
@@ -190,6 +203,7 @@ struct OnboardingView: View {
     @State private var catBlinking = false
     @State private var catBounce = false
     @State private var catRipple = false
+    @State private var rippleVisible = false
     @State private var catResetWork: DispatchWorkItem?
     @StateObject private var previewer = OnboardingAudioPreviewer()
 
@@ -260,8 +274,16 @@ struct OnboardingView: View {
                 bottomBar(theme: theme)
             }
         }
+        .onChange(of: currentPage) { _, newPage in
+            if newPage != 1 && previewer.isPlaying {
+                previewer.stop()
+            }
+        }
         .onChange(of: selectedScene) { _, newScene in
             if previewer.isPlaying {
+                if player.isPlaying {
+                    player.playPause()
+                }
                 previewer.play(scene: newScene)
             }
         }
@@ -379,15 +401,12 @@ struct OnboardingView: View {
                 .padding(.top, 18)
                 .padding(.bottom, 18)
 
-            Group {
-                if dynamicTypeSize.isAccessibilitySize {
-                    ScrollView(showsIndicators: false) {
-                        innerContent
-                    }
-                } else {
-                    innerContent
-                }
+            ResponsiveScrollView(showsIndicators: dynamicTypeSize.isAccessibilitySize) {
+                innerContent
+                    .frame(minHeight: max(0, proxy.size.height), alignment: .top)
             }
+            .scrollBounceBehavior(.basedOnSize)
+            .clipShape(leafShape)
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .background {
                 leafShape
@@ -414,7 +433,6 @@ struct OnboardingView: View {
                     lineWidth: 0.9
                 )
             }
-            .clipShape(leafShape)
         }
         .padding(.horizontal, 18)
         .padding(.vertical, 6)
@@ -430,8 +448,11 @@ struct OnboardingView: View {
 
     private func actOneFolio(theme: OnboardingPaperTheme) -> some View {
         folioLeaf(theme: theme) { leafSize in
-            let plateHeight = min(max(leafSize.height * 0.56, 235), 355)
-            let catSize = min(max(plateHeight * 0.62, 145), 210)
+            let isCompactLeaf = leafSize.height < 560
+            let plateHeight = isCompactLeaf
+                ? min(max(leafSize.height * 0.48, 185), 355)
+                : min(max(leafSize.height * 0.56, 235), 355)
+            let catSize = min(max(plateHeight * 0.62, 130), 210)
 
             VStack(alignment: .leading, spacing: 0) {
                 // 主视觉画幅：暖屋 + 戴耳机的橘子 + 暖屋印戳
@@ -470,12 +491,13 @@ struct OnboardingView: View {
                                 greetCat()
                             } label: {
                                 ZStack {
-                                    if catRipple && !reduceMotion {
+                                    if !reduceMotion {
                                         Circle()
                                             .stroke(theme.stampInk.opacity(0.55), lineWidth: 1.6)
                                             .frame(width: catSize * 0.68, height: catSize * 0.68)
                                             .scaleEffect(catRipple ? 1.32 : 0.78)
-                                            .opacity(catRipple ? 0 : 0.85)
+                                            .opacity(rippleVisible ? (catRipple ? 0 : 0.85) : 0)
+                                            .allowsHitTesting(false)
                                     }
                                     MikanWholeCatSprite(
                                         poseName: catBlinking ? "KittenHeroBlink" : "KittenHero",
@@ -571,6 +593,7 @@ struct OnboardingView: View {
                 .foregroundStyle(theme.stampInk)
         }
         .rotationEffect(.degrees(-10))
+        .dynamicTypeSize(.large)
     }
 
     private func greetCat() {
@@ -580,9 +603,16 @@ struct OnboardingView: View {
         catBlinking = true
 
         if !reduceMotion {
-            catRipple = false
-            withAnimation(.easeOut(duration: 0.7)) {
-                catRipple = true
+            var resetTransaction = Transaction()
+            resetTransaction.disablesAnimations = true
+            withTransaction(resetTransaction) {
+                rippleVisible = true
+                catRipple = false
+            }
+            DispatchQueue.main.async {
+                withAnimation(.easeOut(duration: 0.7)) {
+                    catRipple = true
+                }
             }
             withAnimation(.spring(response: 0.24, dampingFraction: 0.56)) {
                 catBounce = true
@@ -597,6 +627,7 @@ struct OnboardingView: View {
         let work = DispatchWorkItem {
             catBlinking = false
             catRipple = false
+            rippleVisible = false
         }
         catResetWork = work
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.9, execute: work)
@@ -606,49 +637,67 @@ struct OnboardingView: View {
 
     private func actTwoFolio(theme: OnboardingPaperTheme) -> some View {
         folioLeaf(theme: theme) { leafSize in
-            let windowHeight = min(max(leafSize.height * 0.47, 195), 295)
+            let isCompactLeaf = leafSize.height < 560
+            let windowHeight = isCompactLeaf
+                ? min(max(leafSize.height * 0.42, 165), 295)
+                : min(max(leafSize.height * 0.47, 195), 295)
 
-            VStack(alignment: .leading, spacing: 0) {
+            let playingThis = previewer.isPlaying && previewer.activeScene == selectedScene
+            let sceneCaption = Text(scenePurposeCaption(selectedScene))
+                .font(.bodyFont(12.5, weight: .medium))
+                .foregroundStyle(theme.secondaryInk)
+                .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 1)
+                .minimumScaleFactor(0.88)
+            let previewButton = Button {
+                HapticFeedback.light()
+                if !playingThis && player.isPlaying {
+                    player.playPause()
+                }
+                previewer.toggle(scene: selectedScene)
+            } label: {
+                HStack(spacing: 5) {
+                    Image(systemName: playingThis ? "speaker.wave.2.fill" : "speaker.slash")
+                        .font(.system(size: 11.5, weight: .semibold))
+                    Text(playingThis ? "静音" : "听一下")
+                        .font(.bodyFont(12, weight: .semibold))
+                }
+                .foregroundStyle(playingThis ? .white : theme.stampInk)
+                .padding(.horizontal, 12)
+                .padding(.vertical, 6)
+                .frame(minHeight: 32)
+                .background(
+                    playingThis ? theme.stampInk : theme.kraftFill.opacity(0.68),
+                    in: Capsule()
+                )
+                .overlay(
+                    Capsule().stroke(playingThis ? theme.stampInk : theme.stampInk.opacity(0.32), lineWidth: 0.9)
+                )
+                .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
+                .frame(minHeight: 44)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressFeedback)
+            .accessibilityLabel(playingThis ? "关闭试听声音" : "试听当前窗景声音")
+
+            return VStack(alignment: .leading, spacing: 0) {
                 // 真实木窗框 + 实时动态 BossSceneArt
                 woodenWindowPlate(scene: selectedScene, theme: theme)
                     .frame(height: windowHeight)
 
                 // 窗台图注与可选试听按钮
-                HStack(spacing: 10) {
-                    Text(scenePurposeCaption(selectedScene))
-                        .font(.bodyFont(12.5, weight: .medium))
-                        .foregroundStyle(theme.secondaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.88)
-
-                    Spacer(minLength: 6)
-
-                    let playingThis = previewer.isPlaying && previewer.activeScene == selectedScene
-                    Button {
-                        HapticFeedback.light()
-                        previewer.toggle(scene: selectedScene)
-                    } label: {
-                        HStack(spacing: 5) {
-                            Image(systemName: playingThis ? "speaker.wave.2.fill" : "speaker.slash")
-                                .font(.system(size: 11.5, weight: .semibold))
-                            Text(playingThis ? "静音" : "听一下")
-                                .font(.bodyFont(12, weight: .semibold))
+                Group {
+                    if dynamicTypeSize.isAccessibilitySize {
+                        VStack(alignment: .leading, spacing: 8) {
+                            sceneCaption
+                            previewButton
                         }
-                        .foregroundStyle(playingThis ? .white : theme.stampInk)
-                        .padding(.horizontal, 12)
-                        .frame(height: 32)
-                        .background(
-                            playingThis ? theme.stampInk : theme.kraftFill.opacity(0.68),
-                            in: Capsule()
-                        )
-                        .overlay(
-                            Capsule().stroke(playingThis ? theme.stampInk : theme.stampInk.opacity(0.32), lineWidth: 0.9)
-                        )
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+                    } else {
+                        HStack(spacing: 10) {
+                            sceneCaption
+                            Spacer(minLength: 6)
+                            previewButton
+                        }
                     }
-                    .buttonStyle(.pressFeedback)
-                    .accessibilityLabel(playingThis ? "关闭试听声音" : "试听当前窗景声音")
                 }
                 .padding(.top, 6)
 
@@ -737,33 +786,47 @@ struct OnboardingView: View {
     }
 
     private func sceneTabStrip(theme: OnboardingPaperTheme) -> some View {
-        HStack(spacing: 6) {
-            ForEach(featuredScenes) { scene in
-                let selected = selectedScene == scene
-                Button {
-                    HapticFeedback.light()
-                    selectedScene = scene
-                } label: {
-                    Text(scene.name)
-                        .font(.bodyFont(12, weight: selected ? .semibold : .medium))
-                        .foregroundStyle(selected ? theme.stampInk : theme.secondaryInk)
-                        .lineLimit(1)
-                        .minimumScaleFactor(0.8)
-                        .frame(maxWidth: .infinity)
-                        .frame(height: 36)
-                        .background(
-                            selected ? theme.stampInk.opacity(0.11) : theme.kraftFill.opacity(0.42),
-                            in: RoundedRectangle(cornerRadius: 10, style: .continuous)
-                        )
-                        .overlay(
-                            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                                .stroke(selected ? theme.stampInk : theme.hairline, lineWidth: selected ? 1.2 : 0.75)
-                        )
-                        .frame(minHeight: 44)
-                        .contentShape(Rectangle())
+        let buttons = ForEach(featuredScenes) { scene in
+            let selected = selectedScene == scene
+            Button {
+                HapticFeedback.light()
+                selectedScene = scene
+            } label: {
+                Text(scene.name)
+                    .font(.bodyFont(12, weight: selected ? .semibold : .medium))
+                    .foregroundStyle(selected ? theme.stampInk : theme.secondaryInk)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.8)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 8)
+                    .frame(maxWidth: .infinity, minHeight: 36)
+                    .background(
+                        selected ? theme.stampInk.opacity(0.11) : theme.kraftFill.opacity(0.42),
+                        in: RoundedRectangle(cornerRadius: 10, style: .continuous)
+                    )
+                    .overlay(
+                        RoundedRectangle(cornerRadius: 10, style: .continuous)
+                            .stroke(selected ? theme.stampInk : theme.hairline, lineWidth: selected ? 1.2 : 0.75)
+                    )
+                    .frame(minHeight: 44)
+                    .contentShape(Rectangle())
+            }
+            .buttonStyle(.pressFeedback)
+            .accessibilityAddTraits(selected ? .isSelected : [])
+        }
+
+        return Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                LazyVGrid(
+                    columns: [GridItem(.flexible(), spacing: 6), GridItem(.flexible(), spacing: 6)],
+                    spacing: 6
+                ) {
+                    buttons
                 }
-                .buttonStyle(.pressFeedback)
-                .accessibilityAddTraits(selected ? .isSelected : [])
+            } else {
+                HStack(spacing: 6) {
+                    buttons
+                }
             }
         }
     }
@@ -814,7 +877,7 @@ struct OnboardingView: View {
 
                 // 入房选窗器
                 VStack(alignment: .leading, spacing: 6) {
-                    Text("先挑一扇此刻想推开的窗")
+                    Text(mode == .replay ? "点选窗景，预览票根样式" : "先挑一扇此刻想推开的窗")
                         .font(.bodyFont(12, weight: .medium))
                         .foregroundStyle(theme.mutedInk)
 
@@ -903,6 +966,7 @@ struct OnboardingView: View {
         .overlay(ticketShape.stroke(theme.hairline, lineWidth: 0.9))
         .shadow(color: Color.black.opacity(theme.isDark ? 0.18 : 0.08), radius: 10, y: 5)
         .rotationEffect(.degrees(-1.2))
+        .dynamicTypeSize(.large)
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("共听票根示例，\(scene.name)，与橘子共听 15 分钟")
     }
